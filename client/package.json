@@ -1,0 +1,41 @@
+{
+  "name": "changedon",
+  "version": "0.1.1",
+  "description": "Daily change history of public registers and open data sets: what changed, on which day, with the SHA-256 of each version. Client, CLI and MCP server for changedon.com.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "open-data",
+    "public-registers",
+    "change-history",
+    "diff",
+    "regulators",
+    "provenance",
+    "sha256"
+  ],
+  "homepage": "https://changedon.com",
+  "license": "MIT",
+  "author": "ChangedOn (https://changedon.com)",
+  "type": "module",
+  "exports": "./src/index.mjs",
+  "bin": {
+    "changedon": "bin/changedon.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "mcpName": "com.changedon/changedon",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/florianmousseau/changedon.git",
+    "directory": "client"
+  },
+  "bugs": "https://github.com/florianmousseau/changedon/issues"
+}

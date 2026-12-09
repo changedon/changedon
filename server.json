@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.changedon/changedon",
+  "title": "ChangedOn",
+  "description": "Daily change history of public registers (SEC, FDA, ESMA, AMF and more): what changed, on which day.",
+  "version": "1.2.0",
+  "websiteUrl": "https://changedon.com",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://changedon.com/mcp"
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "changedon",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}
