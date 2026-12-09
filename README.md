@@ -77,6 +77,7 @@ More in [examples/](examples/): shell, Node.js, Python without dependency.
 | `https://changedon.com/benchmark.json` | Monthly dated questions with their answers, computed from the changes |
 | `https://changedon.com/anchors.json` | Daily lists of version hashes, timestamped with OpenTimestamps |
 | `https://changedon.com/llms.txt` | The same map, for language models |
+| `https://huggingface.co/datasets/ChangedOn/changedon` | The daily change files, the list of sources and the benchmark, as a dataset |
 
 ## Daily files in this repository
 

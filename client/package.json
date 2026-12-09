@@ -34,8 +34,8 @@
   "mcpName": "com.changedon/changedon",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/florianmousseau/changedon.git",
+    "url": "git+https://github.com/changedon/changedon.git",
     "directory": "client"
   },
-  "bugs": "https://github.com/florianmousseau/changedon/issues"
+  "bugs": "https://github.com/changedon/changedon/issues"
 }
