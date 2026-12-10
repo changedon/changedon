@@ -49,6 +49,7 @@ Registry name: `com.changedon/changedon` ([server.json](server.json)).
 | `changes_between` | Rows added, modified and removed between two days |
 | `latest_changes` | The last days a source changed, with counts and SHA-256 |
 | `present_on` | Whether an exact value is in the version kept on a day |
+| `rows_on` | The rows of the version kept on a day, filtered by a word or by one column, at most 100 |
 | `entity_changes` | The changed rows that carry a LEI, a SEC CIK or a SIREN, in every register |
 | `topic_changes` | The latest changes of all the registers of one topic, several countries together |
 | `publication_lag` | The days between a date written in a row and the day the row appeared |
@@ -69,7 +70,7 @@ More in [examples/](examples/): shell, Node.js, Python without dependency.
 
 | Address | Content |
 | --- | --- |
-| `https://changedon.com/sources.json` | Every source: identifier, publisher, jurisdiction, licence, first and last day kept |
+| `https://changedon.com/sources.json` | Every source: identifier, name, publisher, jurisdiction, first and last day kept |
 | `https://changedon.com/<source>/index.json` | The days a source changed, with counts and SHA-256 |
 | `https://changedon.com/<source>/<day>.json` | The rows added, modified and removed that day |
 | `https://changedon.com/removals.json` | Rows seen absent 7 days in a row, all registers |
@@ -89,4 +90,4 @@ Each answer carries a `cite` field with the address of the page that shows the c
 
 ## Licence
 
-The client and the examples are under the MIT licence ([LICENSE](LICENSE)). Each source stays under the licence of its publisher, named in `sources.json` and on the page of the source.
+The client and the examples are under the MIT licence ([LICENSE](LICENSE)). Each source stays under the licence of its publisher, named on the page of the source.
