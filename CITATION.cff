@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you report a fact read here, cite the day page of the source. To cite the dataset as a whole, use this entry."
+title: "ChangedOn: dated changes of public registers"
+type: dataset
+authors:
+  - name: "ChangedOn"
+    website: "https://changedon.com"
+url: "https://changedon.com"
+repository-code: "https://github.com/changedon/changedon"
+abstract: "One version per day of public registers and open data sets, with the SHA-256 of each version and the rows added, modified and removed between two days. Daily lists of version hashes are timestamped with OpenTimestamps."
+keywords:
+  - public registers
+  - open data
+  - change history
+  - provenance
+  - OpenTimestamps
+  - Model Context Protocol
+license: MIT
