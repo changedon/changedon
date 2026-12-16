@@ -2,7 +2,7 @@
 
 Client, command line and MCP server for [changedon.com](https://changedon.com): the daily change history of public registers and open data sets. Financial regulators, medicine agencies, recall lists, company registers. For each source, one version is kept per day, with its SHA-256, and the rows added, modified and removed between two days.
 
-No key, no account. Limit: 120 calls per hour per IP address.
+No key, no account. Limit: 1000 calls per hour per IP address; 20000 for an address in the IP ranges published by an AI provider (OpenAI, Anthropic, Perplexity, Google, Microsoft (Bingbot), Mistral).
 
 ## MCP server
 
@@ -14,44 +14,64 @@ No key, no account. Limit: 120 calls per hour per IP address.
 }
 ```
 
+`changedon mcp` is a stdio MCP server: it answers `initialize` and `tools/list` itself, from `src/tools.json`, and runs each `tools/call` on the REST API (`https://changedon.com/api/v1/<tool>`). Its code is `src/server.mjs`. `changedon mcp --remote` relays every message as is to the hosted server instead.
+
 A client that speaks Streamable HTTP can use `https://changedon.com/mcp` directly.
 
 | Tool | Returns |
 | --- | --- |
-| `list_sources` | The source identifiers, with name, publisher and jurisdiction |
-| `search_changes` | The changed rows of every register that carry the words, newest first, with the count per source |
-| `changes_on` | Every register that changed on one day, with its counts, the most changed first |
-| `state_on` | The version kept on a day, with its SHA-256 |
-| `changes_between` | Rows added, modified and removed between two days |
-| `latest_changes` | The last days a source changed, with counts and SHA-256 |
-| `present_on` | Whether an exact value is in the version kept on a day |
-| `entity_changes` | The changed rows that carry a LEI, a SEC CIK or a SIREN, in every register |
-| `topic_changes` | The latest changes of all the registers of one topic, several countries together |
-| `publication_lag` | The days between a date written in a row and the day the row appeared |
+| `list_sources` | The source identifiers, with name, publisher, jurisdiction, first and last day kept, and whether the source is read row by row; `limit` and `offset` page the list |
+| `get_source` | The full record of one source: publisher, origin URL, licence as shown on its page, kind, first and last day kept, versions, every run of kept days and every change day (newest 100 of each), change days and the last one, whether it is read row by row, its columns when known |
+| `list_topics` | The topic codes and the jurisdictions, with the registers online in each; `country` keeps the topics with a register there |
+| `search_changes` | With `query` (words) or `scheme` and `id` (a LEI, a SEC CIK, a SIREN, a CVE, a CIS, an EMA product number, an NDC): the changed rows that carry them, newest first, with the exact total and the count per source. Without them: the registers that changed on a `date` (or in an ISO week with `topic`), in a `topic`, a `country`, or the last change days of one `source`. `from`, `to`, `kind`, `limit` (50 at most) and `offset` narrow and page either |
+| `get_source_version` | The metadata of the version kept on a day: its SHA-256, its proof page, and `bytes_url` when a public copy of its bytes exists |
+| `compare_source_days` | Rows added, modified and removed between two days; 20 rows by default, `limit` up to 100, counts always complete |
+| `check_value_presence` | Whether a value is in the version kept on a day: a whole cell, or inside a cell with `match=contains`; `sources` (up to 20, comma-separated) gives one answer per source |
+| `get_source_rows` | The rows of the version kept on a day, filtered by a word, or by one column with `column` and `value` (`match=contains` for a part of it); 20 rows by default, `limit` up to 100, `offset` with the `next_offset` given pages the rest |
+| `get_publication_lag` | The days between a date written in a row and the day the row appeared |
+| `list_document_changes` | The public documents whose text changed between two kept versions, and the passages added, removed and modified, before and after |
+| `get_change_feed` | The Atom feed URL that follows words (`query`), an identifier (`scheme` and `id`), a topic or a source over time, its page, how often it updates, and the email alert pages where a person subscribes. Writes nothing |
+
+`list_day_changes`, `list_source_changes`, `list_entity_changes` and `list_topic_changes`, folded into `search_changes` in version 0.1.4, are no longer listed but still answer as before, under their name, on the server, the command line and `call`; so do the names used before version 0.1.2 (`changes_on`, `state_on`, `changes_between`, `latest_changes`, `present_on`, `rows_on`, `entity_changes`, `topic_changes`, `publication_lag`, `document_changes`).
 
 ## Command line
 
 ```sh
-npx changedon list_sources query=esma
+npx changedon list_sources query=esma limit=50 offset=0
+npx changedon get_source source=amf-psan
 npx changedon search_changes query=binance from=2026-12-01
-npx changedon changes_on date=2026-12-08
-npx changedon changes_between source=amf-psan from=2026-12-01 to=2026-12-09
-npx changedon present_on source=amf-psan value="STACKINSAT SAS" date=2026-12-09
+npx changedon search_changes scheme=cve id=CVE-2024-3400
+npx changedon search_changes date=2026-12-08 country=FR
+npx changedon list_topics country=FR
+npx changedon compare_source_days source=amf-psan from="7 days ago" to=today limit=50
+npx changedon check_value_presence source=amf-psan value="STACKINSAT SAS" date=2026-12-09
+npx changedon check_value_presence source=amf-psan value=coinbase date=today match=contains
+npx changedon check_value_presence sources=amf-psan,esma-mica-casps value=coinbase date=today match=contains
+npx changedon get_source_rows source=us-fdic-faillites-bancaires limit=20
+npx changedon get_source_rows source=us-openfda-rappels-medicaments column=classification value="Class I"
+npx changedon get_change_feed scheme=cve id=CVE-2024-3400
+npx changedon get_source_version amf-psan 2026-12-09
+npx changedon check_value_presence --source amf-psan --value coinbase
 ```
+
+Arguments are `key=value`, `--key value`, or plain values in the order of the tool (`get_source_version source date`, `check_value_presence source value date`, `compare_source_days source from to`). Without `date`, `get_source_version`, `get_source_rows` and `check_value_presence` read the version kept today.
 
 ## Library
 
 ```js
-import { changesBetween, changesOn, searchChanges } from 'changedon';
+import { compareSourceDays, getSourceRows, listChangedRegisters, searchChanges } from 'changedon';
 
 const found = await searchChanges('binance', { kind: 'added' });
 console.log(found.result.by_source, found.result.rows[0]?.url);
 
-const day = await changesOn('2026-12-08', { country: 'FR' });
-console.log(day.result.totals);
+const day = await listChangedRegisters({ date: '2026-12-08', country: 'FR' });
+console.log(day.result.total, day.result.registers[0]);
 
-const { result } = await changesBetween('amf-psan', '2026-12-01', '2026-12-09');
+const { result } = await compareSourceDays('amf-psan', '2026-12-01', '2026-12-09');
 console.log(result.counts, result.cite);
+
+const held = await getSourceRows('amf-psan', { query: 'coinbase' });
+console.log(held.result.rows_matching, held.result.rows);
 ```
 
 Every answer carries the SHA-256 of the versions it read and the address of a proof page, so a change can be cited with its date and checked later.

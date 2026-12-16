@@ -1,55 +1,227 @@
 /** Client for changedon.com: the daily change history of public registers and open data sets. */
 
-export const BASE = 'https://changedon.com';
+export const BASE = "https://changedon.com";
 export const MCP_ENDPOINT = `${BASE}/mcp`;
-export const VERSION = '0.1.1';
+export const VERSION = "0.1.7";
 export const USER_AGENT = `changedon-npm/${VERSION}`;
-export const TOOLS = ['list_sources', 'search_changes', 'changes_on', 'state_on', 'changes_between', 'latest_changes', 'present_on', 'entity_changes', 'topic_changes', 'publication_lag'];
+export const TOOLS = [
+  "list_sources",
+  "get_source",
+  "list_topics",
+  "search_changes",
+  "compare_source_days",
+  "get_source_version",
+  "get_source_rows",
+  "check_value_presence",
+  "list_document_changes",
+  "get_publication_lag",
+  "get_change_feed",
+];
+/** Tools folded into search_changes in 0.1.4: still served with their former answer, no longer listed. */
+export const FOLDED_TOOLS = [
+  "list_day_changes",
+  "list_source_changes",
+  "list_entity_changes",
+  "list_topic_changes",
+];
+/** Tool names before 0.1.2, still accepted and sent under their current name. */
+export const LEGACY_TOOLS = Object.freeze({
+  changes_on: "list_day_changes",
+  latest_changes: "list_source_changes",
+  changes_between: "compare_source_days",
+  state_on: "get_source_version",
+  rows_on: "get_source_rows",
+  present_on: "check_value_presence",
+  entity_changes: "list_entity_changes",
+  topic_changes: "list_topic_changes",
+  document_changes: "list_document_changes",
+  publication_lag: "get_publication_lag",
+});
+/** The current name of a tool, from its current or its legacy name. */
+export const toolName = (tool) =>
+  Object.hasOwn(LEGACY_TOOLS, tool) ? LEGACY_TOOLS[tool] : tool;
+
+/** The arguments a tool takes without a name on the command line, in order. */
+export const POSITIONAL = Object.freeze({
+  list_sources: ["query"],
+  get_source: ["source"],
+  list_topics: ["country"],
+  search_changes: ["query"],
+  compare_source_days: ["source", "from", "to"],
+  get_source_version: ["source", "date"],
+  get_source_rows: ["source"],
+  check_value_presence: ["source", "value", "date"],
+  list_document_changes: ["query"],
+  get_publication_lag: ["source"],
+  get_change_feed: ["query"],
+  list_day_changes: ["date"],
+  list_source_changes: ["source", "days"],
+  list_entity_changes: ["scheme", "id"],
+  list_topic_changes: ["topic"],
+});
+
+/** Read command line arguments for a tool: key=value, --key value, --key=value, or plain values in the order POSITIONAL gives; throws on an extra plain value. */
+export function parseArgs(name, argv) {
+  const tool = toolName(name);
+  const order = POSITIONAL[tool] ?? [];
+  const args = {};
+  let next = 0;
+  for (let i = 0; i < argv.length; i += 1) {
+    const word = String(argv[i]);
+    const named = /^(?:--)?([a-z][a-z0-9_]*)=([\s\S]*)$/.exec(word);
+    const flag = /^--([a-z][a-z0-9_]*)$/.exec(word);
+    if (named) args[named[1]] = named[2];
+    else if (flag) args[flag[1]] = argv[++i] ?? "";
+    else if (next < order.length) args[order[next++]] = word;
+    else
+      throw new Error(
+        `unexpected argument "${word}" for ${tool}; give it as key=value${order.length ? ` (plain values: ${order.join(", ")})` : ""}`,
+      );
+  }
+  return args;
+}
 
 /** Call one tool of the REST API; returns the parsed answer, throws on an error answer. */
-export async function call(tool, args = {}, { fetch: send = fetch, base = BASE } = {}) {
-	if (!TOOLS.includes(tool)) throw new Error(`unknown tool ${tool}; tools: ${TOOLS.join(', ')}`);
-	const query = new URLSearchParams(Object.entries(args).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]));
-	const response = await send(`${base}/api/v1/${tool}${query.size ? `?${query}` : ''}`, { headers: { accept: 'application/json', 'user-agent': USER_AGENT } });
-	const answer = await response.json();
-	if (!response.ok || answer.error) throw new Error(answer.error ?? `HTTP ${response.status}`);
-	return answer;
+export async function call(
+  name,
+  args = {},
+  { fetch: send = fetch, base = BASE } = {},
+) {
+  const tool = toolName(name);
+  if (!TOOLS.includes(tool) && !FOLDED_TOOLS.includes(tool))
+    throw new Error(`unknown tool ${name}; tools: ${TOOLS.join(", ")}`);
+  const query = new URLSearchParams(
+    Object.entries(args)
+      .filter(([, v]) => v !== undefined && v !== null && v !== "")
+      .map(([k, v]) => [k, String(v)]),
+  );
+  const response = await send(
+    `${base}/api/v1/${tool}${query.size ? `?${query}` : ""}`,
+    { headers: { accept: "application/json", "user-agent": USER_AGENT } },
+  );
+  const answer = await response.json();
+  if (!response.ok || answer.error)
+    throw new Error(answer.error ?? `HTTP ${response.status}`);
+  return answer;
 }
 
 /** The source identifiers, with name, publisher and jurisdiction. */
-export const listSources = (query, options) => call('list_sources', { query }, options);
-/** The changed rows of every register that carry the words, newest first; filters: from, to, source, topic, kind. */
-export const searchChanges = (query, filters = {}, options) => call('search_changes', { ...filters, query }, options);
-/** Every register that changed on one day (the last kept day by default), with its counts; filters: topic, country. */
-export const changesOn = (date, filters = {}, options) => call('changes_on', { ...filters, date }, options);
+export const listSources = (query, options) =>
+  call("list_sources", { query }, options);
+/** The full record of one source: publisher, origin URL, licence, kind, days kept, change days, columns when known. */
+export const getSource = (source, options) =>
+  call("get_source", { source }, options);
+/** The topic and country codes, with their registers; country keeps the topics with a register there. */
+export const listTopics = (country, options) =>
+  call("list_topics", { country }, options);
+/** The changed rows that carry the words, newest first; without query, the registers that changed. Filters: date (or from, to), source, topic, country, kind, limit, offset. */
+export const searchChanges = (query, filters = {}, options) =>
+  call("search_changes", { ...filters, query }, options);
+/** The changed rows that carry one identifier (scheme: lei, cik, siren, cve, cis, ema, ndc, uai, atc, isin); same filters as searchChanges. */
+export const searchChangesById = (scheme, id, filters = {}, options) =>
+  call("search_changes", { ...filters, scheme, id }, options);
+/** The registers that changed: filters date (a day, or an ISO week with topic), topic, country or source, then from, to, kind, limit, offset. */
+export const listChangedRegisters = (filters = {}, options) =>
+  call("search_changes", filters, options);
+/** Every register that changed on one day, with its counts; filters: topic, country. Folded into searchChanges: its former answer. */
+export const listDayChanges = (date, filters = {}, options) =>
+  call("list_day_changes", { ...filters, date }, options);
 /** The version kept on a day, with its SHA-256. */
-export const stateOn = (source, date, options) => call('state_on', { source, date }, options);
+export const getSourceVersion = (source, date, options) =>
+  call("get_source_version", { source, date }, options);
 /** Rows added, modified and removed between two days. */
-export const changesBetween = (source, from, to, options) => call('changes_between', { source, from, to }, options);
-/** The last days a source changed, with counts and SHA-256. */
-export const latestChanges = (source, days, options) => call('latest_changes', { source, days }, options);
-/** Whether an exact value is in the version kept on a day. */
-export const presentOn = (source, value, date, options) => call('present_on', { source, value, date }, options);
-/** The changed rows that carry a LEI, a SEC CIK or a SIREN, in every register. */
-export const entityChanges = (scheme, id, options) => call('entity_changes', { scheme, id }, options);
-/** The latest changes of all the registers of one topic. */
-export const topicChanges = (topic, options) => call('topic_changes', { topic }, options);
+export const compareSourceDays = (source, from, to, options) =>
+  call("compare_source_days", { source, from, to }, options);
+/** The last days a source changed, with counts and SHA-256. Folded into searchChanges: its former answer. */
+export const listSourceChanges = (source, days, options) =>
+  call("list_source_changes", { source, days }, options);
+/** Whether a value is in the version kept on a day; source is one identifier, or an array of up to 20 for one answer per source; match: 'exact' (a whole cell, the default) or 'contains'. */
+export const checkValuePresence = (source, value, date, options = {}) =>
+  call(
+    "check_value_presence",
+    {
+      [Array.isArray(source) ? "sources" : "source"]: source,
+      value,
+      date,
+      match: options.match,
+    },
+    options,
+  );
+/** The rows of the version kept on a day (today by default); filters: date, query (text inside a cell), column and value (one column holds the value; match: 'contains' for a part of it), limit. */
+export const getSourceRows = (source, filters = {}, options) =>
+  call("get_source_rows", { ...filters, source }, options);
+/** The changed rows that carry a LEI, a SEC CIK, a SIREN, a CVE or a medicine code. Folded into searchChangesById: its former answer. */
+export const listEntityChanges = (scheme, id, options) =>
+  call("list_entity_changes", { scheme, id }, options);
+/** The latest changes of all the registers of one topic. Folded into searchChanges: its former answer. */
+export const listTopicChanges = (topic, options) =>
+  call("list_topic_changes", { topic }, options);
 /** The days between a date written in a row and the day the row appeared. */
-export const publicationLag = (source, options) => call('publication_lag', { source }, options);
+export const getPublicationLag = (source, options) =>
+  call("get_publication_lag", { source }, options);
+/** The public documents whose text changed, by words or source; with source and id, the passages added, removed and modified. */
+export const listDocumentChanges = (args, options) =>
+  call("list_document_changes", args, options);
+/** The Atom feed URL that follows changes over time, its page and the email alert pages; args: one of { query }, { scheme, id }, { topic }, { source }. Writes nothing. */
+export const getChangeFeed = (args, options) =>
+  call("get_change_feed", args, options);
+
+/** Names before 0.1.2, kept for existing code. */
+export {
+  listDayChanges as changesOn,
+  getSourceVersion as stateOn,
+  compareSourceDays as changesBetween,
+  listSourceChanges as latestChanges,
+  checkValuePresence as presentOn,
+  getSourceRows as rowsOn,
+  listEntityChanges as entityChanges,
+  listTopicChanges as topicChanges,
+  getPublicationLag as publicationLag,
+  listDocumentChanges as documentChanges,
+};
 
 /** Read the JSON-RPC messages of an HTTP answer of the MCP endpoint: plain JSON or an event stream. */
 export function messagesOf(contentType, body) {
-	if (!body.trim()) return [];
-	if (String(contentType).includes('text/event-stream')) return body.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
-	return [JSON.parse(body)];
+  if (!body.trim()) return [];
+  if (String(contentType).includes("text/event-stream"))
+    return body
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => JSON.parse(l.slice(5)));
+  return [JSON.parse(body)];
 }
 
 /** Forward one JSON-RPC message to the remote MCP endpoint; returns the messages to write back. */
-export async function forward(message, { fetch: send = fetch, endpoint = MCP_ENDPOINT } = {}) {
-	try {
-		const response = await send(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': USER_AGENT }, body: JSON.stringify(message) });
-		return messagesOf(response.headers.get('content-type'), await response.text());
-	} catch (error) {
-		return message.id === undefined ? [] : [{ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: `changedon.com unreachable: ${error.message}` } }];
-	}
+export async function forward(
+  message,
+  { fetch: send = fetch, endpoint = MCP_ENDPOINT } = {},
+) {
+  try {
+    const response = await send(endpoint, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "user-agent": USER_AGENT,
+      },
+      body: JSON.stringify(message),
+    });
+    return messagesOf(
+      response.headers.get("content-type"),
+      await response.text(),
+    );
+  } catch (error) {
+    return message.id === undefined
+      ? []
+      : [
+          {
+            jsonrpc: "2.0",
+            id: message.id,
+            error: {
+              code: -32000,
+              message: `changedon.com unreachable: ${error.message}`,
+            },
+          },
+        ];
+  }
 }

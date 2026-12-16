@@ -2,7 +2,7 @@
 
 [changedon.com](https://changedon.com) keeps one version per day of public registers and open data sets, with the SHA-256 of each version, and computes the rows added, modified and removed between two days. Sources: financial regulators (SEC, FDIC, ESMA, EBA, AMF), medicine and food agencies (FDA, EMA, Health Canada, ANSM), the US Federal Register, CISA and NVD, statistics offices (Eurostat, World Bank, Statistics Canada, CSO Ireland), and national open data portals.
 
-This repository holds the client, the API description, examples, and one file per day listing which registers changed.
+This repository holds the MCP server and client published on npm as [`changedon`](https://www.npmjs.com/package/changedon) (folder [`client`](client), server code in [`client/src/server.mjs`](client/src/server.mjs)), the API description, examples, and one file per day listing which registers changed.
 
 No key, no account. Limit: 120 calls per hour per IP address.
 
@@ -26,7 +26,7 @@ Cursor, VS Code, Windsurf (`mcp.json`):
 }
 ```
 
-A client that only speaks stdio:
+A client that only speaks stdio runs the server of this repository, from npm:
 
 ```json
 {
@@ -36,23 +36,25 @@ A client that only speaks stdio:
 }
 ```
 
+From a checkout: `node client/bin/changedon.mjs mcp`, or `docker build -t changedon . && docker run -i --rm changedon`. Node 18 or later, no dependency. It answers `initialize` and `tools/list` itself and runs each tool on the REST API below.
+
 Registry name: `com.changedon/changedon` ([server.json](server.json)).
 
 ## Tools
 
 | Tool | Returns |
 | --- | --- |
-| `list_sources` | The source identifiers, with name, publisher and jurisdiction |
-| `search_changes` | The changed rows of every register that carry the words, newest first, with the count per source |
-| `changes_on` | Every register that changed on one day, with its counts, the most changed first |
-| `state_on` | The version kept on a day, with its SHA-256 |
-| `changes_between` | Rows added, modified and removed between two days |
-| `latest_changes` | The last days a source changed, with counts and SHA-256 |
-| `present_on` | Whether an exact value is in the version kept on a day |
-| `rows_on` | The rows of the version kept on a day, filtered by a word or by one column, at most 100 |
-| `entity_changes` | The changed rows that carry a LEI, a SEC CIK or a SIREN, in every register |
-| `topic_changes` | The latest changes of all the registers of one topic, several countries together |
-| `publication_lag` | The days between a date written in a row and the day the row appeared |
+| `list_sources` | The source identifiers, with name, publisher, jurisdiction, first and last day kept, and whether the source is read row by row; `limit` and `offset` page the list |
+| `get_source` | The full record of one source: publisher, origin URL, licence as shown on its page, kind, first and last day kept, versions, every run of kept days and every change day (newest 100 of each), change days and the last one, whether it is read row by row, its columns when known |
+| `list_topics` | The topic codes and the jurisdictions, with the registers online in each; `country` keeps the topics with a register there |
+| `search_changes` | With `query` (words) or `scheme` and `id` (a LEI, a SEC CIK, a SIREN, a CVE, a CIS, an EMA product number, an NDC): the changed rows that carry them, newest first, with the exact total and the count per source. Without them: the registers that changed on a `date` (or in an ISO week with `topic`), in a `topic`, a `country`, or the last change days of one `source`. `from`, `to`, `kind`, `limit` (50 at most) and `offset` narrow and page either |
+| `get_source_version` | The metadata of the version kept on a day: its SHA-256, its proof page, and `bytes_url` when a public copy of its bytes exists |
+| `compare_source_days` | Rows added, modified and removed between two days; 20 rows by default, `limit` up to 100, counts always complete |
+| `check_value_presence` | Whether a value is in the version kept on a day: a whole cell, or inside a cell with `match=contains`; `sources` (up to 20, comma-separated) gives one answer per source |
+| `get_source_rows` | The rows of the version kept on a day, filtered by a word, or by one column with `column` and `value` (`match=contains` for a part of it); 20 rows by default, `limit` up to 100, `offset` with the `next_offset` given pages the rest |
+| `get_publication_lag` | The days between a date written in a row and the day the row appeared |
+| `list_document_changes` | The public documents whose text changed between two kept versions, and the passages added, removed and modified, before and after |
+| `get_change_feed` | The Atom feed URL that follows words (`query`), an identifier (`scheme` and `id`), a topic or a source over time, its page, how often it updates, and the email alert pages where a person subscribes. Writes nothing |
 
 ## REST API
 

@@ -3,8 +3,13 @@
   "name": "com.changedon/changedon",
   "title": "ChangedOn",
   "description": "Daily change history of public registers (SEC, FDA, ESMA, AMF and more): what changed, on which day.",
-  "version": "1.2.0",
+  "version": "1.2.6",
   "websiteUrl": "https://changedon.com",
+  "repository": {
+    "url": "https://github.com/changedon/changedon",
+    "source": "github",
+    "subfolder": "client"
+  },
   "remotes": [
     {
       "type": "streamable-http",
@@ -15,7 +20,7 @@
     {
       "registryType": "npm",
       "identifier": "changedon",
-      "version": "0.1.0",
+      "version": "0.1.7",
       "transport": {
         "type": "stdio"
       },
