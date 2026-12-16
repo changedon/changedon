@@ -9,7 +9,7 @@ Add this to the MCP settings of the client:
 ```json
 {
   "mcpServers": {
-    "changedon": { "url": "https://changedon.com/mcp" }
+    "changedon": { "type": "streamableHttp", "url": "https://changedon.com/mcp" }
   }
 }
 ```
