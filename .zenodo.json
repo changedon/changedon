@@ -1,0 +1,13 @@
+{
+  "title": "ChangedOn: dated changes of public registers",
+  "upload_type": "dataset",
+  "description": "<p>Daily change files of public registers and open data sets, as published by <a href=\"https://changedon.com\">ChangedOn</a>: for each day, the registers that changed, with the counts of rows added, modified and removed, the SHA-256 of the version and the page that shows the change. Also the list of sources and a monthly set of dated questions with their answers.</p><p>Each source stays under the licence of its publisher. The daily change files can be reused with a credit to ChangedOn (https://changedon.com/legal/).</p>",
+  "creators": [{ "name": "ChangedOn" }],
+  "keywords": ["public registers", "open data", "change history", "provenance", "OpenTimestamps", "benchmark"],
+  "access_right": "open",
+  "license": "other-open",
+  "related_identifiers": [
+    { "identifier": "https://changedon.com", "relation": "isDocumentedBy", "resource_type": "other" },
+    { "identifier": "https://huggingface.co/datasets/ChangedOn/changedon", "relation": "isIdenticalTo", "resource_type": "dataset" }
+  ]
+}
