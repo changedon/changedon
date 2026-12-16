@@ -40,6 +40,8 @@ From a checkout: `node client/bin/changedon.mjs mcp`, or `docker build -t change
 
 Registry name: `com.changedon/changedon` ([server.json](server.json)).
 
+Listed on Glama: [glama.ai/mcp/servers/changedon/changedon](https://glama.ai/mcp/servers/changedon/changedon).
+
 ## Tools
 
 | Tool | Returns |
