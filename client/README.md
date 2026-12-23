@@ -28,7 +28,7 @@ A client that speaks Streamable HTTP can use `https://changedon.com/mcp` directl
 | `compare_source_days` | Rows added, modified and removed between two days; 20 rows by default, `limit` up to 100, counts always complete |
 | `check_value_presence` | Whether a value is in the version kept on a day: a whole cell, or inside a cell with `match=contains`; `sources` (up to 20, comma-separated) gives one answer per source |
 | `get_source_rows` | The rows of the version kept on a day, filtered by a word, or by one column with `column` and `value` (`match=contains` for a part of it); 20 rows by default, `limit` up to 100, `offset` with the `next_offset` given pages the rest |
-| `check_entity_status` | Whether a firm is in the licence registers of a sector and on the warning lists kept: listed, warned about, removed or absent, per register |
+| `check_entity_status` | Whether a firm is in the licence registers of a sector and on the warning lists kept: listed, warned about, a possible match, removed or absent, per register, with the level of proof of each match |
 | `check_reference_value` | A reference value (minimum wage, policy rate, index) on a day, and whether the value you hold still matches |
 | `list_scheduled_changes` | What registers date ahead: published rules that take effect later, ends of software support, AI model retirements, public holidays, soonest first |
 | `list_fact_changes` | The dated facts of a register whose licence lets only facts out; without `source`, the list of these registers |
