@@ -1,0 +1,45 @@
+name: ChangedOn register watch
+description: Tells you when a public register changed, with the counts, the day and the proof page, as kept by changedon.com.
+author: ChangedOn
+branding:
+  icon: bell
+  color: red
+inputs:
+  source:
+    description: Register identifiers of changedon.com, e.g. amf-psan, separated by commas or new lines (10 at most).
+    required: true
+  days:
+    description: How many days back to look, 1 to 30. Give the interval of your schedule.
+    required: false
+    default: "1"
+  issue:
+    description: 'Open an issue in this repository for each change day (needs "issues: write"). One issue per register and day, never twice.'
+    required: false
+    default: "true"
+  token:
+    description: Token used to open the issue.
+    required: false
+    default: ${{ github.token }}
+  fail-on-change:
+    description: Fail the job when a register changed.
+    required: false
+    default: "false"
+outputs:
+  changed:
+    description: '"true" when at least one register changed in the days looked at.'
+    value: ${{ steps.watch.outputs.changed }}
+  changes:
+    description: "JSON list of the change days, each with source, name, publisher, date, added, modified, removed, page, proof."
+    value: ${{ steps.watch.outputs.changes }}
+runs:
+  using: composite
+  steps:
+    - id: watch
+      shell: bash
+      env:
+        INPUT_SOURCE: ${{ inputs.source }}
+        INPUT_DAYS: ${{ inputs.days }}
+        INPUT_ISSUE: ${{ inputs.issue }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_FAIL_ON_CHANGE: ${{ inputs.fail-on-change }}
+      run: node "$GITHUB_ACTION_PATH/action/watch.mjs"

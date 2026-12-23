@@ -111,6 +111,25 @@ curl "https://changedon.com/api/v1/check_value_presence?source=us-cisa-vulnerabi
 
 More in [examples/](examples/): shell, Node.js, Python without dependency.
 
+## GitHub action
+
+Opens an issue the day a register changes, with the counts and the proof page.
+
+```yaml
+on:
+  schedule:
+    - cron: "40 9 * * *"
+permissions:
+  issues: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: changedon/changedon@v1
+        with:
+          source: amf-psan
+```
+
 ## Files for machines
 
 | Address | Content |
