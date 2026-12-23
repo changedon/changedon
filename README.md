@@ -1,6 +1,42 @@
 # ChangedOn
 
-[changedon.com](https://changedon.com) keeps one version per day of public registers and open data sets, with the SHA-256 of each version, and computes the rows added, modified and removed between two days. Sources: financial regulators (SEC, FDIC, ESMA, EBA, AMF), medicine and food agencies (FDA, EMA, Health Canada, ANSM), the US Federal Register, CISA and NVD, statistics offices (Eurostat, World Bank, Statistics Canada, CSO Ireland), and national open data portals.
+Public registers are overwritten in place: when a row goes, nothing says it was there.
+ChangedOn keeps every version it reads and tells you which row changed, and on which day.
+
+[![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
+[![licence](https://img.shields.io/github/license/changedon/changedon)](LICENSE)
+
+## Try it
+
+Is the deposit rate of the European Central Bank still 4 %?
+
+```sh
+npx -y changedon check_reference_value reference=ecb-deposit-facility-rate value=4.00
+```
+
+The answer on 22 December 2026, shortened:
+
+```json
+{
+  "name": "ECB deposit facility rate",
+  "publisher": "European Central Bank",
+  "value": "2.5",
+  "since": "2026-09-16",
+  "next": { "value": "2.75", "from": "2026-12-23" },
+  "believed": { "value": "4", "matches": false },
+  "proof": { "sha256": "ec9286fa80ceb245d5e96967d28549c58fe3865b7153d97e1e0fcb672b06bcbf" }
+}
+```
+
+What changed in the CISA list of exploited vulnerabilities between two days:
+
+```sh
+npx -y changedon compare_source_days source=us-cisa-vulnerabilites-exploitees from=2026-12-18 to=2026-12-19
+```
+
+## What is kept
+
+Registers and data sets of financial regulators (SEC, FDIC, ESMA, EBA, AMF), medicine and food agencies (FDA, EMA, Health Canada, ANSM), the US Federal Register, CISA and NVD, statistics offices (Eurostat, World Bank, Statistics Canada, CSO Ireland), and national open data portals. The full list: [changedon.com/sources](https://changedon.com/sources/).
 
 This repository holds the MCP server and client published on npm as [`changedon`](https://www.npmjs.com/package/changedon) (folder [`client`](client), server code in [`client/src/server.mjs`](client/src/server.mjs)), the API description, examples, and one file per day listing which registers changed.
 
@@ -69,8 +105,8 @@ The same tools over HTTP GET, described in [openapi.json](openapi.json) (live co
 
 ```sh
 curl "https://changedon.com/api/v1/list_sources?query=esma"
-curl "https://changedon.com/api/v1/changes_between?source=amf-psan&from=2026-12-01&to=2026-12-09"
-curl "https://changedon.com/api/v1/present_on?source=us-cisa-vulnerabilites-exploitees&value=CVE-2021-44228&date=2026-12-09"
+curl "https://changedon.com/api/v1/compare_source_days?source=amf-psan&from=2026-12-01&to=2026-12-09"
+curl "https://changedon.com/api/v1/check_value_presence?source=us-cisa-vulnerabilites-exploitees&value=CVE-2021-44228&date=2026-12-09"
 ```
 
 More in [examples/](examples/): shell, Node.js, Python without dependency.

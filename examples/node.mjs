@@ -10,4 +10,4 @@ async function call(tool, params = {}) {
 
 const sources = await call('list_sources', { query: 'crypto' });
 console.log(sources.count, 'sources');
-console.log(await call('latest_changes', { source: 'amf-psan', days: 5 }));
+console.log(await call('search_changes', { source: 'amf-psan' }));
