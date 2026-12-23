@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "changedon"
+version = "0.1.0"
+description = "What changed in a public register, on which day, with the proof: Python client for changedon.com. Standard library only; answers come as tables."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "ChangedOn" }]
+keywords = ["open-data", "public-registers", "change-history", "diff", "regulators", "provenance", "sha256", "compliance"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+]
+dependencies = []
+
+[project.optional-dependencies]
+pandas = ["pandas>=1.5"]
+
+[project.urls]
+Homepage = "https://changedon.com"
+Repository = "https://github.com/changedon/changedon"
+Issues = "https://github.com/changedon/changedon/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+changedon = ["tools.json", "py.typed"]
