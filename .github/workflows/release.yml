@@ -1,0 +1,33 @@
+# Follows each published version of ChangedOn: server.json from the MCP registry, client/ from npm, a v<version> tag.
+name: release
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: release
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: node --test scripts/sync-release.test.mjs
+      - name: Bring the files to the published version
+        id: sync
+        run: echo "version=$(node scripts/sync-release.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Commit and tag
+        env:
+          VERSION: ${{ steps.sync.outputs.version }}
+        run: |
+          test -n "$VERSION"
+          git config user.name "ChangedOn"
+          git config user.email "contact@changedon.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "chore(release): changedon $VERSION"
+          git pull --rebase
+          git push
+          git ls-remote --exit-code --tags origin "v$VERSION" >/dev/null || { git tag "v$VERSION" && git push origin "v$VERSION"; }
