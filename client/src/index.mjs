@@ -2,7 +2,7 @@
 
 export const BASE = "https://changedon.com";
 export const MCP_ENDPOINT = `${BASE}/mcp`;
-export const VERSION = "0.1.7";
+export const VERSION = "0.1.11";
 export const USER_AGENT = `changedon-npm/${VERSION}`;
 export const TOOLS = [
   "list_sources",
@@ -13,9 +13,14 @@ export const TOOLS = [
   "get_source_version",
   "get_source_rows",
   "check_value_presence",
+  "check_entity_status",
+  "check_reference_value",
+  "list_scheduled_changes",
   "list_document_changes",
+  "list_fact_changes",
   "get_publication_lag",
   "get_change_feed",
+  "request_source",
 ];
 /** Tools folded into search_changes in 0.1.4: still served with their former answer, no longer listed. */
 export const FOLDED_TOOLS = [
@@ -51,14 +56,54 @@ export const POSITIONAL = Object.freeze({
   get_source_version: ["source", "date"],
   get_source_rows: ["source"],
   check_value_presence: ["source", "value", "date"],
+  check_entity_status: ["value", "topic", "country"],
+  check_reference_value: ["reference", "value", "date"],
+  list_scheduled_changes: ["topic", "from", "to"],
   list_document_changes: ["query"],
+  list_fact_changes: ["source", "days"],
   get_publication_lag: ["source"],
   get_change_feed: ["query"],
+  request_source: ["name", "url", "need"],
   list_day_changes: ["date"],
   list_source_changes: ["source", "days"],
   list_entity_changes: ["scheme", "id"],
   list_topic_changes: ["topic"],
 });
+
+/**
+ * What each tool needs before a call leaves the machine, as the server checks it.
+ * One entry per need; "a|b+c" means a, or b with c.
+ */
+export const NEEDS = Object.freeze({
+  get_source: ["source"],
+  search_changes: ["query|scheme+id|date|topic|source|country"],
+  compare_source_days: ["source", "from", "to"],
+  get_source_version: ["source"],
+  get_source_rows: ["source"],
+  check_value_presence: ["value", "source|sources"],
+  check_entity_status: ["value", "topic"],
+  list_scheduled_changes: ["source|topic|country"],
+  get_change_feed: ["query|scheme+id|topic|source"],
+  request_source: ["name"],
+  list_source_changes: ["source"],
+  list_entity_changes: ["scheme", "id"],
+});
+
+const given = (value) =>
+  value !== undefined &&
+  value !== null &&
+  value !== "" &&
+  !(Array.isArray(value) && value.length === 0);
+
+/** The first need of a tool that the arguments leave unmet, written for a person; null when none. */
+export function missingArgument(tool, args = {}) {
+  for (const need of NEEDS[tool] ?? []) {
+    const options = need.split("|").map((option) => option.split("+"));
+    if (!options.some((keys) => keys.every((key) => given(args[key]))))
+      return options.map((keys) => keys.join(" with ")).join(", or ");
+  }
+  return null;
+}
 
 /** Read command line arguments for a tool: key=value, --key value, --key=value, or plain values in the order POSITIONAL gives; throws on an extra plain value. */
 export function parseArgs(name, argv) {
@@ -90,6 +135,8 @@ export async function call(
   const tool = toolName(name);
   if (!TOOLS.includes(tool) && !FOLDED_TOOLS.includes(tool))
     throw new Error(`unknown tool ${name}; tools: ${TOOLS.join(", ")}`);
+  const missing = missingArgument(tool, args);
+  if (missing) throw new Error(`${tool} needs ${missing}; nothing was sent`);
   const query = new URLSearchParams(
     Object.entries(args)
       .filter(([, v]) => v !== undefined && v !== null && v !== "")
@@ -156,6 +203,18 @@ export const listEntityChanges = (scheme, id, options) =>
 /** The latest changes of all the registers of one topic. Folded into searchChanges: its former answer. */
 export const listTopicChanges = (topic, options) =>
   call("list_topic_changes", { topic }, options);
+/** Whether a firm is in the licence registers of a topic (crypto-licences, banks, financial-firms, investment-funds, insurers, trust-services) and on the warning lists kept; filters: country, date, offset. */
+export const checkEntityStatus = (value, topic, filters = {}, options) =>
+  call("check_entity_status", { ...filters, value, topic }, options);
+/** A reference value (a minimum wage, a policy rate, an index) on a day (today by default), and whether the value given still matches; without reference, the list of references. */
+export const checkReferenceValue = (reference, value, date, options) =>
+  call("check_reference_value", { reference, value, date }, options);
+/** What registers date ahead (published rules that take effect later, ends of software support, AI model retirements, public holidays), soonest first; scope: source, topic or country; filters: kind, query, from, to, limit, offset. */
+export const listScheduledChanges = (scope, options) =>
+  call("list_scheduled_changes", scope, options);
+/** The dated facts of a register whose licence lets only facts out; without source, the list of these registers. */
+export const listFactChanges = (source, options) =>
+  call("list_fact_changes", { source }, options);
 /** The days between a date written in a row and the day the row appeared. */
 export const getPublicationLag = (source, options) =>
   call("get_publication_lag", { source }, options);
@@ -165,6 +224,9 @@ export const listDocumentChanges = (args, options) =>
 /** The Atom feed URL that follows changes over time, its page and the email alert pages; args: one of { query }, { scheme, id }, { topic }, { source }. Writes nothing. */
 export const getChangeFeed = (args, options) =>
   call("get_change_feed", args, options);
+/** Ask changedon.com to keep a register it does not have; args: { name, url?, need? }. Kept privately, never published. The only tool that writes. */
+export const requestSource = (args, options) =>
+  call("request_source", args, options);
 
 /** Names before 0.1.2, kept for existing code. */
 export {

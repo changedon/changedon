@@ -1,8 +1,8 @@
 # changedon
 
-Client, command line and MCP server for [changedon.com](https://changedon.com): the daily change history of public registers and open data sets. Financial regulators, medicine agencies, recall lists, company registers. For each source, one version is kept per day, with its SHA-256, and the rows added, modified and removed between two days.
+Client, command line and MCP server for [changedon.com](https://changedon.com): the daily change history of public registers and open data sets. Financial regulators, medicine agencies, recall lists, company registers. For each source, a version is kept each time its file changes, with its SHA-256, and the rows added, modified and removed between two days.
 
-No key, no account. Limit: 1000 calls per hour per IP address; 20000 for an address in the IP ranges published by an AI provider (OpenAI, Anthropic, Perplexity, Google, Microsoft (Bingbot), Mistral).
+No key, no account. Read-only on the data: `request_source` alone keeps something, the name of a register you want. Limit: 1000 calls per hour per IP address, 30 per 10 seconds per /24 and 4 at a time; 20000 per hour, 300 per 10 seconds and 16 at a time for an address in the IP ranges published by an AI provider (OpenAI, Anthropic, Perplexity, Google, Microsoft (Bingbot), Mistral).
 
 ## MCP server
 
@@ -28,9 +28,14 @@ A client that speaks Streamable HTTP can use `https://changedon.com/mcp` directl
 | `compare_source_days` | Rows added, modified and removed between two days; 20 rows by default, `limit` up to 100, counts always complete |
 | `check_value_presence` | Whether a value is in the version kept on a day: a whole cell, or inside a cell with `match=contains`; `sources` (up to 20, comma-separated) gives one answer per source |
 | `get_source_rows` | The rows of the version kept on a day, filtered by a word, or by one column with `column` and `value` (`match=contains` for a part of it); 20 rows by default, `limit` up to 100, `offset` with the `next_offset` given pages the rest |
+| `check_entity_status` | Whether a firm is in the licence registers of a sector and on the warning lists kept: listed, warned about, removed or absent, per register |
+| `check_reference_value` | A reference value (minimum wage, policy rate, index) on a day, and whether the value you hold still matches |
+| `list_scheduled_changes` | What registers date ahead: published rules that take effect later, ends of software support, AI model retirements, public holidays, soonest first |
+| `list_fact_changes` | The dated facts of a register whose licence lets only facts out; without `source`, the list of these registers |
 | `get_publication_lag` | The days between a date written in a row and the day the row appeared |
 | `list_document_changes` | The public documents whose text changed between two kept versions, and the passages added, removed and modified, before and after |
 | `get_change_feed` | The Atom feed URL that follows words (`query`), an identifier (`scheme` and `id`), a topic or a source over time, its page, how often it updates, and the email alert pages where a person subscribes. Writes nothing |
+| `request_source` | Asks changedon.com to keep a register it does not have: `name`, and `url` (https) and `need` (the question it would answer) when known. Returns an id; the request is kept privately, nothing is published or sent. A text that names a person is refused. The only tool that writes |
 
 `list_day_changes`, `list_source_changes`, `list_entity_changes` and `list_topic_changes`, folded into `search_changes` in version 0.1.4, are no longer listed but still answer as before, under their name, on the server, the command line and `call`; so do the names used before version 0.1.2 (`changes_on`, `state_on`, `changes_between`, `latest_changes`, `present_on`, `rows_on`, `entity_changes`, `topic_changes`, `publication_lag`, `document_changes`).
 

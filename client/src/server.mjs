@@ -12,17 +12,24 @@ export const PROTOCOL_VERSIONS = [
   "2025-03-26",
   "2024-11-05",
 ];
-/** Every tool only reads public data. */
+/** Every tool reads public data, except request_source. */
 const READ_ONLY = {
   readOnlyHint: true,
   destructiveHint: false,
   idempotentHint: true,
   openWorldHint: true,
 };
+/** request_source keeps a request on changedon.com: it writes, destroys nothing, and stays on changedon.com. */
+const KEEPS_A_REQUEST = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
 /** The tools listed by tools/list, with their input schema. */
 export const TOOL_DEFINITIONS = CATALOG.tools.map((tool) => ({
   ...tool,
-  annotations: READ_ONLY,
+  annotations: tool.name === "request_source" ? KEEPS_A_REQUEST : READ_ONLY,
 }));
 export const INSTRUCTIONS = CATALOG.instructions;
 
