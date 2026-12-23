@@ -1,0 +1,31 @@
+# On each change: the published versions agree across the files, and the image starts and lists its tools.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: node --test scripts/sync-release.test.mjs
+      - run: node scripts/sync-release.mjs --check
+      - run: docker build -q -t changedon .
+      - name: The server lists every tool of client/src/tools.json
+        run: |
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' > in.txt
+          (cat in.txt; sleep 5) | timeout 30 docker run -i --rm changedon > out.txt
+          node -e '
+            const fs = require("node:fs");
+            const served = fs.readFileSync("out.txt", "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((m) => m.id === 2).result.tools.map((t) => t.name).sort();
+            const written = JSON.parse(fs.readFileSync("client/src/tools.json", "utf8")).tools.map((t) => t.name).sort();
+            require("node:assert").deepStrictEqual(served, written);
+            console.log(served.length + " tools");'
