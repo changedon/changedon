@@ -2,7 +2,7 @@
 
 export const BASE = "https://changedon.com";
 export const MCP_ENDPOINT = `${BASE}/mcp`;
-export const VERSION = "0.1.11";
+export const VERSION = "0.1.12";
 export const USER_AGENT = `changedon-npm/${VERSION}`;
 export const TOOLS = [
   "list_sources",
@@ -203,7 +203,7 @@ export const listEntityChanges = (scheme, id, options) =>
 /** The latest changes of all the registers of one topic. Folded into searchChanges: its former answer. */
 export const listTopicChanges = (topic, options) =>
   call("list_topic_changes", { topic }, options);
-/** Whether a firm is in the licence registers of a topic (crypto-licences, banks, financial-firms, investment-funds, insurers, trust-services) and on the warning lists kept; filters: country, date, offset. */
+/** Whether a firm is in the licence registers of a topic (crypto-licences, banks, financial-firms, investment-funds, insurers, trust-services) and on the warning lists kept, each match with its level of proof; filters: country, date, offset, identifiers (lei:..., national:..., vat:..., bic:..., domain:...), home_country. */
 export const checkEntityStatus = (value, topic, filters = {}, options) =>
   call("check_entity_status", { ...filters, value, topic }, options);
 /** A reference value (a minimum wage, a policy rate, an index) on a day (today by default), and whether the value given still matches; without reference, the list of references. */
