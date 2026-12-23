@@ -111,6 +111,19 @@ curl "https://changedon.com/api/v1/check_value_presence?source=us-cisa-vulnerabi
 
 More in [examples/](examples/): shell, Node.js, Python without dependency.
 
+## Python
+
+```sh
+pip install changedon
+```
+
+```python
+import changedon
+changedon.changes("amf-psan", "2026-12-08", "2026-12-22")   # one line per row added, modified or removed
+```
+
+Client in [python/changedon](python/changedon), tools for LangChain in [python/langchain-changedon](python/langchain-changedon) and for LlamaIndex in [python/llama-index-tools-changedon](python/llama-index-tools-changedon).
+
 ## GitHub action
 
 Opens an issue the day a register changes, with the counts and the proof page.

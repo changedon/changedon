@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llama-index-tools-changedon"
+version = "0.1.0"
+description = "LlamaIndex tools for changedon.com: what changed in a public register, on which day, with the proof. The same tools as the MCP server, no key."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "ChangedOn" }]
+keywords = ["llama-index", "llamaindex", "tools", "open-data", "public-registers", "change-history", "compliance", "provenance"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+]
+dependencies = ["changedon>=0.1.0,<0.2", "llama-index-core>=0.11,<0.15"]
+
+[project.urls]
+Homepage = "https://changedon.com/agents/"
+Repository = "https://github.com/changedon/changedon"
+Issues = "https://github.com/changedon/changedon/issues"
+
+[tool.setuptools]
+packages = ["llama_index.tools.changedon"]
+
+[tool.llamahub]
+contains_example = false
+import_path = "llama_index.tools.changedon"
+
+[tool.llamahub.class_authors]
+ChangedOnToolSpec = "changedon"

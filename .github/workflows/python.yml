@@ -1,0 +1,43 @@
+# The Python packages: unit tests on each change, the examples against changedon.com every day.
+name: python
+on:
+  push:
+    branches: [main]
+    paths: ["python/**", ".github/workflows/python.yml"]
+  pull_request:
+    paths: ["python/**", ".github/workflows/python.yml"]
+  schedule:
+    - cron: "41 10 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -q pytest ./python/changedon ./python/langchain-changedon ./python/llama-index-tools-changedon
+      - run: python -m unittest discover -s tests -p "test_*.py"
+        working-directory: python/changedon
+      - run: python -m pytest -q tests
+        working-directory: python/langchain-changedon
+      - run: python -m pytest -q tests
+        working-directory: python/llama-index-tools-changedon
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - run: python tests/live_examples.py
+        working-directory: python/changedon

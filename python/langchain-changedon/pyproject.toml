@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "langchain-changedon"
+version = "0.1.0"
+description = "LangChain tools for changedon.com: what changed in a public register, on which day, with the proof. The same tools as the MCP server, no key."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "ChangedOn" }]
+keywords = ["langchain", "tools", "open-data", "public-registers", "change-history", "compliance", "provenance"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+]
+dependencies = ["changedon>=0.1.0,<0.2", "langchain-core>=0.3,<2"]
+
+[project.urls]
+Homepage = "https://changedon.com/agents/"
+Repository = "https://github.com/changedon/changedon"
+Issues = "https://github.com/changedon/changedon/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
