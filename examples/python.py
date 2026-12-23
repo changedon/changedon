@@ -15,4 +15,4 @@ def call(tool, **params):
 if __name__ == "__main__":
     sources = call("list_sources", query="esma")
     print(sources["count"], "sources")
-    print(call("latest_changes", source="amf-psan", days=5))
+    print(call("search_changes", source="amf-psan"))
