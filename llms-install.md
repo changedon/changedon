@@ -29,4 +29,4 @@ Requires Node.js. No environment variable.
 ## Check
 
 Call `list_sources` with `query: "esma"`. The answer lists source identifiers.
-Limit: 120 calls per hour per IP address, 100 rows per call.
+Limit: 1000 calls per hour per IP address, 30 per 10 seconds per /24 and 4 at a time; 20000 per hour, 300 per 10 seconds and 16 at a time for an address in the IP ranges published by an AI provider (OpenAI, Anthropic, Perplexity, Google, Microsoft (Bingbot), Mistral).

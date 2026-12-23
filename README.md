@@ -4,7 +4,7 @@
 
 This repository holds the MCP server and client published on npm as [`changedon`](https://www.npmjs.com/package/changedon) (folder [`client`](client), server code in [`client/src/server.mjs`](client/src/server.mjs)), the API description, examples, and one file per day listing which registers changed.
 
-No key, no account. Limit: 120 calls per hour per IP address.
+No key, no account. Limit: 1000 calls per hour per IP address, 30 per 10 seconds per /24 and 4 at a time; 20000 per hour, 300 per 10 seconds and 16 at a time for an address in the IP ranges published by an AI provider (OpenAI, Anthropic, Perplexity, Google, Microsoft (Bingbot), Mistral).
 
 ## MCP server
 
@@ -54,9 +54,14 @@ Listed on Glama: [glama.ai/mcp/servers/changedon/changedon](https://glama.ai/mcp
 | `compare_source_days` | Rows added, modified and removed between two days; 20 rows by default, `limit` up to 100, counts always complete |
 | `check_value_presence` | Whether a value is in the version kept on a day: a whole cell, or inside a cell with `match=contains`; `sources` (up to 20, comma-separated) gives one answer per source |
 | `get_source_rows` | The rows of the version kept on a day, filtered by a word, or by one column with `column` and `value` (`match=contains` for a part of it); 20 rows by default, `limit` up to 100, `offset` with the `next_offset` given pages the rest |
+| `check_entity_status` | Whether a firm is in the licence registers of a sector and on the warning lists kept: listed, warned about, removed or absent, per register |
+| `check_reference_value` | A reference value (minimum wage, policy rate, index) on a day, and whether the value you hold still matches |
+| `list_scheduled_changes` | What registers date ahead: published rules that take effect later, ends of software support, AI model retirements, public holidays, soonest first |
+| `list_fact_changes` | The dated facts of a register whose licence lets only facts out; without `source`, the list of these registers |
 | `get_publication_lag` | The days between a date written in a row and the day the row appeared |
 | `list_document_changes` | The public documents whose text changed between two kept versions, and the passages added, removed and modified, before and after |
 | `get_change_feed` | The Atom feed URL that follows words (`query`), an identifier (`scheme` and `id`), a topic or a source over time, its page, how often it updates, and the email alert pages where a person subscribes. Writes nothing |
+| `request_source` | Asks changedon.com to keep a register it does not have: `name`, and `url` (https) and `need` (the question it would answer) when known. Returns an id; the request is kept privately, nothing is published or sent. A text that names a person is refused. The only tool that writes |
 
 ## REST API
 
