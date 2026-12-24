@@ -1,10 +1,19 @@
-# ChangedOn
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img alt="ChangedOn" src=".github/assets/logo-light.svg" width="300">
+  </picture>
+</h1>
 
 Public registers are overwritten in place: when a row goes, nothing says it was there.
 ChangedOn keeps every version it reads and tells you which row changed, and on which day.
 
 [![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
+[![PyPI](https://img.shields.io/pypi/v/changedon)](https://pypi.org/project/changedon/)
+[![check](https://github.com/changedon/changedon/actions/workflows/check.yml/badge.svg)](https://github.com/changedon/changedon/actions/workflows/check.yml)
 [![licence](https://img.shields.io/github/license/changedon/changedon)](LICENSE)
+
+[Website](https://changedon.com) | [Lists kept](https://changedon.com/sources/) | [MCP server](#mcp-server) | [REST API](#rest-api) | [Python](#python) | [GitHub action](#github-action) | [Status](https://changedon.com/status/)
 
 ## Try it
 
@@ -160,6 +169,10 @@ jobs:
 ## Daily files in this repository
 
 [changes/](changes/) receives one JSON file per day: the registers that changed that day, with the counts of rows added, modified and removed and the page of each change. [sources.json](sources.json) is the list of sources on the day of the last commit.
+
+## Contributing
+
+A register to add, a wrong row, a bug: [open an issue](https://github.com/changedon/changedon/issues/new/choose). How this repository is built: [CONTRIBUTING.md](CONTRIBUTING.md). A security problem: [SECURITY.md](SECURITY.md).
 
 ## Citing
 

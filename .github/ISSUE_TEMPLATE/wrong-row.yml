@@ -1,0 +1,17 @@
+name: Wrong or missing row
+description: A change shown on changedon.com that differs from the official file
+title: "Row: "
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page on changedon.com
+      placeholder: https://changedon.com/
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the official file says, with its address
+    validations:
+      required: true
