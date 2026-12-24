@@ -1,0 +1,17 @@
+name: Register to add
+description: A public register or data set that ChangedOn does not keep
+title: "Register: "
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Official address of the register
+      placeholder: https://
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: The question its history would answer
+    validations:
+      required: true
