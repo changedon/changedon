@@ -15,6 +15,8 @@ ChangedOn keeps every version it reads and tells you which row changed, and on w
 
 [Website](https://changedon.com) | [Lists kept](https://changedon.com/sources/) | [MCP server](#mcp-server) | [REST API](#rest-api) | [Python](#python) | [GitHub action](#github-action) | [Status](https://changedon.com/status/)
 
+OpenAI, Claude and Gemini API prices, with their changes over 30 days: https://changedon.com/ai-api-prices/
+
 ## Try it
 
 Is the deposit rate of the European Central Bank still 4 %?
