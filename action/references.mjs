@@ -56,6 +56,7 @@ function listedOnly(before, after) {
 	if (ATTRIBUTE_KEY.test(before)) return 'an attribute of a trace, not a call';
 	if (/deployment/i.test(before)) return 'the name of a deployment, not of a model';
 	if (SAID_OLD.test(before)) return 'already marked as retired in the code';
+	if (/\b(assert|expect)\w*!?\s*[.(]/.test(before)) return 'checked by a test';
 	if (NAMES_ONLY.test(before) || PREFIX_TEST.test(before)) return 'named, not called';
 	if (/^\s*(==|!=|(not\s+)?in\b)/.test(after)) return 'named, not called';
 	if (/[^|]\|\s*$/.test(before) || /^\s*\|\s*['"]/.test(after)) return 'part of a type';
@@ -150,7 +151,15 @@ function withoutTemplates(text) {
 	});
 }
 
+/** The lines of a Rust file, emptied from its test module on. */
+function withoutRustTests(text) {
+	const lines = text.split('\n');
+	const from = lines.findIndex((line) => /^\s*#\[cfg\((all\()?test\b/.test(line));
+	return from < 0 ? lines : lines.map((line, index) => (index < from ? line : ''));
+}
+
 function linesOf(path, text) {
+	if (/\.rs$/.test(path)) return withoutRustTests(text);
 	if (/\.py$/.test(path)) return withoutDocstrings(text);
 	return /\.([cm]?[jt]s|[jt]sx|vue|svelte|astro)$/.test(path) ? withoutTemplates(text) : text.split('\n');
 }
