@@ -38,7 +38,7 @@ test('a model passed to a call is still read', () => {
 });
 
 test('test files are not read under any of their usual names', () => {
-	for (const path of ['src/Form.browser.tsx', 'examples/library_e2e/e2e_ingest.py', 'scripts/smoke_server.py', 'src/testUtils.ts', 'sdk/testing.py', 'scripts/mock_openai_server.py', 'releasenotes/notes/a.yaml', 'test.py', 'dotnet/Connectors.OpenAI.UnitTests/Chat.cs', 'src/main/java/ChatModelTest.java', 'scripts/telemetry-smoke.ts']) assert.equal(isRead(path), false, path);
+	for (const path of ['src/Form.browser.tsx', 'examples/library_e2e/e2e_ingest.py', 'scripts/smoke_server.py', 'src/testUtils.ts', 'sdk/testing.py', 'scripts/mock_openai_server.py', 'releasenotes/notes/a.yaml', 'test.py', 'internal/testutil/helpers.go', 'dotnet/Connectors.OpenAI.UnitTests/Chat.cs', 'src/main/java/ChatModelTest.java', 'scripts/telemetry-smoke.ts']) assert.equal(isRead(path), false, path);
 	for (const path of ['src/browser.ts', 'Gemfile', 'web/requirements.txt', 'releases/latest/run.py', 'src/App.csproj']) assert.equal(isRead(path), true, path);
 });
 
