@@ -125,22 +125,24 @@ class Tables(unittest.TestCase):
 
     def test_entity_status_gives_one_line_per_register(self):
         api, _ = client(ok({"listed_in": ["amf-psan"], "next_offset": None, "answers": [
-            {"source": "amf-psan", "name": "PSAN", "role": "register", "status": "listed", "kept": "2026-12-22", "proof": {"page": "https://changedon.com/proof/x/"}, "rows": [["a"]]},
+            {"source": "amf-psan", "name": "PSAN", "role": "register", "status": "listed", "kept": "2026-12-22", "proof": {"page": "https://changedon.com/proof/x/"}, "rows": [["a"]], "last_change": {"date": "2026-12-20"}, "observed": {"statement": "Kept since 2026-10-10."}},
         ]}))
         table = api.entity_status("coinbase", "crypto-licences")
         self.assertEqual(table[0]["status"], "listed")
         self.assertEqual(table[0]["proof"], "https://changedon.com/proof/x/")
+        self.assertEqual((table[0]["last_change"], table[0]["observed"]), ("2026-12-20", "Kept since 2026-10-10."))
         self.assertEqual(table.meta["listed_in"], ["amf-psan"])
         self.assertEqual(table.meta["answers"][0]["rows"], [["a"]])
 
     def test_reference_lists_then_answers_for_one(self):
         api, wire = client(
             ok({"reference": None, "references": [{"reference": "fr-smic-hourly-gross", "unit": "EUR per hour"}]}),
-            ok({"reference": "fr-smic-hourly-gross", "value": "12.51", "period": "2026-12", "previous": {"value": "12.31"}, "believed": {"value": "11.88", "matches": False}, "proof": {"page": "p"}, "cite": {"url": "c"}}),
+            ok({"reference": "fr-smic-hourly-gross", "value": "12.51", "period": "2026-12", "previous": {"value": "12.31"}, "believed": {"value": "11.88", "matches": False}, "proof": {"page": "p"}, "cite": {"url": "c"}, "next": {"value": "12.8", "from": "2027-01-01"}, "observed": {"statement": "12.51 EUR per hour, since 2026-12-01; before: 12.31"}}),
         )
         self.assertEqual(api.reference()["reference"], ["fr-smic-hourly-gross"])
         line = api.reference("fr-smic-hourly-gross", value="11.88")[0]
         self.assertEqual((line["value"], line["previous_value"], line["believed"], line["matches"], line["proof"], line["cite"]), ("12.51", "12.31", "11.88", False, "p", "c"))
+        self.assertEqual((line["next_value"], line["next_from"], line["observed"]), ("12.8", "2027-01-01", "12.51 EUR per hour, since 2026-12-01; before: 12.31"))
         self.assertTrue(wire.seen[1].endswith("check_reference_value?reference=fr-smic-hourly-gross&value=11.88"))
 
     def test_rows_and_sources_and_presence(self):

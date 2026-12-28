@@ -11,7 +11,7 @@ from importlib import resources
 from ._table import Table
 
 BASE = "https://changedon.com"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 USER_AGENT = f"changedon-python/{VERSION}"
 #: The days the API reads row by row; before them a comparison gives counts and proofs, not rows.
 SERIES_DAYS = 30
@@ -99,6 +99,11 @@ def _flat_change(entry):
 
 def _proof_page(answer):
     return (answer.get("proof") or {}).get("page")
+
+
+def _observed(answer):
+    """What was seen to change around a value, in one sentence."""
+    return (answer.get("observed") or {}).get("statement")
 
 
 class Client:
@@ -201,14 +206,23 @@ class Client:
             offset = result.get("next_offset")
             if offset is None:
                 break
-        columns = ["source", "name", "publisher", "jurisdiction", "role", "status", "kept", "rows_matching", "rows_ended", "proof", "check"]
-        lines = [{**{column: answer.get(column) for column in columns}, "proof": _proof_page(answer)} for answer in answers]
+        columns = ["source", "name", "publisher", "jurisdiction", "role", "status", "kept", "rows_matching", "rows_ended", "proof", "check", "last_change", "observed"]
+        lines = [
+            {
+                **{column: answer.get(column) for column in columns},
+                "proof": _proof_page(answer),
+                "last_change": (answer.get("last_change") or {}).get("date"),
+                "observed": _observed(answer),
+            }
+            for answer in answers
+        ]
         return Table(lines, columns=columns, meta={**result, "answers": answers})
 
     def reference(self, reference=None, value=None, date=None):
         """A reference value (a minimum wage, a policy rate, an index) on a day, today by default.
 
         Without `reference`: the list of references. With `value`: `matches` says whether that value still holds.
+        `observed` gives in one sentence since when the value holds and the one before, or why none is known.
         """
         result = self._result("check_reference_value", reference=reference, value=value, date=date)
         if not _given(reference):
@@ -217,6 +231,9 @@ class Client:
         line = {
             **{key: result.get(key) for key in ("reference", "name", "publisher", "jurisdiction", "unit", "date", "value", "period", "since")},
             "previous_value": (result.get("previous") or {}).get("value"),
+            "next_value": (result.get("next") or {}).get("value"),
+            "next_from": (result.get("next") or {}).get("from"),
+            "observed": _observed(result),
             "believed": believed.get("value"),
             "matches": believed.get("matches"),
             "proof": _proof_page(result),

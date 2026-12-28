@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "changedon"
-version = "0.1.0"
+version = "0.1.1"
 description = "What changed in a public register, on which day, with the proof: Python client for changedon.com. Standard library only; answers come as tables."
 readme = "README.md"
 requires-python = ">=3.9"
