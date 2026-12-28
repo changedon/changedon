@@ -6,7 +6,7 @@ import { summaryOf as summaryOfFindings } from './finding.mjs';
 import { readScanInputs, scan, trackedFiles } from './scan.mjs';
 import { mayHoldMarks, update } from './update.mjs';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';
 export const USER_AGENT = `changedon-action/${VERSION}`;
 export const SOURCES_MAX = 10;
 export const DAYS_MAX = 30;

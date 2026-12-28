@@ -15,6 +15,8 @@ export const isRead = (path) => !NOT_READ.test(path) && !TEST_CLASSES.test(path)
 
 const OWN_PREFIX = { 'gemini-api': /^(gemini\/|google_genai:|google\/|models\/)$/, openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
 const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|zenmux|opencode[-_ ]?zen|302\.?ai|new-?api|gateway\./i;
+/** An address to send the calls to that is neither OpenAI's nor Anthropic's. */
+const OTHER_ADDRESS = /(?:api_?(?:base|url|host)|base_?(?:url|uri|path)|endpoint)\w*['"]?\s*(?::\s*\w+\s*)?[:=(]\s*['"`]https?:\/\/(?![\w.-]*(?:openai\.com|anthropic\.com|claude\.com|localhost|127\.0\.0\.1))/i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
@@ -105,7 +107,7 @@ const USED_AFTER = /([=:(,?]|\|\||&&|=>|\breturn|\belse|\bor|\bdefault|^\s*-)\s*
 
 function hostOf(prefix, model, text) {
 	if (prefix && !OWN_PREFIX[model.host].test(prefix)) return 'called through another platform, whose dates differ';
-	if (['openai', 'claude'].includes(model.host)) return !prefix.endsWith(':') && OTHER_HOST.test(text) ? 'the file also names another platform, whose dates differ' : null;
+	if (['openai', 'claude'].includes(model.host)) return !prefix.endsWith(':') && (OTHER_HOST.test(text) || OTHER_ADDRESS.test(text)) ? 'the file also names another platform, whose dates differ' : null;
 	if (prefix) return null;
 	if (model.host === 'gemini-api') return ON_GEMINI_API.test(text) && !ON_VERTEX.test(text) ? null : 'the file does not say it calls the Gemini API';
 	return ON_VERTEX.test(text) && !ON_GEMINI_API.test(text) ? null : 'the date holds for Google Cloud, not for the Gemini API';

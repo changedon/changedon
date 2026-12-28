@@ -115,6 +115,12 @@ test('several cycles are told only when the last of them has ended', () => {
 	assert.equal(end('99'), null);
 });
 
+test('a model called at the address of someone else has no date here', () => {
+	const file = (address) => `static options = {\n  model: "gpt-4o",\n  apiBase: "${address}",\n};\n`;
+	assert.deepEqual(used('a.ts', file('https://api.router.example.ai/v1/')), []);
+	assert.deepEqual(used('a.ts', file('https://api.openai.com/v1/')), ['gpt-4o:2']);
+});
+
 test('recorded exchanges, seeds, samples and a runtime without its version say nothing', () => {
 	const models = new Map([['gpt-4o', { host: 'openai', date: '2027-01-14' }]]);
 	const used = (name, text) => modelsIn(name, text, models).used.length;

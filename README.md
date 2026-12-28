@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: changedon/changedon@VERSION
+      - uses: changedon/changedon@v1.0.2
 ```
 
 - **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
@@ -360,7 +360,7 @@ The job summary lists the retired models it saw and did not tell, with the reaso
 
 Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
 
-MEASURE
+Measured on 28 December 2026 on three public repositories the rules had not been tuned on (FastGPT, LibreChat and postiz-app): 11 facts told, 10 right, 1 wrong. The four rounds before, on other repositories, gave 7 of 16, 9 of 9, 12 of 14 and 6 of 6, and most of the causes found were corrected. No price of these three publishers has changed since ChangedOn started keeping them, on 19 December 2026: the price issue was tried on made-up rises only.
 
 The files are read on the runner. The requests to changedon.com carry the names of public lists and the references you marked, never your values.
 
@@ -388,7 +388,7 @@ Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form 
 With `source`, the action opens an issue the day a register changes, whatever your repository holds:
 
 ```yaml
-- uses: changedon/changedon@VERSION
+- uses: changedon/changedon@v1.0.2
   with:
     source: amf-psan
 ```
