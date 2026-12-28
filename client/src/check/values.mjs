@@ -224,7 +224,7 @@ export function judgeNumber({ numbers, unread }, { value, previous, next, unit }
 /** The edit that writes `value` in place of a number read, or the reason why not. */
 export function editOf(form, start, end, value) {
 	const text = writtenLike(form, value);
-	return text === null ? { reason: `the form written does not tell how to write ${value}` } : { edit: { start, end, text } };
+	return text === null ? { reason: `the form written does not tell how to write ${value}` } : { edit: { start, end, text, was: form.value } };
 }
 
 const FRENCH = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];

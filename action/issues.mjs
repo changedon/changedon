@@ -1,0 +1,54 @@
+// Opens one issue for each fact that needs someone to choose, and follows the day when its publisher moves it.
+import { code, told } from '../client/src/check/finding.mjs';
+import { whenOf } from '../client/src/check/period.mjs';
+import { markOf, toldWhen, whenMark } from '../client/src/check/telling.mjs';
+
+/** The issue of a finding, with links to the lines and the mark that recognises it on the next run. */
+export function issueOf(finding, today, { server, repository, sha }) {
+	const address = (file) => file.split('/').map((part) => encodeURIComponent(part).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)).join('/');
+	const link = ({ path: file, line }) => (sha ? `[${code(`${file}:${line}`)}](${server}/${repository}/blob/${sha}/${address(file)}#L${line})` : code(`${file}:${line}`));
+	return told(finding, today, { link, after: ['', markOf(finding.fact), ...(finding.ends ? [whenMark(finding)] : [])] });
+}
+
+/** Every issue of a label, open or closed. */
+export async function everyIssue(github, label) {
+	const issues = [];
+	for (let page = 1; ; page += 1) {
+		const listed = await github(`/issues?state=all&labels=${label}&per_page=100&page=${page}`);
+		issues.push(...listed);
+		if (listed.length < 100) return issues;
+	}
+}
+
+/** Tells the new day in an open issue: its title, its first line and its mark change, whatever else was written there stays. */
+async function moveIssue(known, finding, issue, github) {
+	const before = toldWhen(known);
+	const now = whenOf(finding);
+	const [first] = issue.body.split('\n');
+	const lines = known.body.split('\n').map((line) => (line === `<!-- ends ${before} -->` ? whenMark(finding) : line.startsWith('**') && line.includes(before) ? first : line));
+	const body = lines.includes(whenMark(finding)) ? lines : [...lines, whenMark(finding)];
+	await github(`/issues/${known.number}`, { method: 'PATCH', body: JSON.stringify({ title: known.title.replace(before, now), body: body.join('\n') }) });
+	await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: finding.precision ? `The publisher gives no day: ${before.slice(3)} becomes ${now.slice(3)}.` : `The day moved from ${before.slice(3)} to ${now.slice(3)}.` }) });
+}
+
+/**
+ * Opens the issue of each finding once. When the publisher moved the day, the open issue is corrected; a closed one stays closed.
+ * A `far` finding opens nothing: it only corrects the issue opened when its day was closer.
+ */
+export async function tellUses(findings, today, context, { github, label, wait }) {
+	if (!findings.length) return [];
+	const existing = await everyIssue(github, label);
+	const done = [];
+	for (const { far, ...finding } of findings) {
+		const issue = issueOf(finding, today, context);
+		const known = existing.find((e) => e.body?.includes(markOf(finding.fact)));
+		const before = known && toldWhen(known);
+		const moved = known?.state === 'open' && finding.ends && before && before !== whenOf(finding);
+		if (known ? !moved : far) continue;
+		if (done.length) await wait();
+		if (moved) await moveIssue(known, finding, issue, github);
+		else await github('/issues', { method: 'POST', body: JSON.stringify({ ...issue, labels: [label] }) });
+		done.push(`${moved ? 'moved' : 'opened'}: ${issue.title}`);
+	}
+	return done;
+}

@@ -17,12 +17,13 @@ export function withinOf(written) {
 	return within;
 }
 
-/** The marked values and lists: { changes, aside, read, right, unread }, each place of a change with the edit that corrects it. */
+/** The marked values and lists: { changes, aside, read, right, unread, reader }, each place of a change with the edit that corrects it; `reader` answers again without asking twice. */
 export async function readMarked(files, { fetch: send, now, userAgent }) {
 	const today = now.toISOString().slice(0, 10);
-	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), officialReader({ fetch: send, userAgent, today }));
+	const reader = officialReader({ fetch: send, userAgent, today });
+	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), reader);
 	const lists = await changesOfLists(files, { fetch: send, userAgent });
-	return { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right, unread: values.unread + lists.unread };
+	return { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right, unread: values.unread + lists.unread, reader };
 }
 
 /** The facts known by their name: the findings within the days asked, those further ahead, and what is left aside. */
@@ -37,7 +38,7 @@ export async function readNamed(files, within, { fetch: send, now, userAgent }) 
 }
 
 /** The findings as they are told: without the edits, which only a pull request needs. */
-export const findingsOf = (changes) => changes.map(({ places, version, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
+export const findingsOf = (changes) => changes.map(({ places, version, source, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
 
 /** What to say when marks could not be compared today. */
 export const unreadOf = ({ unread }) => `${plural(unread, 'marked fact')} not read today, the summary says why`;

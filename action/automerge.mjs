@@ -2,7 +2,7 @@
 // the value was read the same on several days, the gap with the old one is small, and the checks of the repository are green.
 // The condition that fails is told in the pull request, which then stays one to read.
 // The merge is made here and not left to the auto-merge of GitHub, which waits for the required checks only and would stay on when a condition falls.
-import { code, PLACES_MAX, plural } from './finding.mjs';
+import { code, PLACES_MAX, plural } from '../client/src/check/finding.mjs';
 
 export const DAYS_DEFAULT = 2;
 export const GAP_DEFAULT = 20;

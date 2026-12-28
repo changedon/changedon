@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { dayOf } from './calendar.mjs';
-import { cycleOf, isRead, modelsIn, onlyMajor, runtimesIn } from './references.mjs';
-import { ignored, issueOf } from './scan.mjs';
+import { dayOf } from '../client/src/check/calendar.mjs';
+import { cycleOf, isRead, modelsIn, onlyMajor, runtimesIn } from '../client/src/check/references.mjs';
+import { ignored } from '../client/src/check/files.mjs';
+import { issueOf } from './issues.mjs';
 import { watch } from './watch.mjs';
 
 const NOW = new Date('2026-12-28T10:00:00Z');
@@ -162,7 +163,7 @@ test('a file name writes no mention, no comment and no broken link', () => {
 test('with a source, an issue past the first hundred is not opened again', async () => {
 	const change = { name: 'PSAN', publisher: 'AMF', date: '2026-12-27', page: 'p', proof: null };
 	const page = (n) => (n === '1' ? Array.from({ length: 100 }, () => ({ title: 'x' })) : [{ title: 'amf-psan changed on 2026-12-27' }]);
-	const fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url).includes('changedon.com') ? { result: { registers: [change] } } : page(new URL(url).searchParams.get('page'))) });
+	const fetch = async (url) => ({ ok: true, status: 200, json: async () => (new URL(url).hostname === 'changedon.com' ? { result: { registers: [change] } } : page(new URL(url).searchParams.get('page'))) });
 	const result = await watch({ INPUT_SOURCE: 'amf-psan', INPUT_ISSUE: 'true', GITHUB_REPOSITORY: 'o/r' }, { fetch, now: NOW });
 	assert.deepEqual(result.opened, []);
 });
@@ -254,10 +255,17 @@ test('within and ignore narrow what is told', async (t) => {
 	await assert.rejects(run(repository(t, files), world(), { INPUT_WITHIN: 'soon' }), /within must be a whole number/);
 });
 
-test('a list that cannot be read, or no checkout, fails the step instead of a false green', async (t) => {
+test('a list that cannot be read is a warning and no false green, unless asked to fail; no checkout is an error', async (t) => {
 	const root = repository(t, { 'a.py': 'model = "gpt-4o"\n' });
 	const down = async () => ({ ok: false, status: 503, json: async () => ({}) });
-	await assert.rejects(watch({ GITHUB_WORKSPACE: root }, { fetch: down, now: NOW }), /HTTP 503/);
+	const result = await watch({ GITHUB_WORKSPACE: root }, { fetch: down, now: NOW });
+	assert.equal(result.failed, false);
+	assert.match(result.unread.join(), /models and versions not read: .*HTTP 503/);
+	assert.match(result.summary, /Not read: /);
+	assert.doesNotMatch(result.summary, /Nothing to tell/);
+	assert.equal((await watch({ GITHUB_WORKSPACE: root, INPUT_FAIL_ON_ERROR: 'true' }, { fetch: down, now: NOW })).failed, true);
+	const register = await watch({ INPUT_SOURCE: 'amf-psan' }, { fetch: down, now: NOW });
+	assert.deepEqual([register.failed, register.unread], [false, ['amf-psan: HTTP 503']]);
 	const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'changedon-'));
 	t.after(() => fs.rmSync(empty, { recursive: true }));
 	await assert.rejects(watch({ GITHUB_WORKSPACE: empty }, { fetch: down, now: NOW }), /actions\/checkout/);
@@ -268,7 +276,7 @@ test('with a source, the watch of registers answers as before', async () => {
 	const sent = [];
 	const fetch = async (url, options = {}) => {
 		if (options.method === 'POST') sent.push(JSON.parse(options.body));
-		return { ok: true, status: 200, json: async () => (String(url).includes('changedon.com') ? { result: { registers: [change] } } : []) };
+		return { ok: true, status: 200, json: async () => (new URL(url).hostname === 'changedon.com' ? { result: { registers: [change] } } : []) };
 	};
 	const result = await watch({ INPUT_SOURCE: 'amf-psan', INPUT_DAYS: '2', INPUT_ISSUE: 'true', GITHUB_REPOSITORY: 'o/r' }, { fetch, now: NOW });
 	assert.deepEqual(result.changes, [{ source: 'amf-psan', ...change, proof: 'https://changedon.com/q' }]);
@@ -321,4 +329,12 @@ test('an open issue that told an invented day is corrected to the period', async
 	await run(root, now, { INPUT_WITHIN: '200' });
 	assert.equal(now.issues[0].title, 'Node.js 22 ends in Q2 2027');
 	assert.deepEqual(now.issues[0].comments, ['The publisher gives no day: 2027-04-30 becomes Q2 2027.']);
+});
+
+test('a dry run shows the findings and calls GitHub for nothing', async (t) => {
+	const there = world();
+	const result = await run(repository(t, { 'a.py': 'model = "gpt-4-turbo"\n' }), there, { INPUT_DRY_RUN: 'true', INPUT_PULL_REQUEST: 'true' });
+	assert.deepEqual(names(result), ['gpt-4-turbo']);
+	assert.match(result.summary, /^Dry run: nothing is opened/);
+	assert.ok(there.asked.every((url) => url.hostname === 'changedon.com'));
 });

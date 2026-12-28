@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { checksOf, checksRefusal, gapOf, gapRefusal, memoryOf, readingsOf, withSection } from './automerge.mjs';
-import { isReadAtPublisher } from './publishers.mjs';
+import { isReadAtPublisher } from '../client/src/check/publishers.mjs';
 import { watch } from './watch.mjs';
 
 const MARK = 'changedon:';
