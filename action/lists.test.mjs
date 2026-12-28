@@ -90,7 +90,7 @@ test('a very long line costs nothing', async () => {
 
 test('a VAT rate is corrected where it stands, and no country comes or goes', () => {
 	const official = new Map([['FR', '20'], ['EE', '24'], ['EL', '24'], ['FI', '25.5']]);
-	assert.deepEqual(judgeRates(['  FR: 20,', '  EE: 22,', '  GR: 24.0,'], official), { lines: ['  FR: 20,', '  EE: 24,', '  GR: 24.0,'], changed: ['EE 22 to 24'] });
+	assert.deepEqual(judgeRates(['  FR: 20,', '  EE: 22,', '  GR: 24.0,'], official), { lines: ['  FR: 20,', '  EE: 24,', '  GR: 24.0,'], gap: 2 / 22, changed: ['EE 22 to 24'] });
 	assert.deepEqual(judgeRates(["'FR' => 20.0,"], official), { same: true });
 	assert.match(judgeRates(['FR: 0.20', 'EE: 0.24'], official).reason, /another unit/);
 	assert.match(judgeRates(['FR: 20', 'CH: 8.1'], official).reason, /no rate for CH/);

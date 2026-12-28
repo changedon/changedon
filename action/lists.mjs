@@ -113,7 +113,7 @@ export function judgeList(lines, officials, list) {
 	const commas = read.some(([, , comma]) => comma);
 	const lastComma = read.at(-1)[2];
 	const items = merged(present, kept, added);
-	return { added, removed, lines: items.map((item, i) => `${form.before}${item}${form.after}${i === items.length - 1 ? lastComma : commas ? ',' : ''}`) };
+	return { added, removed, gap: 0, lost: removed.length / present.length, lines: items.map((item, i) => `${form.before}${item}${form.after}${i === items.length - 1 ? lastComma : commas ? ',' : ''}`) };
 }
 
 const RATE = /^(\W*)([A-Z]{2})(\W+)(\d+(?:\.\d+)?)(\D*)$/;
@@ -131,7 +131,7 @@ export function judgeRates(lines, official) {
 	if (!differs.length) return { same: true };
 	if (differs.length > read.length / 2) return { reason: 'most of its rates differ: another unit, or another rate' };
 	const written = read.map((r) => (differs.includes(r) ? `${r[1]}${r[2]}${r[3]}${rateLike(r[4], rateOf(r))}${r[5]}` : r[0]));
-	return { lines: written, changed: differs.map((r) => `${r[2]} ${r[4]} to ${rateOf(r)}`) };
+	return { lines: written, gap: Math.max(...differs.map((r) => Math.abs(Number(rateOf(r)) - Number(r[4])) / Number(r[4]))), changed: differs.map((r) => `${r[2]} ${r[4]} to ${rateOf(r)}`) };
 }
 
 /** The judgement of the lines of one mark, whose line endings are kept. */
@@ -176,7 +176,7 @@ function placeOf({ mark, judged }) {
 	const lines = mark.text.split('\n');
 	const start = lines.slice(0, mark.first).join('\n').length + 1;
 	const end = start + lines.slice(mark.first, mark.last).join('\n').length;
-	return { path: mark.path, line: mark.line, old: `${mark.last - mark.first} lines`, new: inWords(judged), isSince: false, edit: { start, end, text: judged.lines.join('\n') } };
+	return { path: mark.path, line: mark.line, old: `${mark.last - mark.first} lines`, new: inWords(judged), isSince: false, edit: { start, end, text: judged.lines.join('\n'), gap: judged.gap, lost: judged.lost ?? 0 } };
 }
 
 /** What the marked lists call for, in the form the marked values have: { changes, aside, read, right }. */
@@ -202,7 +202,7 @@ export async function changesOfLists(files, options) {
 		if (!outdated.length) continue;
 		const version = digestOf(outdated);
 		const places = outdated.map(placeOf);
-		result.changes.push({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: [...new Set(places.map((p) => p.old))].join(', '), new: countsOf(outdated), from: null, announced: false, days: null, page: official.page, proof: official.proof, gesture: PULL, version, places });
+		result.changes.push({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: [...new Set(places.map((p) => p.old))].join(', '), new: countsOf(outdated), from: null, announced: false, days: null, page: official.page, proof: official.proof, gesture: PULL, version, source: LISTS[reference.split('/')[0]].source, places });
 	}
 	return result;
 }

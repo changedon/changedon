@@ -2,6 +2,7 @@
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { summaryOf as summaryOfFindings } from './finding.mjs';
 import { everyIssue, readScanInputs, scan, trackedFiles } from './scan.mjs';
 import { mayHoldMarks, update } from './update.mjs';
@@ -16,18 +17,28 @@ const PAUSE_MS = 1000;
 
 const isTrue = (value) => String(value ?? '').trim().toLowerCase() === 'true';
 
+/** A whole number between two bounds, or its default when the input is empty. */
+function wholeBetween(name, value, [min, max], fallback) {
+	const number = Number(String(value ?? '').trim() || fallback);
+	if (!Number.isInteger(number) || number < min || number > max) throw new Error(`${name} must be a whole number from ${min} to ${max}`);
+	return number;
+}
+
 /** The inputs of the action, read from the variables of the step; throws on a value the watch cannot use. */
 export function readInputs(vars) {
 	const sources = String(vars.INPUT_SOURCE ?? '').split(/[\s,]+/).filter(Boolean);
 	if (sources.length > SOURCES_MAX) throw new Error(`${sources.length} sources: ${SOURCES_MAX} at most in one step`);
-	const days = Number(vars.INPUT_DAYS || 1);
-	if (!Number.isInteger(days) || days < 1 || days > DAYS_MAX) throw new Error(`days must be a whole number from 1 to ${DAYS_MAX}`);
+	const days = wholeBetween('days', vars.INPUT_DAYS, [1, DAYS_MAX], 1);
+	if (isTrue(vars.INPUT_AUTOMERGE) && !isTrue(vars.INPUT_PULL_REQUEST)) throw new Error('automerge merges the pull requests of the action: it needs "pull-request: true"');
 	return {
 		sources: [...new Set(sources)],
 		days,
 		issue: isTrue(vars.INPUT_ISSUE),
 		pull: isTrue(vars.INPUT_ISSUE) && isTrue(vars.INPUT_PULL_REQUEST),
 		pullAsked: isTrue(vars.INPUT_PULL_REQUEST),
+		automerge: isTrue(vars.INPUT_AUTOMERGE),
+		automergeDays: wholeBetween('automerge-days', vars.INPUT_AUTOMERGE_DAYS, [1, 30], DAYS_DEFAULT),
+		maxGap: wholeBetween('automerge-max-gap', vars.INPUT_AUTOMERGE_MAX_GAP, [0, 100], GAP_DEFAULT),
 		token: vars.INPUT_TOKEN ?? '',
 		failOnChange: isTrue(vars.INPUT_FAIL_ON_CHANGE),
 		repository: vars.GITHUB_REPOSITORY ?? '',
@@ -123,7 +134,7 @@ export async function watch(vars, { fetch: send = fetch, now = new Date(), wait 
 	if (!inputs.sources.length) {
 		const ask = (path, options) => github(inputs, path, { fetch: send, ...options });
 		const { ignore, root, within } = readScanInputs(vars);
-		const marked = await update(trackedFiles(root, ignore, mayHoldMarks), root, inputs, { fetch: send, now, userAgent: USER_AGENT });
+		const marked = await update(trackedFiles(root, ignore, mayHoldMarks), root, inputs, { fetch: send, now, wait, userAgent: USER_AGENT });
 		const named = await scanOrTell(marked, inputs, vars, { fetch: send, github: ask, label: LABEL, now, wait: () => wait(PAUSE_MS), userAgent: USER_AGENT });
 		return together(marked, named, { ...inputs, within });
 	}

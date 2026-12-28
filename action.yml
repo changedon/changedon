@@ -21,6 +21,18 @@ inputs:
     description: '"true" opens a pull request for each marked fact that changed. Off by default: the job summary shows the correction.'
     required: false
     default: "false"
+  automerge:
+    description: '"true" lets the pull request of a marked value or list merge by itself once its source is read at the publisher, the same value was read several days in a row, the gap is small and every check is green. Never an issue.'
+    required: false
+    default: "false"
+  automerge-days:
+    description: Days in a row the same value must be read at the publisher before it merges, 1 to 30.
+    required: false
+    default: "2"
+  automerge-max-gap:
+    description: Widest gap with the old value that merges by itself, in percent, 0 to 100.
+    required: false
+    default: "20"
   token:
     description: Token used to open the issues and the pull requests.
     required: false
@@ -56,6 +68,9 @@ runs:
         INPUT_DAYS: ${{ inputs.days }}
         INPUT_ISSUE: ${{ inputs.issue }}
         INPUT_PULL_REQUEST: ${{ inputs.pull-request }}
+        INPUT_AUTOMERGE: ${{ inputs.automerge }}
+        INPUT_AUTOMERGE_DAYS: ${{ inputs.automerge-days }}
+        INPUT_AUTOMERGE_MAX_GAP: ${{ inputs.automerge-max-gap }}
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_FAIL_ON_CHANGE: ${{ inputs.fail-on-change }}
       run: node "$GITHUB_ACTION_PATH/action/watch.mjs"

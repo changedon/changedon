@@ -326,11 +326,43 @@ permissions:
 
 The run must be on the last commit of the default branch.
 
-Workflows do not start by themselves on a pull request opened with the default token. To have your checks run on it, give `token` a token of your own.
+GitHub holds your workflows on a pull request opened with the default token until someone approves them. To have your checks run on it, give `token` a token of your own.
 
-It never writes on your default branch, and touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
+It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](#let-it-merge-by-itself). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
+
+### Let it merge by itself
+
+Off by default. With `automerge: true`, the pull request of a marked value or list merges by itself when the four hold:
+
+1. The source is read at the publisher itself, not at a site that repeats it.
+2. The checks of the pull request are green. A repository without a check never merges by itself.
+3. The same value was read at the publisher two days in a row (`automerge-days`).
+4. The gap with the old value is 20 % at most (`automerge-max-gap`), and a list loses at most a quarter of its lines.
+
+Otherwise it stays a pull request to read, and its text says which one is missing. An issue never merges, nor does a day written alone. The pull request, and the merge commit unless your repository only rebases, keep the old value, the new one, the days it was read and the proof page.
+
+```yaml
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  checks: read
+  statuses: read
+steps:
+  - uses: actions/checkout@v4
+  - uses: changedon/changedon@main # until the next release
+    with:
+      pull-request: true
+      automerge: true
+```
+
+Run it every day: when the publisher is read daily, a day without a reading starts the count again. The merge is made by a later run, an hour at least after the last commit of the pull request. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges.
+
+[Renovate](https://docs.renovatebot.com/key-concepts/automerge/) refuses to merge without passing checks and by default hands the merge to GitHub. [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) needs a workflow that calls `gh pr merge --auto`. Both rely on the [auto-merge of GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request), which has to be allowed in the settings, asks for a paid plan on a private repository, and waits only for the checks your branch protection requires. This action merges by itself instead, once every check has ended and none is red, so it needs neither the setting nor the protection; a protection you have still applies.
+
+GitHub [holds the workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) of a pull request opened with the default token until someone approves them, and starts none after a merge made with it. Give `token` a token of your own, or start your checks from the same job with `gh workflow run <file> --ref <branch>`, which needs `actions: write`.
 
 ### Mark a list
 
@@ -390,6 +422,9 @@ None is required.
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
 | `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
 | `pull-request` | `false` | `true` opens a pull request for each marked fact that changed. |
+| `automerge` | `false` | `true` lets these pull requests [merge by themselves](#let-it-merge-by-itself) when four conditions hold. |
+| `automerge-days` | `2` | Days in a row the same value must be read at the publisher, 1 to 30. |
+| `automerge-max-gap` | `20` | Widest gap with the old value, in percent, 0 to 100. |
 | `fail-on-change` | `false` | Fails the job when there is something to tell. |
 
 Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).
