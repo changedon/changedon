@@ -22,11 +22,11 @@ inputs:
     required: false
     default: "1"
   issue:
-    description: 'Open the issues in this repository (needs "issues: write"). One per model, runtime or register change day, never twice.'
+    description: 'Open the issues in this repository (needs "issues: write"). One per model, runtime or register change day, never twice. "false" also opens no pull request for the marked values (needs "contents: write" and "pull-requests: write").'
     required: false
     default: "true"
   token:
-    description: Token used to open the issue.
+    description: Token used to open the issues and the pull requests.
     required: false
     default: ${{ github.token }}
   fail-on-change:
@@ -38,7 +38,7 @@ outputs:
     description: '"true" when there is something to report.'
     value: ${{ steps.watch.outputs.changed }}
   changes:
-    description: "JSON list. Without a source: kind, name, date, days, replacement, page, proof, places. With one: source, name, publisher, date, added, modified, removed, page, proof."
+    description: "JSON list. Without a source: kind, name, date, days, replacement, page, proof, places; for a marked value: kind, reference, name, publisher, value, from, announced, page, proof, places with old and new. With one: source, name, publisher, date, added, modified, removed, page, proof."
     value: ${{ steps.watch.outputs.changes }}
 runs:
   using: composite

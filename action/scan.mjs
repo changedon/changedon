@@ -30,7 +30,7 @@ export function ignored(pattern) {
 }
 
 /** The tracked files the scan reads, with their text. */
-export function trackedFiles(root, ignore = []) {
+export function trackedFiles(root, ignore = [], isWanted = isRead) {
 	let listed;
 	try {
 		listed = execFileSync('git', ['-c', `safe.directory=${root}`, 'ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -39,7 +39,7 @@ export function trackedFiles(root, ignore = []) {
 	}
 	const skipped = ignore.map(ignored);
 	const files = [];
-	for (const name of listed.split('\0').filter((n) => n && isRead(n) && !skipped.some((skip) => skip(n)))) {
+	for (const name of listed.split('\0').filter((n) => n && isWanted(n) && !skipped.some((skip) => skip(n)))) {
 		const full = path.join(root, name);
 		const stat = fs.lstatSync(full, { throwIfNoEntry: false });
 		if (stat?.isFile() && stat.size <= BYTES_MAX) files.push({ path: name, text: fs.readFileSync(full, 'utf8') });

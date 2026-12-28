@@ -263,7 +263,58 @@ On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketp
 
 One issue per model or version, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
 
-The files are read on the runner. The requests to changedon.com carry the names of the lists above, and nothing found in your repository.
+The files are read on the runner. The requests to changedon.com carry the names of the lists above and the references you marked, never your values.
+
+### Marked values
+
+A minimum wage, a rate or a date copied into the code says nothing of what it is. A comment does:
+
+```js
+const SMIC = 12.31; // changedon: fr-smic-hourly-gross
+```
+
+The day the value in force is another one, the action opens a pull request that writes it, with the old value, the new one, the day it runs from, the publisher and the proof page. It never writes on your default branch. A pull request you close is not opened again for the same change.
+
+The mark goes in a comment on the line of the value, or alone in a comment on the line before:
+
+| File | Mark |
+| --- | --- |
+| JavaScript, TypeScript | `// changedon: ecb-deposit-facility-rate` or `/* ... */` |
+| Python, YAML | `# changedon: gb-minimum-wage` |
+| HTML, Markdown | `<!-- changedon: fr-aah-maximum -->` |
+| JSON | a file `rates.changedon.json` next to `rates.json`: `{ "/ecb/deposit": "ecb-deposit-facility-rate" }`, each key a [JSON pointer](https://www.rfc-editor.org/rfc/rfc6901) |
+
+| Reference | What is written |
+| --- | --- |
+| `gb-minimum-wage` | the value in force; `npx -y changedon check_reference_value reference="minimum wage"` finds the code |
+| `gb-minimum-wage:since` | the day it runs from |
+| `ia-retraits-modeles-openai/gpt-4o` | the day to come of a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?topic=ai-models), as `source/id` |
+
+A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. An open pull request is never rewritten, so you can work on its branch.
+
+The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32` becomes `1_041.59`. Nothing is written, and the job summary says why, when:
+
+- the reference is unknown, or its value could not be read at the publisher
+- the line holds several numbers or several dates
+- the number is not the whole value: an argument, a factor, an index, a version, part of an address
+- the value is rounded, in another unit, or more than twice or less than half the one in force (cents, a rate written 0.025)
+- the file holds a whole number and does not show how it writes decimals
+- the mark is in a workflow file, which the token of a workflow cannot change
+
+This needs more permissions, the last commit of the default branch, and "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General:
+
+```yaml
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+```
+
+Workflows do not start by themselves on a pull request opened with the default token. To have your checks run on it, give `token` a token of your own.
+
+[Renovate](https://docs.renovatebot.com/modules/manager/regex/) and [updatecli](https://www.updatecli.io/) can also change a value in a file from a JSON address, with a rule you write for each value.
+
+Marked values need a version later than `v1.0.1`.
 
 ### What it leaves aside
 
@@ -290,7 +341,7 @@ Reading the repository needs `v1.0.1` or later. The tag `v1` still points to `v1
 | --- | --- | --- |
 | `within` | `180` | Days before the end date, 0 to 730. |
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
-| `issue` | `true` | `false` writes the job summary only. |
+| `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
 | `fail-on-change` | `false` | Fails the job when there is something to report. |
 | `source` | | Watches public registers instead of reading the repository. |
 
