@@ -15,7 +15,7 @@ const LINE = `const SMIC = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
 const SMIC = { value: '12.51', since: '2026-12-01', previous: { value: '12.31' } };
 const INSEE = { source: 'fr-insee-smic-horaire-brut', publisher: 'INSEE', origin_url: 'https://bdm.insee.fr/series/1', read_every_days: 1 };
 const GREEN = [{ name: 'gate', status: 'COMPLETED', conclusion: 'SUCCESS' }];
-const suiteOf = (name, status, conclusion, runs = [], createdAt = '2026-12-28T10:00:00Z', event = 'pull_request') => ({ createdAt, status, conclusion, workflowRun: name && { event, workflow: { name } }, checkRuns: { totalCount: runs.length, nodes: runs } });
+const suiteOf = (name, status, conclusion, runs = [], createdAt = '2026-12-28T10:00:00Z', event = 'pull_request') => ({ createdAt, status, conclusion, workflowRun: name && { event, workflow: { databaseId: name, name } }, checkRuns: { totalCount: runs.length, nodes: runs } });
 /** The checks of a workflow, next to the empty suite an installed app leaves. */
 const suitesOf = (runs) => [suiteOf('ci', 'COMPLETED', 'SUCCESS', runs), suiteOf(null, 'QUEUED', null)];
 const blob = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
@@ -32,6 +32,7 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, s
 	git('commit', '-qm', 'x', '--no-verify');
 	const there = { value, origin, statuses, suites, required, squash, review, state, every: 1, lastRead: '2026-12-28', pulls: [], trees: [], commits: new Map(), refs: new Map(), merges: [], extra: 0 };
 	const pullOf = (number) => there.pulls[number - 1];
+	const dates = new Map();
 	const filesOf = (p) => there.trees[there.commits.get(there.refs.get(p.branch))?.tree] ?? [];
 	const shown = (p) => ({ ...p, head: { sha: there.refs.get(p.branch) }, mergeable_state: there.state.toLowerCase(), changed_files: filesOf(p).length });
 	const graphql = ({ query, variables }) => {
@@ -41,7 +42,7 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, s
 		}
 		const p = pullOf(variables.number);
 		const sha = there.refs.get(p.branch);
-		const commit = { oid: sha, checkSuites: { totalCount: there.suites.length, nodes: there.suites }, status: there.statuses.length ? { contexts: there.statuses } : null };
+		const commit = { oid: sha, committedDate: dates.get(sha), checkSuites: { totalCount: there.suites.length, nodes: there.suites }, status: there.statuses.length ? { contexts: there.statuses } : null };
 		return { repository: { squashMergeAllowed: there.squash, mergeCommitAllowed: false, pullRequest: { headRefOid: sha, isDraft: p.draft, mergeStateStatus: there.state, reviewDecision: there.review, commits: { totalCount: 1 + there.extra, nodes: [{ commit }] } } } };
 	};
 	const github = (method, route, sent, query) => {
@@ -54,12 +55,12 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, s
 		if (route.startsWith('/git/ref/heads/')) return { object: { sha: there.refs.get(route.slice(15)) } };
 		if (route.startsWith('/git/matching-refs/')) return [...there.refs.keys()].map((b) => ({ ref: `refs/heads/${b}` }));
 		if (route === '/git/trees') return { sha: there.trees.push(sent.tree) - 1 };
-		if (route === '/git/commits') return there.commits.set(`c${there.commits.size}`, sent) && { sha: `c${there.commits.size - 1}` };
+		if (route === '/git/commits') return dates.set(`c${there.commits.size}`, there.now.toISOString()) && there.commits.set(`c${there.commits.size}`, sent) && { sha: `c${there.commits.size - 1}` };
 		if (route.startsWith('/git/commits/')) return there.commits.get(route.split('/').at(-1)) ?? { message: 'fix: by hand' };
 		if (route === '/git/refs') return there.refs.set(sent.ref.slice(11), sent.sha) && {};
 		if (route.startsWith('/git/refs/heads/')) return (method === 'DELETE' ? there.refs.delete(route.slice(16)) : there.refs.set(route.slice(16), sent.sha)) && {};
 		if (route.startsWith('/issues/')) return {};
-		if (route === '/pulls' && method === 'POST') return there.pulls.push({ number: there.pulls.length + 1, node_id: 'id1', state: 'open', merged_at: null, ...sent, branch: sent.head }) && shown(there.pulls.at(-1));
+		if (route === '/pulls' && method === 'POST') return there.pulls.push({ number: there.pulls.length + 1, node_id: 'id1', state: 'open', merged_at: null, ...sent, branch: sent.head, base: { ref: sent.base } }) && shown(there.pulls.at(-1));
 		if (route === '/pulls') return there.pulls.filter((p) => query.get('head') === `o:${p.branch}` && ['all', p.state].includes(query.get('state'))).map(shown);
 		if (route.endsWith('/files')) return filesOf(pullOf(number)).map((f) => ({ filename: f.path, sha: blob(f.content) }));
 		if (route.endsWith('/merge')) return there.merges.push(sent) && Object.assign(pullOf(number), { state: 'closed', merged_at: 'now' });
@@ -80,9 +81,10 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, s
 		const value = url.hostname === 'changedon.com' ? { result: changedon(url) } : github(method, url.pathname.replace('/repos/o/r', ''), body ? JSON.parse(body) : null, url.searchParams);
 		return { ok: true, status: 200, json: async () => value };
 	};
-	const run = (n, vars = {}) => {
+	const run = (n, vars = {}, hours = 0) => {
+		there.now = new Date(day(n).getTime() + hours * 3_600_000);
 		if (!there.isStale) there.lastRead = day(n).toISOString().slice(0, 10);
-		return watch({ INPUT_ISSUE: 'true', INPUT_PULL_REQUEST: 'true', INPUT_AUTOMERGE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_WORKSPACE: root, ...vars }, { fetch, now: day(n), wait: async () => {} });
+		return watch({ INPUT_ISSUE: 'true', INPUT_PULL_REQUEST: 'true', INPUT_AUTOMERGE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_WORKSPACE: root, ...vars }, { fetch, now: there.now, wait: async () => {} });
 	};
 	const commit = (text) => {
 		fs.writeFileSync(path.join(root, 'pay.js'), text);
@@ -206,22 +208,27 @@ test('a repository without a check never merges; a red, running or absent one st
 		assert.match(there.pulls[0].body, expected);
 	}
 	const again = [suiteOf('ci', 'COMPLETED', 'ACTION_REQUIRED'), suiteOf('ci', 'COMPLETED', 'SUCCESS', GREEN, '2026-12-28T12:00:00Z', 'workflow_dispatch'), suiteOf('ci', 'COMPLETED', 'FAILURE', [{ ...GREEN[0], conclusion: 'FAILURE' }], '2026-12-28T11:00:00Z', 'workflow_dispatch')];
-	const started = await secondDay(t, { suites: again });
+	const doubled = [suiteOf('ci', 'COMPLETED', 'FAILURE', [], '2026-12-28T10:00:00Z'), suiteOf('ci', 'COMPLETED', 'SKIPPED', [], '2026-12-28T11:00:00Z'), suiteOf('lint', 'COMPLETED', 'SUCCESS', GREEN)];
+	assert.match((await secondDay(t, { suites: doubled })).reason, /not green: ci/, 'a skipped run hides no failure');
+	assert.match((await secondDay(t, { state: 'UNSTABLE' })).reason, /does not let it merge: unstable/);
+	const started = await secondDay(t, { suites: again, state: 'UNSTABLE' });
 	assert.equal(started.there.merges.length, 1, 'a workflow started by hand counts, by its last run');
 });
 
-test('a pull request just written never merges in the same run, even on the first reading', async (t) => {
+test('a pull request written less than an hour ago never merges, even on the first reading', async (t) => {
 	const { there, run } = world(t);
-	await run(28, { INPUT_AUTOMERGE_DAYS: '1' });
+	const vars = { INPUT_AUTOMERGE_DAYS: '1' };
+	await run(28, vars);
+	await run(28, vars, 0.5);
 	assert.equal(there.merges.length, 0);
-	await run(28, { INPUT_AUTOMERGE_DAYS: '1' });
+	await run(28, vars, 1.5);
 	assert.equal(there.merges.length, 1);
 });
 
 test('a repository that only rebases merges, and the pull request keeps the trace', async (t) => {
 	const { there } = await secondDay(t, { squash: false });
 	assert.deepEqual(there.merges, [{ sha: 'c0', merge_method: 'rebase' }]);
-	assert.match(there.pulls[0].body, /Merged by itself: read at the publisher on 2026-12-28 and 2026-12-29/);
+	assert.match(there.pulls[0].body, /Merged by itself, `pay\.js:1` `12\.31` to `12\.51`: read at the publisher on 2026-12-28 and 2026-12-29/);
 });
 
 test('a gap over the ceiling never merges, and the ceiling is an input', async (t) => {
@@ -265,10 +272,10 @@ test('a branch left behind, or whose file moved, is written again and keeps the 
 	const { there, run, commit } = world(t);
 	await run(28);
 	commit(`const HOURS = 35;\n${LINE}`);
+	there.pulls[0].body = `HOLD for HR\n${there.pulls[0].body}`;
 	await run(29);
 	assert.equal(there.merges.length, 0);
 	assert.deepEqual(memoryOf(there.pulls[0].body), { first: '2026-12-28', last: '2026-12-29', commit: 'c1' });
-	assert.match(there.pulls[0].body, /`pay\.js:2`/);
 	assert.match(there.trees.at(-1)[0].content, /HOURS = 35;\nconst SMIC = 12\.51/);
 	there.state = 'BEHIND';
 	await run(30);
@@ -276,6 +283,25 @@ test('a branch left behind, or whose file moved, is written again and keeps the 
 	there.state = 'CLEAN';
 	await run(31);
 	assert.equal(there.merges[0].sha, 'c2');
+	assert.match(there.pulls[0].body, /^HOLD for HR/);
+	assert.match(there.pulls[0].body, /Merged by itself, `pay\.js:2` `12\.31` to `12\.51`/);
+});
+
+test('a draft made by someone, another target or a commit that borrows the message stops the merge', async (t) => {
+	const { there, run, reasons } = world(t);
+	await run(28);
+	there.pulls[0].draft = true;
+	assert.match(reasons(await run(29)), /it is a draft/);
+	assert.equal(there.pulls[0].draft, true);
+	Object.assign(there.pulls[0], { draft: false, base: { ref: 'release' } });
+	assert.match(reasons(await run(30)), /targets release, not main/);
+	there.commits.set('hand', { message: 'chore: update tests' });
+	there.refs.set(there.pulls[0].branch, 'hand');
+	there.value = { value: '12.71', since: '2026-12-01', previous: { value: '12.31' } };
+	await run(31);
+	assert.equal(there.pulls[0].state, 'open');
+	assert.equal(there.refs.get(there.pulls[0].branch), 'hand');
+	assert.equal(there.merges.length, 0);
 });
 
 test('a pull request opened before automerge is taken up only when it holds what would be written', async (t) => {
@@ -313,6 +339,6 @@ test('the section of the merge replaces the one before and keeps the words aroun
 
 test('checks are sorted by what they say, and a required one that is skipped does not block', () => {
 	const checks = checksOf(suitesOf([...GREEN, { name: 'y', status: 'COMPLETED', conclusion: 'TIMED_OUT' }, { name: 'z', status: 'COMPLETED', conclusion: 'SKIPPED' }]), [{ context: 'x', state: 'PENDING' }]);
-	assert.deepEqual(checks, { green: ['gate'], silent: ['z'], running: ['x'], failed: ['y'], held: [] });
+	assert.deepEqual(checks, { green: ['gate'], silent: ['z'], running: ['x'], failed: ['y'], held: [], hasHeld: false });
 	assert.equal(checksRefusal({ checks: { ...checks, running: [], failed: [] }, required: ['gate', 'z'], state: 'CLEAN', review: null }), null);
 });

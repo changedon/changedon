@@ -2,13 +2,15 @@
 // the value was read the same on several days, the gap with the old one is small, and the checks of the repository are green.
 // The condition that fails is told in the pull request, which then stays one to read.
 // The merge is made here and not left to the auto-merge of GitHub, which waits for the required checks only and would stay on when a condition falls.
-import { plural } from './finding.mjs';
+import { code, PLACES_MAX, plural } from './finding.mjs';
 
 export const DAYS_DEFAULT = 2;
 export const GAP_DEFAULT = 20;
 /** The share of its lines a list may lose. */
 const LOSS_MAX = 0.25;
 const DAY_MS = 86_400_000;
+/** A check of an app that has not reported yet cannot be seen: every one gets the time to start. */
+const AGE_MIN_MS = 3_600_000;
 const STATE_TRIES = 4;
 const STATE_PAUSE_MS = 3000;
 
@@ -69,30 +71,34 @@ const GREEN = new Set(['SUCCESS']);
 const SILENT = new Set(['SKIPPED', 'NEUTRAL']);
 const RUNNING = new Set(['PENDING', 'EXPECTED']);
 
-/** The last run of each workflow for each event; the ones kept for an approval have not run. */
+const stateIn = ({ status, conclusion }) => (status === 'COMPLETED' ? conclusion : 'PENDING');
+
+/** The last run of each workflow for each event, a skipped one never hiding another; the ones kept for an approval have not run. */
 function lastSuites(suites) {
 	const last = new Map();
 	const isHeld = (suite) => suite.conclusion === 'ACTION_REQUIRED' && suite.workflowRun;
-	for (const suite of suites.filter((s) => !isHeld(s)).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))) last.set(suite.workflowRun ? `${suite.workflowRun.workflow.name} ${suite.workflowRun.event}` : suite, suite);
-	return { last: [...last.values()], held: suites.filter(isHeld).map((suite) => suite.workflowRun.workflow.name) };
+	for (const suite of suites.filter((s) => !isHeld(s)).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))) {
+		const key = suite.workflowRun ? `${suite.workflowRun.workflow.databaseId} ${suite.workflowRun.event}` : suite;
+		if (!last.has(key) || !SILENT.has(stateIn(suite))) last.set(key, suite);
+	}
+	return { last: [...last.values()], held: suites.filter(isHeld).map((suite) => suite.workflowRun.workflow) };
 }
 
 /** The checks of a commit, sorted: { green, silent, running, failed, held } hold names; held are the workflows GitHub keeps for an approval. */
 export function checksOf(suites, statuses = []) {
 	const sorted = { green: [], silent: [], running: [], failed: [], held: [] };
 	const sort = (name, state) => sorted[GREEN.has(state) ? 'green' : SILENT.has(state) ? 'silent' : RUNNING.has(state) ? 'running' : 'failed'].push(name);
-	const stateOf = ({ status, conclusion }) => (status === 'COMPLETED' ? conclusion : 'PENDING');
 	const { last, held } = lastSuites(suites);
 	for (const { context, state } of statuses) sort(context, state);
 	for (const suite of last) {
-		for (const run of suite.checkRuns.nodes) sort(run.name, stateOf(run));
+		for (const run of suite.checkRuns.nodes) sort(run.name, stateIn(run));
 		// A workflow whose next jobs do not exist yet shows green checks only: its suite says whether it has ended.
 		const name = suite.workflowRun?.workflow.name;
-		if (name && !GREEN.has(stateOf(suite))) sort(name, stateOf(suite));
+		if (name && !GREEN.has(stateIn(suite))) sort(name, stateIn(suite));
 	}
-	const ran = new Set(last.map((suite) => suite.workflowRun?.workflow.name));
-	sorted.held = [...new Set(held)].filter((name) => !ran.has(name));
-	return sorted;
+	const ran = new Set(last.map((suite) => suite.workflowRun?.workflow.databaseId));
+	sorted.held = [...new Set(held.filter((workflow) => !ran.has(workflow.databaseId)).map((workflow) => workflow.name))];
+	return { ...sorted, hasHeld: held.length > 0 };
 }
 
 /** Why the checks forbid the merge, or null. */
@@ -105,16 +111,17 @@ export function checksRefusal({ checks, required, state, review }) {
 	if (!checks.green.length) return 'no check ran on it, and a repository without a check never merges by itself';
 	if (review === 'CHANGES_REQUESTED') return 'a review asks for changes';
 	if (review === 'REVIEW_REQUIRED') return 'it waits for a review';
-	return ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'].includes(state) ? null : `GitHub does not let it merge: ${String(state).toLowerCase()}`;
+	// GitHub calls a pull request unstable when a workflow it holds has run by another event; for any other reason, a check was missed here.
+	return ['CLEAN', 'HAS_HOOKS', ...(checks.hasHeld ? ['UNSTABLE'] : [])].includes(state) ? null : `GitHub does not let it merge: ${String(state).toLowerCase()}`;
 }
 
 const PAGE = 100;
 const STATE = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
 	squashMergeAllowed mergeCommitAllowed
 	pullRequest(number: $number) { headRefOid isDraft mergeStateStatus reviewDecision
-		commits(last: 1) { totalCount nodes { commit { oid
+		commits(last: 1) { totalCount nodes { commit { oid committedDate
 			status { contexts { context state } }
-			checkSuites(first: ${PAGE}) { totalCount nodes { createdAt status conclusion workflowRun { event workflow { name } }
+			checkSuites(first: ${PAGE}) { totalCount nodes { createdAt status conclusion workflowRun { event workflow { databaseId name } }
 				checkRuns(first: ${PAGE}) { totalCount nodes { name status conclusion } } } } } } } } } }`;
 
 /** GitHub works out whether a pull request can merge after the first question: it is asked again while it does not know. */
@@ -147,13 +154,14 @@ export function traceOf(change, { first, last }) {
 
 /** Merges when nothing stands in the way; else says what does. */
 async function mergeUnless(pull, change, memory, context) {
-	const { github, inputs, origin, base, today, isWritten } = context;
+	const { github, inputs, origin, base, now, today } = context;
 	const refusal = gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(memory, inputs.automergeDays);
 	if (refusal) return refusal;
-	if (isWritten) return 'it was just written; the next run looks at its checks';
+	if (pull.base.ref !== base) return `it targets ${pull.base.ref}, not ${base}`;
 	const state = await stateOf(pull.number, context);
 	const [{ commit }] = state.commits.nodes;
 	if (state.headRefOid !== memory.commit || commit.oid !== memory.commit || state.commits.totalCount !== 1) return OTHER_COMMITS;
+	if (now - Date.parse(commit.committedDate) < AGE_MIN_MS) return 'it was written less than an hour ago, and a check may not have started; the next run looks again';
 	if (state.isDraft) return 'it is a draft';
 	const { checkSuites: suites } = commit;
 	if ([suites, ...suites.nodes.map((suite) => suite.checkRuns)].some(({ totalCount }) => totalCount > PAGE)) return 'it has more checks than are read';
@@ -170,7 +178,7 @@ export const OTHER_COMMITS = 'it holds something else than what the action write
 /** Merges an open pull request, or writes in it what stands in the way. */
 export async function automerge(pull, change, memory, context) {
 	const reason = await mergeUnless(pull, change, memory, context);
-	const said = reason ? `Not merged by itself: ${reason}.` : `Merged by itself: read at the publisher on ${memory.first} and ${memory.last}, gap ${percent(gapOf(change))}, checks green.`;
+	const said = reason ? `Not merged by itself: ${reason}.` : `Merged by itself, ${change.places.slice(0, PLACES_MAX).map((p) => `${code(`${p.path}:${p.line}`)} ${code(p.old)} to ${code(p.new)}`).join(', ')}: read at the publisher on ${memory.first} and ${memory.last}, gap ${percent(gapOf(change))}, checks green.`;
 	const body = withSection(pull.body, said, memory);
 	if (body !== pull.body) await context.github(`/pulls/${pull.number}`, { body }, 'PATCH');
 	return reason ? { aside: `#${pull.number} is not merged by itself: ${reason}` } : { said: `merged: #${pull.number} ${change.fact}, ${plural(change.places.length, 'place')}`, isMerged: true };

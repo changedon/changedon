@@ -218,6 +218,11 @@ async function close(pull, why, github) {
 
 /** The start of the messages written by messageOf: any other means that someone worked on the branch. */
 const OWN_MESSAGE = /^chore: (?:set|update) /;
+/** Whether the last commit of a pull request is the one the action wrote: by its name when the text keeps it, else by its message. */
+const isOwn = (pull, sha, isOurs) => (memoryOf(pull.body) ? memoryOf(pull.body).commit === sha : isOurs);
+/** A draft the action opened to wait for a day; any other draft was made by someone, to stop it. */
+const WAITING = /^Announced, not in force yet: .*$/m;
+const isWaiting = (pull) => pull.draft && WAITING.test(pull.body ?? '');
 
 /** Closes the open pull requests of a reference that no longer tell its value. */
 async function closeOutdated(home, wanted, branches, { github, owner }) {
@@ -227,7 +232,7 @@ async function closeOutdated(home, wanted, branches, { github, owner }) {
 		for (const pull of await github(`/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`)) {
 			const last = await github(`/git/ref/heads/${branch}`);
 			const { message } = await github(`/git/commits/${last.object.sha}`);
-			if (!OWN_MESSAGE.test(message)) {
+			if (!isOwn(pull, last.object.sha, OWN_MESSAGE.test(message))) {
 				aside.push({ path: 'pull request', line: pull.number, reason: 'it holds other commits and a value that is no longer the one to write: close it by hand' });
 				continue;
 			}
@@ -257,10 +262,10 @@ async function followOpen(pull, change, github) {
 	const shown = change.places.slice(0, WRITTEN_MAX);
 	const missing = shown.find(({ path }) => timesIn(pull.body ?? '', `| ${code(`${path}:`).slice(0, -1)}`) < shown.filter((p) => p.path === path).length);
 	const done = missing ? { aside: `#${pull.number} is open without every mark of ${missing.path}: write it there by hand` } : {};
-	if (!pull.draft || change.announced) return done;
+	if (!isWaiting(pull) || change.announced) return done;
 	await github('/graphql', { query: READY, variables: { id: pull.node_id } });
 	const title = pull.title.replace(', in force from ', ', since ');
-	await github(`/pulls/${pull.number}`, { title, body: (pull.body ?? '').replace(/^Announced, not in force yet: .*$/m, 'Announced, and now in force.') }, 'PATCH');
+	await github(`/pulls/${pull.number}`, { title, body: (pull.body ?? '').replace(WAITING, 'Announced, and now in force.') }, 'PATCH');
 	return { ...done, said: `ready: #${pull.number} ${title}` };
 }
 
@@ -278,10 +283,10 @@ async function commitOf(change, { github, head, files, git }) {
 async function moveOpen(pull, change, { github, branch, head, files, git, today }) {
 	const last = await github(`/git/ref/heads/${branch}`);
 	const { message } = await github(`/git/commits/${last.object.sha}`);
-	if (message !== messageOf(change)) return { aside: `#${pull.number} holds other commits and tells another day: the publisher now gives ${change.from}` };
+	if (!isOwn(pull, last.object.sha, message === messageOf(change))) return { aside: `#${pull.number} holds other commits and tells another day: the publisher now gives ${change.from}` };
 	const commit = await commitOf(change, { github, head, files, git });
 	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
-	if (pull.draft && !change.announced) await github('/graphql', { query: READY, variables: { id: pull.node_id } });
+	if (isWaiting(pull) && !change.announced) await github('/graphql', { query: READY, variables: { id: pull.node_id } });
 	const { title, body } = pullOf(change, today);
 	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
 	return { said: `moved to ${change.from}: #${pull.number} ${title}`, number: pull.number, commit: commit.sha };
@@ -324,8 +329,8 @@ async function holdsToday(pull, change, { github, files, git }) {
 
 /** The pull request as it must be to merge: written again when the default branch or the marks moved, null when someone else worked on it. */
 async function upToDate(pull, change, written, context) {
-	if (written) return { pull, commit: written, isWritten: true };
-	const { github, today } = context;
+	if (written) return { pull, commit: written };
+	const { github } = context;
 	const commit = pull.head.sha;
 	const memory = memoryOf(pull.body);
 	const isCurrent = await holdsToday(pull, change, context);
@@ -333,9 +338,7 @@ async function upToDate(pull, change, written, context) {
 	if (isCurrent && pull.mergeable_state !== 'behind') return { pull, commit };
 	const next = await commitOf(change, context);
 	await github(`/git/refs/heads/${branchOf(change)}`, { sha: next.sha, force: true }, 'PATCH');
-	const { title, body } = pullOf(change, today);
-	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
-	return { pull: { ...pull, title, body }, commit: next.sha, isWritten: true };
+	return { pull, commit: next.sha };
 }
 
 /** Merges the pull request of a change when nothing stands in the way, or tells what does. */
@@ -346,7 +349,7 @@ async function mergeOrTell({ number, commit: written }, change, context) {
 	const current = await upToDate(pull, change, written, context);
 	if (!current) return { aside: `#${number} is not merged by itself: ${OTHER_COMMITS}` };
 	const readings = readingsOf(written ? null : memory, origin, change.announced);
-	const done = await automerge(current.pull, change, { ...readings, commit: current.commit }, { ...context, origin, isWritten: current.isWritten });
+	const done = await automerge(current.pull, change, { ...readings, commit: current.commit }, { ...context, origin });
 	if (done.isMerged) await context.github(`/git/refs/heads/${branchOf(change)}`, null, 'DELETE').catch(() => {});
 	return done;
 }
@@ -402,7 +405,7 @@ export async function update(files, root, inputs, { fetch: send, now, userAgent,
 	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), reader);
 	const lists = await changesOfLists(files, { fetch: send, userAgent });
 	const found = { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right };
-	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today, reader, wait }) : { told: [], aside: [], errors: [] };
+	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, now, today, reader, wait }) : { told: [], aside: [], errors: [] };
 	const aside = [...found.aside, ...done.aside];
 	const findings = found.changes.map(({ places, version, source, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
 	return { findings, aside, right: found.right, withheld: inputs.pullAsked ? 0 : findings.length, told: done.told, errors: done.errors };
