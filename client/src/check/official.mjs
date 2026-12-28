@@ -2,6 +2,7 @@
 // A request names a public reference or a public list, never the value the repository holds.
 import { ask as askApi } from './calendar.mjs';
 import { inWords } from './period.mjs';
+import { isReadAtPublisher } from './publishers.mjs';
 import { canonical } from './values.mjs';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -47,6 +48,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 		return {
 			name: result.name,
 			publisher: result.publisher,
+			source: result.source,
 			unit: result.unit ?? '',
 			value,
 			since: result.since,
@@ -81,10 +83,19 @@ export function officialReader({ fetch: send, userAgent, today }) {
 		const days = new Set(rows.map((row) => row.date));
 		if (!days.size) return { reason: 'no day to come under this reference' };
 		if (days.size > 1) return { reason: `several days to come: ${[...days].join(', ')}` };
-		return { name: `${rows[0].label ?? id}, ${rows[0].name}`, publisher: list.publisher ?? rows[0].name, day: rows[0].date, page: rows[0].page, proof: list.proof };
+		return { name: `${rows[0].label ?? id}, ${rows[0].name}`, publisher: list.publisher ?? rows[0].name, source, day: rows[0].date, page: rows[0].page, proof: list.proof };
+	}
+
+	/** Where a source is read, and on which day it was last read. */
+	async function readOrigin(source) {
+		const record = await ask('get_source', { source });
+		if (record.reason) return record;
+		if (record.source !== source || !isDay(record.last_read)) return { reason: 'changedon.com does not say when it was last read' };
+		return { isPublisher: isReadAtPublisher(record), lastRead: record.last_read, every: Math.max(1, Number(record.read_every_days) || 1) };
 	}
 
 	return {
+		origin: (source) => once(`origin ${source}`, () => readOrigin(source)),
 		value: (code) => once(`value ${code}`, () => readValue(code)),
 		day: (source, id) => once(`day ${source}/${id}`, () => readDay(source, id))
 	};

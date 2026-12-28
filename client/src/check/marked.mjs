@@ -112,7 +112,7 @@ const oldOf = (places) => [...new Set(places.filter((p) => !p.isSince).map((p) =
 function changeOf(reference, official, judged) {
 	const values = judged.filter((j) => !j.mark.asked.since);
 	const outdated = judged.filter((j) => j.edit);
-	const finding = (value, from, announced, places) => ({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: oldOf(places), new: value, from, announced, days: null, page: official.page, proof: official.proof, gesture: PULL, places });
+	const finding = (value, from, announced, places) => ({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: oldOf(places), new: value, from, announced, days: null, page: official.page, proof: official.proof, gesture: PULL, source: official.source, places });
 	if (outdated.length) return finding(official.day ?? official.value, official.day || official.sinceIsMinimum ? null : official.since, false, outdated.map(placeOf));
 	const isSettled = values.length > 0 && judged.every((j) => j.same);
 	if (!official.next || !isSettled || values.some((j) => !j.later)) return null;
