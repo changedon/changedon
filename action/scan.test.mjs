@@ -50,6 +50,7 @@ function world({ scheduled = SCHEDULED, issues = [] } = {}) {
 	const json = (value) => ({ ok: true, status: 200, json: async () => value });
 	const changedon = (url) => {
 		if (url.pathname.endsWith('/list_scheduled_changes')) return json({ result: { scheduled, sources_not_read: [], next_offset: null } });
+		if (url.pathname.endsWith('/search_changes')) return json({ result: { rows: [], next_offset: null } });
 		const [columns, rows] = LISTS[url.searchParams.get('source')];
 		const offset = Number(url.searchParams.get('offset'));
 		const page = rows.slice(offset, offset + 4);

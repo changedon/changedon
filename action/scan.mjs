@@ -5,6 +5,7 @@ import path from 'node:path';
 import { modelDates, rangeDates, runtimeDates } from './calendar.mjs';
 import { frameworksIn } from './frameworks.mjs';
 import { imagesIn } from './images.mjs';
+import { movesInWords, priceRises } from './prices.mjs';
 import { isRead, modelsIn, runtimesIn } from './references.mjs';
 
 export const WITHIN_MAX = 730;
@@ -54,6 +55,7 @@ const daysTo = (date, today) => Math.round((Date.parse(date) - Date.parse(today)
 /** What the files use that has a date, soonest first, and what was left aside with the reason. */
 export async function datedUses(files, today, options) {
 	const models = await modelDates(today, options);
+	const prices = await priceRises(today, options);
 	const uses = [];
 	const aside = [];
 	const runtimes = [];
@@ -61,6 +63,7 @@ export async function datedUses(files, today, options) {
 	for (const { path: file, text } of files) {
 		const read = modelsIn(file, text, models);
 		uses.push(...read.used.map(({ element, line }) => ({ element, path: file, line })));
+		uses.push(...modelsIn(file, text, prices).used.map(({ element, line }) => ({ element, path: file, line })));
 		aside.push(...read.aside.map(({ id, element, reason, line }) => ({ id, date: element.date, path: file, line, reason })));
 		runtimes.push(...runtimesIn(file, text));
 		ranges.push(...imagesIn(file, text), ...frameworksIn(file, text));
@@ -89,17 +92,19 @@ export async function datedUses(files, today, options) {
 const VERBS = { model: ['is retired', 'was retired'], runtime: ['reaches its end of life', 'reached its end of life'], deprecation: ['is deprecated by AWS', 'was deprecated by AWS'] };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const when = (days) => (days > 0 ? `${plural(days, 'day')} left` : days === 0 ? 'today' : `${plural(-days, 'day')} ago`);
-const titleOf = (item) => `${item.name} ${VERBS[item.kind][item.days < 0 ? 1 : 0]} on ${item.date}`;
+const riseOf = (item) => `since ${item.date}: ${movesInWords(item.moves)}`;
+const titleOf = (item) => (item.kind === 'price' ? `${item.name} costs more ${riseOf(item)}` : `${item.name} ${VERBS[item.kind][item.days < 0 ? 1 : 0]} on ${item.date}`);
 const markOf = (key) => `<!-- changedon:${key} -->`;
 
 /** The issue of one dated element: the places in the code, the day, the days left, the replacement, the proof. */
 export function issueOfUse(item, today, { server, repository, sha }) {
 	const link = ({ path: file, line }) => (sha ? `- [${file}:${line}](${server}/${repository}/blob/${sha}/${encodeURI(file)}#L${line})` : `- ${file}:${line}`);
-	const lines = [`**${item.name}** ${VERBS[item.kind][item.days < 0 ? 1 : 0]} on ${item.date}${item.where ? `, on ${item.where}` : ''} (${when(item.days)}, counted on ${today}).`, '', 'Used in:', ...item.places.slice(0, PLACES_MAX).map(link)];
+	const told = item.kind === 'price' ? `**${item.name}** costs more on ${item.where} ${riseOf(item)}.` : `**${item.name}** ${VERBS[item.kind][item.days < 0 ? 1 : 0]} on ${item.date}${item.where ? `, on ${item.where}` : ''} (${when(item.days)}, counted on ${today}).`;
+	const lines = [told, '', 'Used in:', ...item.places.slice(0, PLACES_MAX).map(link)];
 	if (item.places.length > PLACES_MAX) lines.push(`- and ${plural(item.places.length - PLACES_MAX, 'more place')}`);
 	lines.push('');
 	if (item.replacement) lines.push(`Replacement named by the publisher: ${item.replacement}`);
-	lines.push(`Date read on: ${item.page}`);
+	lines.push(`${item.kind === 'price' ? 'Price' : 'Date'} read on: ${item.page}`);
 	if (item.proof) lines.push(`Proof of the version read: ${item.proof}`);
 	lines.push('', markOf(item.key));
 	return { title: titleOf(item), body: lines.join('\n') };
@@ -122,7 +127,7 @@ export async function tellUses(items, today, context, { github, label, wait }) {
 	for (const item of items) {
 		const issue = issueOfUse(item, today, context);
 		const known = existing.find((e) => e.body?.includes(markOf(item.key)));
-		const moved = known && known.state === 'open' && !known.title.endsWith(` on ${item.date}`);
+		const moved = known && known.state === 'open' && item.kind !== 'price' && !known.title.endsWith(` on ${item.date}`);
 		if (known && !moved) continue;
 		if (told.length) await wait();
 		if (moved) {
@@ -144,7 +149,7 @@ export function summaryOfUses({ items, aside, filesRead, within }) {
 	const lines = [];
 	if (items.length) {
 		lines.push('| Date | Days | Used here | Where | Replacement |', '| --- | --- | --- | --- | --- |');
-		for (const i of items) lines.push(`| ${i.date} | ${i.days} | [${cell(i.name)}](${i.page}) | ${cell(i.places.slice(0, 3).map((p) => `${p.path}:${p.line}`).join(', '))}${i.places.length > 3 ? `, ${i.places.length - 3} more` : ''} | ${cell(i.replacement ?? '')} |`);
+		for (const i of items) lines.push(`| ${i.date} | ${i.days} | [${cell(i.name)}](${i.page})${i.moves ? `, costs more: ${cell(movesInWords(i.moves))}` : ''} | ${cell(i.places.slice(0, 3).map((p) => `${p.path}:${p.line}`).join(', '))}${i.places.length > 3 ? `, ${i.places.length - 3} more` : ''} | ${cell(i.replacement ?? '')} |`);
 	} else {
 		lines.push(`Nothing to report: in ${plural(filesRead, 'file')} read, no model, runtime, system, database or framework found with an end date in the next ${plural(within, 'day')}.`);
 	}
@@ -166,6 +171,6 @@ export async function scan(inputs, vars, { fetch: send, github, label, now, wait
 	const near = aside.filter((a) => daysTo(a.date, today) <= within);
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '' };
 	const told = inputs.issue ? await tellUses(items, today, context, { github, label, wait }) : [];
-	const changes = items.map(({ kind, name, date, days, replacement, page, proof, places }) => ({ kind, name, date, days, replacement, page, proof, places }));
+	const changes = items.map(({ kind, name, date, days, moves, replacement, page, proof, places }) => ({ kind, name, date, days, ...(moves && { moves }), replacement, page, proof, places }));
 	return { changed: items.length > 0, changes, opened: told, summary: summaryOfUses({ items, aside: near, filesRead: files.length, within }), failed: inputs.failOnChange && items.length > 0 };
 }

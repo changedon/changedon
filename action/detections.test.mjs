@@ -23,13 +23,16 @@ test('a model written in a trace, an answer, a text, a list or a token count is 
 	assert.deepEqual(used('trace.rb', "{\n  span_name: 'moderation',\n  model: 'gpt-4o',\n}\n"), []);
 	assert.deepEqual(used('models.ts', [1, 2, 3, 4].map((n) => `{ modelName: 'other-${n}' },\n`).join('') + "{ modelName: 'gpt-4o' },\n"), []);
 	assert.deepEqual(used('write.py', 'result = write("Hello", deployment_name="gpt-4o")\n'), []);
-	assert.deepEqual(used('agent.rs', 'let m = "gpt-4o";\n#[cfg(test)]\nmod tests {\n  let c = p.for_model("gpt-4", w);\n}\n'), ['gpt-4o:1']);
+	assert.deepEqual(used('agent.rs', 'let model = "gpt-4o";\n#[cfg(test)]\nmod tests {\n  let c = p.for_model("gpt-4", w);\n}\n'), ['gpt-4o:1']);
 	assert.deepEqual(used('ticket.py', 'metadata = {\n    "title": title,\n    "model": "gpt-4",\n}\n'), []);
 	assert.deepEqual(used('Model.php', "enum Model: string\n{\n    case GPT4o = 'gpt-4o';\n}\n"), []);
 	assert.deepEqual(used('model.py', 'class Model(str, Enum):\n    GPT_4O = "gpt-4o"\n'), []);
 	assert.deepEqual(used('util.go', 'if strings.Contains(p.subType, "gpt-4") || strings.HasPrefix(m, "gpt-4o") {\n  n, err = GetTokenSize("gpt-4", prompt)\n'), []);
 	assert.deepEqual(used('images.go', 'names := []string{\n  "a", "gpt-4o", "gpt-4",\n}\n'), []);
 	assert.deepEqual(used('ui.rs', 'let warn = preset.model.starts_with("gpt-4o");\nlet ratio = ratio_of("gpt-4o");\n'), []);
+	assert.deepEqual(used('plugin.js', 'export default {\n  samples: [\n    {\n      body: {\n        model: "gpt-4o",\n      },\n    },\n  ],\n};\n'), []);
+	assert.deepEqual(used('names.py', 'names = {\n    "model-2": "gpt-4o",\n}\n'), []);
+	assert.deepEqual(used('session.rs', 'pub const TEST_MODEL: &str = "gpt-4o";\n'), []);
 	assert.deepEqual(used('voice.py', '_OPENROUTER_MODEL = "openai/whisper-1"\n'), []);
 });
 

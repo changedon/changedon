@@ -2,7 +2,7 @@
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
 import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -13,8 +13,8 @@ const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 /** Tells whether a path is read: tests, documentation, vendored and lock files, recorded results, migrations and token counters are not. */
 export const isRead = (path) => !NOT_READ.test(path) && !TEST_CLASSES.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
-const OWN_PREFIX = { openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
-const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot/i;
+const OWN_PREFIX = { 'gemini-api': /^(gemini\/|google_genai:|google\/|models\/)$/, openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
+const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|gateway\./i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
@@ -23,8 +23,9 @@ const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
 const MODEL_WORD = /model/i;
 const CALL_WORD = /model|llm|engine|chat|claude|openai|gpt|whisper|tts|speech|voice|image|embed|transcri|complet|generat|judge/i;
-const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)\w*tokens?|tokens?_?(size|count|len)|token_?model/i;
-const RECORD = /metadata|log(ger|ging)?\b|tracking|analytics|posthog/i;
+const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)\w*tokens?|tokens?_?(size|count|len)|token_?model|tokenizer/i;
+const RECORD = /(metadata|log(ger|ging)?|tracking|analytics|posthog\w*)\W*[=:(]?\s*[[{(]+\s*$/i;
+const SAMPLE = /(samples?|examples?|fixtures?|mocks?|dry_?run\w*|previews?|placeholders?|demo_?data)\W*[=:(]?\s*[[{(]+\s*$/i;
 const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
 const EXAMPLES = /examples?['"]?\s*[:=(]/i;
 const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|(starts|ends)_?with|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
@@ -56,6 +57,7 @@ function amongOthers(before, after) {
 
 /** Why a known identifier at this place of a line is not a call, or null when it is the value the code uses. */
 function listedOnly(before, after) {
+	if (/\btest_/i.test(before)) return 'the model of a test';
 	if (IN_A_TEXT.test(before)) return 'an example in a text';
 	if (ATTRIBUTE_KEY.test(before)) return 'an attribute of a trace, not a call';
 	if (/deployment/i.test(before)) return 'the name of a deployment, not of a model';
@@ -65,6 +67,7 @@ function listedOnly(before, after) {
 	if (/^\s*(==|!=|(not\s+)?in\b)/.test(after)) return 'named, not called';
 	if (/[^|]\|\s*$/.test(before) || /^\s*\|\s*['"]/.test(after)) return 'part of a type';
 	if (/^\s*:/.test(after) && !/\?\s*$/.test(before)) return 'key of a table';
+	if (/['"][\w./-]*\d[\w./-]*['"]\s*:\s*$/.test(before)) return 'named, not called';
 	if (LISTING_KEY.test(before)) return 'entry of a list of models';
 	if (amongOthers(before, after)) return 'entry of a list of models';
 	if (/^\s*(['"`][^'"`]*['"`]\s*,\s*)*$/.test(before)) return 'entry of a list of models';
@@ -100,8 +103,9 @@ const USED_AFTER = /([=:(,?]|\|\||&&|=>|\breturn|\belse|\bor|\bdefault|^\s*-)\s*
 
 function hostOf(prefix, model, text) {
 	if (prefix && !OWN_PREFIX[model.host].test(prefix)) return 'called through another platform, whose dates differ';
-	if (model.host !== 'google-cloud') return !prefix.endsWith(':') && OTHER_HOST.test(text) ? 'the file also names another platform, whose dates differ' : null;
+	if (['openai', 'claude'].includes(model.host)) return !prefix.endsWith(':') && OTHER_HOST.test(text) ? 'the file also names another platform, whose dates differ' : null;
 	if (prefix) return null;
+	if (model.host === 'gemini-api') return ON_GEMINI_API.test(text) && !ON_VERTEX.test(text) ? null : 'the file does not say it calls the Gemini API';
 	return ON_VERTEX.test(text) && !ON_GEMINI_API.test(text) ? null : 'the date holds for Google Cloud, not for the Gemini API';
 }
 
@@ -182,18 +186,32 @@ function listsModels(lines) {
 
 const indentOf = (line) => line.length - line.trimStart().length;
 
+/** The lines that open the blocks around a line, the closest first. */
+function blocksAround(lines, index) {
+	const openings = [];
+	let indent = indentOf(lines[index]);
+	for (let i = index - 1; i >= 0 && indent > 0; i -= 1) {
+		const line = lines[i];
+		if (!line.trim() || line.trim() === '{' || indentOf(line) >= indent) continue;
+		openings.push(line);
+		indent = indentOf(line);
+	}
+	return openings;
+}
+
 /** The dated models a file calls. `models` maps an identifier to its dated element. */
 export function modelsIn(path, text, models) {
 	const plain = PLAIN_VALUES.test(path) || ENV.test(path) || DOCKERFILE.test(path);
 	const lines = linesOf(path, text);
 	const countsTokens = (index) => TOKEN_COUNT.test(lines.slice(Math.max(0, index - 5), index + 1).join('\n'));
 	const exemplifies = (index) => EXAMPLES.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
-	const openingOf = (index) => lines.slice(0, index).findLast((line) => line.trim() && line.trim() !== '{' && indentOf(line) < indentOf(lines[index])) ?? '';
-	const recorded = (index) => /[{(]\s*$/.test(openingOf(index)) && RECORD.test(openingOf(index));
-	const enumerated = (index) => /\benum\b/i.test(openingOf(index)) || /^\s*case\s+\w+\s*=/.test(lines[index]);
+	const inside = (index, pattern) => blocksAround(lines, index).some((opening) => pattern.test(opening));
+	const recorded = (index) => inside(index, RECORD);
+	const sampled = (index) => inside(index, SAMPLE);
+	const enumerated = (index) => inside(index, /\benum\b/i) || /^\s*case\s+\w+\s*=/.test(lines[index]);
 	const traced = (index) => recorded(index) || TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
 	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
-	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models']];
+	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models'], [sampled, 'an example in a text']];
 	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];
