@@ -328,9 +328,39 @@ The run must be on the last commit of the default branch.
 
 Workflows do not start by themselves on a pull request opened with the default token. To have your checks run on it, give `token` a token of your own.
 
-It never writes on your default branch, and touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
+It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](#let-it-merge-by-itself). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
+
+### Let it merge by itself
+
+Off by default. With `automerge: true`, the pull request of a marked value or list merges by itself when the four hold:
+
+1. The source is read at the publisher itself, not at a site that repeats it.
+2. The checks of the pull request are green. A repository without a check never merges by itself.
+3. The same value was read at the publisher two days in a row (`automerge-days`).
+4. The gap with the old value is 20 % at most (`automerge-max-gap`), and a list loses at most a quarter of its lines.
+
+Otherwise it stays a pull request to read, and its text says which one is missing. An issue never merges, nor does a day written alone. The merge commit keeps the old value, the new one, the days it was read and the proof page.
+
+```yaml
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  checks: read
+  statuses: read
+steps:
+  - uses: actions/checkout@v4
+  - uses: changedon/changedon@main # until the next release
+    with:
+      pull-request: true
+      automerge: true
+```
+
+Run it every day: the second reading is looked at on the next run. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges.
+
+[Renovate](https://docs.renovatebot.com/key-concepts/automerge/) hands the merge to GitHub when it can and refuses without tests, and [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) needs a workflow that calls `gh pr merge --auto`. This action does as Renovate. When the default branch requires a check and "Allow auto-merge" is ticked in Settings > General, GitHub merges as soon as the checks pass; GitHub offers both on public repositories, and on private ones with a paid plan. Without them, the action merges on the next run, once every check is green. A pull request opened with the default token starts no workflow, and a merge made with it starts none either: give `token` a token of your own, or start your checks with `gh workflow run`.
 
 ### Mark a list
 
@@ -390,6 +420,9 @@ None is required.
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
 | `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
 | `pull-request` | `false` | `true` opens a pull request for each marked fact that changed. |
+| `automerge` | `false` | `true` lets these pull requests [merge by themselves](#let-it-merge-by-itself) when four conditions hold. |
+| `automerge-days` | `2` | Days in a row the same value must be read at the publisher, 1 to 30. |
+| `automerge-max-gap` | `20` | Widest gap with the old value, in percent, 0 to 100. |
 | `fail-on-change` | `false` | Fails the job when there is something to tell. |
 
 Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).

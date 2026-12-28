@@ -2,6 +2,7 @@
 // Whatever is not certain is left as it is, and told in the summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { automerge, disarm, isArmedByUs, memoryOf } from './automerge.mjs';
 import { code, WRITTEN_MAX, PULL, told } from './finding.mjs';
 import { changesOfLists, isListMark } from './lists.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
@@ -120,7 +121,7 @@ const oldOf = (places) => [...new Set(places.filter((p) => !p.isSince).map((p) =
 function changeOf(reference, official, judged) {
 	const values = judged.filter((j) => !j.mark.asked.since);
 	const outdated = judged.filter((j) => j.edit);
-	const finding = (value, from, announced, places) => ({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: oldOf(places), new: value, from, announced, days: null, page: official.page, proof: official.proof, gesture: PULL, places });
+	const finding = (value, from, announced, places) => ({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: oldOf(places), new: value, from, announced, days: null, page: official.page, proof: official.proof, gesture: PULL, source: official.source, places });
 	if (outdated.length) return finding(official.day ?? official.value, official.day || official.sinceIsMinimum ? null : official.since, false, outdated.map(placeOf));
 	const isSettled = values.length > 0 && judged.every((j) => j.same);
 	if (!official.next || !isSettled || values.some((j) => !j.later)) return null;
@@ -283,7 +284,7 @@ async function moveOpen(pull, change, { github, branch, head, files, git, today 
 	if (pull.draft && !change.announced) await github('/graphql', { query: READY, variables: { id: pull.node_id } });
 	const { title, body } = pullOf(change, today);
 	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
-	return { said: `moved to ${change.from}: #${pull.number} ${title}` };
+	return { said: `moved to ${change.from}: #${pull.number} ${title}`, number: pull.number, commit: commit.sha };
 }
 
 /** Opens the pull request of a change, once; on the day an announced value takes effect, takes its draft out of draft. */
@@ -292,7 +293,7 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	const pull = pullOf(change, today);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
-	if (open) return hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github);
+	if (open) return { number: open.number, armed: isArmedByUs(open.auto_merge) ? open.node_id : null, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github))) };
 	const settled = known.find((p) => !p.merged_at && isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was closed: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
@@ -300,7 +301,7 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	await github('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
 	try {
 		const opened = await github('/pulls', { ...pull, head: branch, base, draft: change.announced });
-		return { said: `opened: #${opened.number} ${pull.title}` };
+		return { said: `opened: #${opened.number} ${pull.title}`, number: opened.number, commit: commit.sha };
 	} catch (error) {
 		await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 		if (change.announced && error.status === 422) return { aside: `${change.new} is announced for ${change.from}; no draft pull request in this repository, it will be proposed that day` };
@@ -308,7 +309,36 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	}
 }
 
-const explained = (error) => (error.status === 403 || error.status === 404 ? `${error.message.replace(/\.$/, '')}. For a pull request ${PERMISSIONS}, and the repository, and its organization if any, must allow it: ${SETTING}` : error.message);
+/** The day the value was first read and the commit written for it; a branch the default one has left behind is written again. */
+async function memoryFor(pull, change, { written, lastRead, github, head, files, git }) {
+	if (written) return { first: lastRead, commit: written };
+	const memory = memoryOf(pull.body);
+	if (memory && (pull.head.sha !== memory.commit || !['dirty', 'behind'].includes(pull.mergeable_state))) return memory;
+	const { message } = await github(`/git/commits/${pull.head.sha}`);
+	if (message !== messageOf(change)) return null;
+	const commit = await commitOf(change, { github, head, files, git });
+	await github(`/git/refs/heads/${branchOf(change)}`, { sha: commit.sha, force: true }, 'PATCH');
+	return { first: memory?.first ?? lastRead, commit: commit.sha };
+}
+
+/** Merges the pull request of a change when nothing stands in the way; with automerge off, takes back a merge that waits. */
+async function mergeOrTell(done, change, context) {
+	const { github, inputs, reader, today } = context;
+	if (!inputs.automerge || done.aside) {
+		if (done.armed) await disarm(done.armed, github);
+		return {};
+	}
+	const pull = await github(`/pulls/${done.number}`);
+	const origin = await reader.origin(change.source);
+	const memory = await memoryFor(pull, change, { ...context, written: done.commit, lastRead: origin.lastRead ?? today });
+	if (!memory) return { aside: `#${pull.number} is not merged by itself: it holds other commits than the one of the action` };
+	const merged = await automerge(pull, change, memory, { ...context, origin, title: pull.title });
+	if (merged.said?.startsWith('merged')) await github(`/git/refs/heads/${branchOf(change)}`, null, 'DELETE').catch(() => {});
+	return merged;
+}
+
+const CHECKS = 'the job needs "permissions: checks: read" and "statuses: read" to see the checks';
+const explained = (error) => (/not accessible/.test(error.message) && error.message.includes('/graphql') ? `${error.message}: ${CHECKS}` : error.status === 403 || error.status === 404 ? `${error.message.replace(/\.$/, '')}. For a pull request ${PERMISSIONS}, and the repository, and its organization if any, must allow it: ${SETTING}` : error.message);
 
 /** Brings the pull requests in line with the changes; returns what was done and what could not be. */
 async function tellChanges({ changes, read }, context) {
@@ -340,6 +370,10 @@ async function tellChanges({ changes, read }, context) {
 			const done = await propose(change, { ...context, branches, owner, base, head });
 			if (done.said) said.push(done.said);
 			if (done.aside) refuse(change, done.aside);
+			if (!done.number) continue;
+			const merged = await mergeOrTell(done, change, { ...context, base, head });
+			if (merged.said) said.push(merged.said);
+			if (merged.aside) refuse(change, merged.aside);
 		} catch (error) {
 			errors.push(`${reference}: ${explained(error)}`);
 		}
@@ -348,14 +382,15 @@ async function tellChanges({ changes, read }, context) {
 }
 
 /** One pass over the marks of the repository. */
-export async function update(files, root, inputs, { fetch: send, now, userAgent }) {
+export async function update(files, root, inputs, { fetch: send, now, userAgent, wait }) {
 	const today = now.toISOString().slice(0, 10);
-	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), officialReader({ fetch: send, userAgent, today }));
+	const reader = officialReader({ fetch: send, userAgent, today });
+	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), reader);
 	const lists = await changesOfLists(files, { fetch: send, userAgent });
 	const found = { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right };
-	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today }) : { told: [], aside: [], errors: [] };
+	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today, reader, wait }) : { told: [], aside: [], errors: [] };
 	const aside = [...found.aside, ...done.aside];
-	const findings = found.changes.map(({ places, version, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
+	const findings = found.changes.map(({ places, version, source, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
 	return { findings, aside, right: found.right, withheld: inputs.pullAsked ? 0 : findings.length, told: done.told, errors: done.errors };
 }
 
