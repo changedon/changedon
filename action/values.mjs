@@ -160,6 +160,7 @@ function standsAsValue(before, after, form, unitSaid) {
 /** The numbers of a piece of a file, with their possible readings; `unread` when a digit belongs to none of them. */
 export function numbersIn(text, { literal = false, markup = false } = {}) {
 	const clean = masked(text, { literal, markup });
+	const inTags = markup ? [...text.matchAll(/<[^>]*>/g)].flatMap(([tag]) => [...tag.matchAll(/=\s*["']?\s*(-?\d+(?:[.,]\d+)?)\s*(?=["'\s/>])/g)].map(([, number]) => canonical(number.replace(',', '.')))) : [];
 	const numbers = [];
 	let rest = clean;
 	for (const match of clean.matchAll(literal ? LITERAL : TEXT)) {
@@ -176,7 +177,7 @@ export function numbersIn(text, { literal = false, markup = false } = {}) {
 		}
 		numbers.push({ start, end, forms: forms.map((form) => ({ ...form, thousands: separatorOf(text, clean, start, end, form.thousands) })), before: clean.slice(0, start), after: clean.slice(end), literal });
 	}
-	return { numbers, unread: /\p{N}/u.test(rest) };
+	return { numbers, unread: numbers.some(({ forms }) => forms.some(({ value }) => inTags.includes(value))) || /\p{N}/u.test(rest) };
 }
 
 /** The separator as the file writes it: an escape such as &nbsp; stays an escape. */

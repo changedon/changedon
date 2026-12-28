@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { summaryOf as summaryOfFindings } from './finding.mjs';
-import { readScanInputs, scan, trackedFiles } from './scan.mjs';
+import { everyIssue, readScanInputs, scan, trackedFiles } from './scan.mjs';
 import { mayHoldMarks, update } from './update.mjs';
 
 export const VERSION = '1.0.2';
@@ -27,6 +27,7 @@ export function readInputs(vars) {
 		days,
 		issue: isTrue(vars.INPUT_ISSUE),
 		pull: isTrue(vars.INPUT_ISSUE) && isTrue(vars.INPUT_PULL_REQUEST),
+		pullAsked: isTrue(vars.INPUT_PULL_REQUEST),
 		token: vars.INPUT_TOKEN ?? '',
 		failOnChange: isTrue(vars.INPUT_FAIL_ON_CHANGE),
 		repository: vars.GITHUB_REPOSITORY ?? '',
@@ -67,7 +68,7 @@ async function github(inputs, path, { fetch: send = fetch, ...options } = {}) {
 
 /** Opens the issues that do not exist yet; returns the titles opened. */
 export async function openIssues(inputs, changes, { fetch: send = fetch } = {}) {
-	const listed = await github(inputs, `/issues?state=all&labels=${LABEL}&per_page=100`, { fetch: send });
+	const listed = await everyIssue((path) => github(inputs, path, { fetch: send }), LABEL);
 	const existing = new Set(listed.map((issue) => issue.title));
 	const opened = [];
 	for (const issue of changes.map(issueOf).filter((i) => !existing.has(i.title))) {

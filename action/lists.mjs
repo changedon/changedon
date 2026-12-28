@@ -11,7 +11,7 @@ const days = (keep = () => true) => (rows, year) => rows.filter((row) => keep(ro
 /** The lists that can be marked: those whose licence lets their items out. A "rates" list gives a number per code. */
 const LISTS = {
 	'ai-robots': { source: 'ia-robots-liste', name: 'AI crawlers and agents', publisher: 'ai.robots.txt', items: (rows) => column('key')(rows).filter((key) => !key.startsWith('__')), shape: '[\\w][\\w ./-]*?' },
-	'googlebot-ip-ranges': { source: 'google-googlebot-plages-ip', name: 'Googlebot IP ranges', publisher: 'Google', items: ranges('ipv4Prefix', 'ipv6Prefix'), shape: '[\\da-fA-F:.]+/\\d+', isBare: true },
+	'googlebot-ip-ranges': { source: 'google-googlebot-plages-ip', name: 'Googlebot IP ranges', publisher: 'Google', items: ranges('ipv4Prefix', 'ipv6Prefix'), families: true, shape: '[\\da-fA-F:.]+/\\d+', isBare: true },
 	'top-level-domains': { source: 'iana-domaines-premier-niveau', name: 'Top-level domains', publisher: 'IANA', items: column('tld'), shape: '[A-Za-z\\d-]+' },
 	'public-holidays-fr': { source: 'fr-jours-feries', name: 'Public holidays in metropolitan France', publisher: 'Etalab', items: days(), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
 	'public-holidays-england-and-wales': { source: 'uk-jours-feries', name: 'Bank holidays in England and Wales', publisher: 'GOV.UK', items: days((row) => row.division === 'england-and-wales'), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
@@ -87,6 +87,14 @@ function merged(present, kept, added) {
 	return [...kept, ...added].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
 }
 
+const FAMILIES = [/\d+\.\d+\.\d+\.\d+\/\d+/, /[\da-f]*:[\da-f:]*:[\da-f:]*\/\d+/i];
+
+/** The items of the one address family a list holds, or all of them when it holds both. */
+function sameFamily(lines, items) {
+	const only = FAMILIES.find((family) => lines.every((line) => family.test(line)));
+	return only ? items.filter((item) => only.test(item)) : items;
+}
+
 /** The lines of a list brought up to date: { same }, { lines, added, removed } or { reason }. */
 export function judgeList(lines, officials, list) {
 	if (lines.length < 2) return { reason: 'a list needs two items at least, to show how it is written' };
@@ -132,7 +140,7 @@ function judge(written, official) {
 	const ending = written.every((line) => line.endsWith('\r')) ? '\r' : '';
 	const lines = written.map((line) => (ending ? line.slice(0, -1) : line));
 	if (lines.some((line) => line.endsWith('\r'))) return { reason: 'its lines do not all end the same way' };
-	const judged = official.rates ? judgeRates(lines, official.items) : judgeList(lines, official.items, official);
+	const judged = official.rates ? judgeRates(lines, official.items) : judgeList(lines, official.families ? sameFamily(lines, official.items) : official.items, official);
 	return judged.lines ? { ...judged, lines: judged.lines.map((line) => line + ending) } : judged;
 }
 

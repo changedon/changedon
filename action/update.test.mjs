@@ -71,7 +71,7 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 			return answer(pulls.filter((p) => p.branch === branch && ['all', p.state].includes(url.searchParams.get('state'))));
 		}
 		if (route.startsWith('GET /git/ref/heads/changedon/')) return answer({ object: { sha: branches.get(route.slice('GET /git/ref/heads/'.length)) } });
-		if (route.startsWith('GET /git/commits/')) return answer(commits.get(route.split('/').at(-1)));
+		if (route.startsWith('GET /git/commits/')) return answer(commits.get(route.split('/').at(-1)) ?? { message: 'chore: set a to b' });
 		if (route.startsWith('PATCH /git/refs/heads/')) return answer(branches.set(route.slice('PATCH /git/refs/heads/'.length), sent.sha) && {});
 		const number = Number(/\/(?:pulls|issues)\/(\d+)/.exec(route)?.[1]);
 		if (route.endsWith('/comments')) pulls[number - 1].comments.push(sent.body);
@@ -148,6 +148,30 @@ test('without a mark nothing moves, and nothing is asked', async (t) => {
 	assert.deepEqual([result.changed, there.pulls], [false, []]);
 	assert.ok(there.asked.every((url) => url.hostname === 'changedon.com' && !url.pathname.endsWith('check_reference_value')));
 	assert.match(result.summary, /^Nothing to tell/);
+});
+
+test('a pull request someone worked on stays open when the value changes again; a merged one does not hide a new place', async (t) => {
+	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
+	const newer = { ...VALUES, 'fr-smic-hourly-gross': { unit: 'EUR per hour', value: '12.8', since: '2027-01-01', previous: { value: '12.51' } } };
+	const there = world(root);
+	await run(root, there);
+	const later = world(root, { pulls: there.pulls, values: newer });
+	const { fetch } = later;
+	later.fetch = async (url, options) => (new URL(url).pathname.includes('/git/commits/') && !options.body ? { ok: true, status: 200, json: async () => ({ message: 'my work' }) } : fetch(url, options));
+	const result = await run(root, later, {}, new Date('2027-01-02T10:00:00Z'));
+	assert.deepEqual(there.pulls.map((p) => p.state), ['open', 'open']);
+	assert.match(result.summary, /it holds other commits/);
+	const merged = world(root);
+	await run(root, merged);
+	Object.assign(merged.pulls[0], { state: 'closed', merged_at: '2026-12-28' });
+	await run(root, merged);
+	assert.equal(merged.pulls.length, 2);
+});
+
+test('a page whose tag holds the same number is left as it is, and the end of a list is no mark', async (t) => {
+	assert.match(await becomes(t, 'a.html', `<table>\n<!-- ${MARK} fr-smic-hourly-gross -->\n<td data-v="12.31">12,31 €</td>\n`), /several numbers/);
+	const list = `// ${MARK} public-holidays-fr/2027\n'2027-01-01',\n// ${MARK} end\nconst smic = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
+	assert.match(await becomes(t, 'a.js', list), /12\.51/);
 });
 
 test('pull requests are off unless asked: the correction is shown, nothing is opened', async (t) => {

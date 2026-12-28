@@ -2,7 +2,7 @@
 // Whatever is not certain is left as it is, and told in the summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { PULL, told } from './finding.mjs';
+import { code, PLACES_MAX, PULL, told } from './finding.mjs';
 import { changesOfLists, isListMark } from './lists.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
 import { officialReader, readReference } from './official.mjs';
@@ -215,17 +215,27 @@ async function close(pull, why, github) {
 	await github(`/pulls/${pull.number}`, { state: 'closed' }, 'PATCH');
 }
 
+/** The start of the messages written by messageOf: any other means that someone worked on the branch. */
+const OWN_MESSAGE = /^chore: (?:set|update) /;
+
 /** Closes the open pull requests of a reference that no longer tell its value. */
 async function closeOutdated(home, wanted, branches, { github, owner }) {
 	const closed = [];
+	const aside = [];
 	for (const branch of branches.filter((b) => b.startsWith(home) && !b.slice(home.length).includes('/') && b !== wanted)) {
 		for (const pull of await github(`/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`)) {
+			const last = await github(`/git/ref/heads/${branch}`);
+			const { message } = await github(`/git/commits/${last.object.sha}`);
+			if (!OWN_MESSAGE.test(message)) {
+				aside.push({ path: 'pull request', line: pull.number, reason: 'it holds other commits and a value that is no longer the one to write: close it by hand' });
+				continue;
+			}
 			await close(pull, 'Closed: this is no longer the value to write here.', github);
 			await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 			closed.push(`closed: #${pull.number} ${pull.title}`);
 		}
 	}
-	return closed;
+	return { closed, aside };
 }
 
 const READY = 'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }';
@@ -243,7 +253,8 @@ const timesIn = (text, part) => text.split(part).length - 1;
 
 /** An open pull request is never rewritten, someone may have worked on it: its draft ends on the day, and what it lacks is told. */
 async function followOpen(pull, change, github) {
-	const missing = change.places.find(({ path }) => timesIn(pull.body ?? '', `| \`${path}:`) < change.places.filter((p) => p.path === path).length);
+	const shown = change.places.slice(0, PLACES_MAX);
+	const missing = shown.find(({ path }) => timesIn(pull.body ?? '', `| ${code(`${path}:`).slice(0, -1)}`) < shown.filter((p) => p.path === path).length);
 	const done = missing ? { aside: `#${pull.number} is open without every mark of ${missing.path}: write it there by hand` } : {};
 	if (!pull.draft || change.announced) return done;
 	await github('/graphql', { query: READY, variables: { id: pull.node_id } });
@@ -282,8 +293,8 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
 	if (open) return hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github);
-	const settled = known.find((p) => isSameChange(p, change));
-	if (settled) return { aside: `#${settled.number} was ${settled.merged_at ? 'merged' : 'closed'}: the same change is not proposed again` };
+	const settled = known.find((p) => !p.merged_at && isSameChange(p, change));
+	if (settled) return { aside: `#${settled.number} was closed: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 	const commit = await commitOf(change, { github, head, files, git });
 	await github('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
@@ -322,7 +333,9 @@ async function tellChanges({ changes, read }, context) {
 				refuse(change, `${change.new} is to be written by hand: the token of a workflow cannot change a workflow file`);
 				continue;
 			}
-			said.push(...(await closeOutdated(homeOf(reference), change ? branchOf(change) : null, branches, { github, owner })));
+			const outdated = await closeOutdated(homeOf(reference), change ? branchOf(change) : null, branches, { github, owner });
+			said.push(...outdated.closed);
+			aside.push(...outdated.aside.map((a) => ({ fact: reference, ...a })));
 			if (!change) continue;
 			const done = await propose(change, { ...context, branches, owner, base, head });
 			if (done.said) said.push(done.said);
@@ -343,7 +356,7 @@ export async function update(files, root, inputs, { fetch: send, now, userAgent 
 	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today }) : { told: [], aside: [], errors: [] };
 	const aside = [...found.aside, ...done.aside];
 	const findings = found.changes.map(({ places, version, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
-	return { findings, aside, right: found.right, withheld: inputs.pull ? 0 : findings.length, told: done.told, errors: done.errors };
+	return { findings, aside, right: found.right, withheld: inputs.pullAsked ? 0 : findings.length, told: done.told, errors: done.errors };
 }
 
 /** With nothing to change, a token that cannot read the pull requests is no failure: there is nothing to tell. */
