@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { automerge, memoryOf, OTHER_COMMITS, readingsOf, withSection } from './automerge.mjs';
+import { doubtOf } from './confirm.mjs';
 import { safeGit } from '../client/src/check/files.mjs';
 import { code, WRITTEN_MAX, told } from '../client/src/check/finding.mjs';
 import { edited } from '../client/src/check/marked.mjs';
@@ -215,6 +216,11 @@ async function tellChanges({ changes, read }, context) {
 			said.push(...outdated.closed);
 			aside.push(...outdated.aside.map((a) => ({ fact: reference, ...a })));
 			if (!change) continue;
+			const doubt = await doubtOf(change, context);
+			if (doubt) {
+				refuse(change, doubt);
+				continue;
+			}
 			const done = await propose(change, { ...context, branches, owner, base, head });
 			if (done.said) said.push(done.said);
 			if (done.aside) refuse(change, done.aside);
@@ -232,7 +238,7 @@ async function tellChanges({ changes, read }, context) {
 /** Tells the marked facts that were read; returns the findings, what was done and what could not be. */
 export async function tellMarked(found, files, root, inputs, { fetch: send, now, userAgent, wait }) {
 	const today = now.toISOString().slice(0, 10);
-	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [] };
+	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), fetch: send, userAgent, inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [] };
 	const findings = findingsOf(found.changes);
 	return { findings, aside: [...found.aside, ...done.aside], right: found.right, withheld: inputs.pullAsked ? 0 : findings.length, told: done.told, errors: done.errors };
 }
