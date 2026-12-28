@@ -1,5 +1,5 @@
 name: ChangedOn public facts
-description: "Keeps the public facts written in your repository true: AI models, versions near their end, rates, amounts and dates."
+description: "Tells when an official value or list your code copied changes, with the day and the value before. AI models and versions too."
 author: ChangedOn
 branding:
   icon: check-circle

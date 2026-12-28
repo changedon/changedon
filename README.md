@@ -5,37 +5,16 @@
   </picture>
 </h1>
 
-This GitHub action keeps the public facts written in your repository true.
+ChangedOn reads public registers and official values each day, week or month, and tells what changed, on which day, and what was there before.
 
-A public fact is anything your code copied from a publisher who can change it: the name of an AI model, its price, the version of a runtime, a system, a database or a framework, a rate, an amount, a date, a list. When the publisher changes one, or gives the day it will, the action tells you the file and line, the old, the new, the day, the publisher and a proof page.
+| Day | Register | What changed |
+| --- | --- | --- |
+| 24 December 2026 | [CISA exploited vulnerabilities](https://changedon.com/us-cisa-vulnerabilites-exploitees/2026-12-24/) | 4 rows added |
+| 23 December 2026 | [ECB deposit facility rate](https://changedon.com/bce-taux-directeurs-dates/) | 2.75 %, before 2.5 % |
+| 11 December 2026 | [FDA drug shortages](https://changedon.com/sante-fda-penuries/2026-12-11/) | Doxercalciferol injections of Sanofi-Aventis removed |
+| 1 December 2026 | [French minimum wage](https://changedon.com/fr-insee-smic-horaire-brut/) | EUR 12.51 an hour, before EUR 12.31 |
 
-```yaml
-# .github/workflows/public-facts.yml
-on:
-  schedule:
-    - cron: "40 9 * * 1"
-  workflow_dispatch:
-permissions:
-  contents: read
-  issues: write
-concurrency: public-facts
-jobs:
-  public-facts:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: changedon/changedon@v1.0.1
-```
-
-The last release, `v1.0.1`, tells the end of AI models, Node.js, Python, AWS Lambda runtimes and base images. The rest of this page, marks included, is on trial and comes with the next release.
-
-- **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
-- **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request once you [turn them on](#mark-a-fact), and in the job summary until then.
-- **Nothing to tell, nothing opened.** What is not certain is left as it is, and the job summary says why.
-
-[What it reads, how to mark, and its limits](#github-action)
-
-The facts come from ChangedOn, which keeps every version of the public registers it reads and tells which row changed, and on which day.
+It keeps each version of more than 4,000 lists: licences, recalls, medicine shortages, new laws, interest rates, minimum wages, retirement dates of AI models. Every version has its SHA-256 and a proof page. When a list was read only once, the answer says so: no change observed yet.
 
 [![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
 [![PyPI](https://img.shields.io/pypi/v/changedon)](https://pypi.org/project/changedon/)
@@ -76,6 +55,38 @@ What changed in the CISA list of exploited vulnerabilities between two days:
 npx -y changedon compare_source_days source=us-cisa-vulnerabilites-exploitees from=2026-12-18 to=2026-12-19
 ```
 
+## In your repository
+
+This GitHub action keeps the public facts written in your repository true.
+
+A public fact is anything your code copied from a publisher who can change it: a rate, an amount, a date, a list, the name of an AI model or its price. It also knows the versions of runtimes, systems, databases and frameworks. When the publisher changes one, or gives the day it will, the action tells you the file and line, the old, the new, the day, the publisher and a proof page.
+
+```yaml
+# .github/workflows/public-facts.yml
+on:
+  schedule:
+    - cron: "40 9 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: public-facts
+jobs:
+  public-facts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: changedon/changedon@v1.0.1
+```
+
+The last release, `v1.0.1`, tells the end of AI models, Node.js, Python, AWS Lambda runtimes and base images. The rest of this section, marks included, is on trial and comes with the next release.
+
+- **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
+- **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request once you [turn them on](#mark-a-fact), and in the job summary until then.
+- **Nothing to tell, nothing opened.** What is not certain is left as it is, and the job summary says why.
+
+[What it reads, how to mark, and its limits](#github-action)
+
 ## Use cases
 
 Each recipe runs as written: no key, no account. In the agent example, `model` is the chat model you already use.
@@ -90,7 +101,7 @@ The retirement dates of OpenAI, Claude and Gemini models, soonest first:
 npx -y changedon list_scheduled_changes topic=ai-models
 ```
 
-To have an issue in your repository for each model it calls that has a retirement day: the workflow at the top of this page.
+To have an issue in your repository for each model it calls that has a retirement day: the workflow [above](#in-your-repository).
 
 Template: [model-retirement-alert](https://github.com/changedon/model-retirement-alert), the same workflow in a repository to copy.
 
@@ -267,7 +278,7 @@ Client in [python/changedon](python/changedon), tools for LangChain in [python/l
 
 ## GitHub action
 
-On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch), renamed ChangedOn public facts at the next release. The workflow is at the top of this page.
+On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch), renamed ChangedOn public facts at the next release. The workflow is [above](#in-your-repository).
 
 ### Facts known by their name
 
