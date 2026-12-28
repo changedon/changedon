@@ -6,6 +6,8 @@ import { canonical } from './values.mjs';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const VALUE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(:since)?$/;
+/** Lists that repeat what publishers say: their dates are told, never written in a file. */
+const RELAYS = new Set(['endoflife.date', 'models.dev', 'BerriAI (LiteLLM)']);
 const DATED = /^([A-Za-z0-9][A-Za-z0-9._-]{1,80})\/(\S+)$/;
 const isDay = (text) => DAY.test(text ?? '');
 
@@ -71,6 +73,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 	async function readDay(source, id) {
 		const list = await once(`list ${source}`, () => readScheduled(source));
 		if (list.reason) return list;
+		if (RELAYS.has(list.publisher)) return { reason: `its dates are read on ${list.publisher}, not at the publisher: nothing is written from them` };
 		const named = list.rows.filter((row) => row.source === source && row.id === id);
 		const vague = named.find((row) => row.precision && row.precision !== 'day');
 		if (vague) return { reason: `the publisher gives no day: ${inWords(vague.date)}` };

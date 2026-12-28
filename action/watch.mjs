@@ -26,6 +26,7 @@ export function readInputs(vars) {
 		sources: [...new Set(sources)],
 		days,
 		issue: isTrue(vars.INPUT_ISSUE),
+		pull: isTrue(vars.INPUT_ISSUE) && isTrue(vars.INPUT_PULL_REQUEST),
 		token: vars.INPUT_TOKEN ?? '',
 		failOnChange: isTrue(vars.INPUT_FAIL_ON_CHANGE),
 		repository: vars.GITHUB_REPOSITORY ?? '',
@@ -107,7 +108,7 @@ function together(marked, named, { failOnChange, within }) {
 		pulls: marked.told,
 		warnings: marked.aside,
 		errors: marked.errors,
-		summary: `${findings.length || !marked.errors.length || marked.right || aside.length ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: named.filesRead, within }) : ''}${errors}`,
+		summary: `${findings.length || !marked.errors.length || marked.right || aside.length ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: named.filesRead, within, withheld: marked.withheld }) : ''}${errors}`,
 		failed: marked.errors.length > 0 || (failOnChange && findings.length > 0)
 	};
 }

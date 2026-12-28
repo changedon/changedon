@@ -16,19 +16,20 @@ on:
     - cron: "40 9 * * 1"
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
   issues: write
-  pull-requests: write
 jobs:
   public-facts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: changedon/changedon@v1.0.2
+      - uses: changedon/changedon@v1.0.1
 ```
 
+The last release, `v1.0.1`, tells the end of AI models, Node.js, Python, AWS Lambda runtimes and base images. The rest of this page, marks included, is on trial and comes with the next release.
+
 - **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
-- **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request.
+- **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request once you [turn them on](#mark-a-fact), and in the job summary until then.
 - **Nothing to tell, nothing opened.** What is not certain is left as it is, and the job summary says why.
 
 [What it reads, how to mark, and its limits](#github-action)
@@ -265,7 +266,7 @@ Client in [python/changedon](python/changedon), tools for LangChain in [python/l
 
 ## GitHub action
 
-On the GitHub Marketplace: [ChangedOn public facts](https://github.com/marketplace/actions/changedon-public-facts). The workflow is at the top of this page.
+On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch), renamed ChangedOn public facts at the next release. The workflow is at the top of this page.
 
 ### Facts known by their name
 
@@ -299,14 +300,14 @@ The mark goes in a comment, on the line of the value or alone on the line before
 | --- | --- |
 | `gb-minimum-wage` | the value in force; `npx -y changedon check_reference_value reference="minimum wage"` finds the code |
 | `gb-minimum-wage:since` | the day it runs from |
-| `ia-retraits-modeles-openai/gpt-4o` | the day to come of a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?topic=ai-models), as `source/id` |
-| `eu-jo-entrees-en-vigueur/32026R2694` | the day a published EU act enters into force, by its CELEX number |
+| `eu-jo-entrees-en-vigueur/32026R2694` | the day a published EU act enters into force, by its CELEX number: a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?source=eu-jo-entrees-en-vigueur), as `source/id` |
 
 A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch.
 
 The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32` becomes `1_041.59`. Nothing is written, and the job summary says why, when:
 
 - the reference is unknown, or its value could not be read at the publisher
+- the date comes from a list that repeats what publishers say, such as endoflife.date
 - the line holds several numbers or several dates
 - the value is rounded, in another unit, or more than twice or less than half the one in force (cents, a rate written 0.025)
 - the number is not the whole value: an argument, a factor, an index, a version, part of an address
@@ -314,7 +315,16 @@ The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32`
 - the file holds a whole number and does not show how it writes decimals
 - the mark is in a workflow file, which the token of a workflow cannot change
 
-Pull requests need the permissions of the workflow above, the last commit of the default branch, and "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General, of the organization too when there is one.
+Pull requests are off by default: the job summary shows each correction. To have them opened, give the job these permissions, set `pull-request: true`, and tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General, of the organization too when there is one:
+
+```yaml
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+```
+
+The run must be on the last commit of the default branch.
 
 Workflows do not start by themselves on a pull request opened with the default token. To have your checks run on it, give `token` a token of your own.
 
@@ -379,6 +389,7 @@ None is required.
 | `within` | `180` | Days before the end of a fact known by its name, 0 to 730. |
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
 | `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
+| `pull-request` | `false` | `true` opens a pull request for each marked fact that changed. |
 | `fail-on-change` | `false` | Fails the job when there is something to tell. |
 
 Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).
@@ -388,7 +399,7 @@ Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form 
 With `source`, the action opens an issue the day a register changes, whatever your repository holds:
 
 ```yaml
-- uses: changedon/changedon@v1.0.2
+- uses: changedon/changedon@v1.0.1
   with:
     source: amf-psan
 ```
