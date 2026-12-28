@@ -36,3 +36,9 @@ test('the table and the limit come from the client, the rest of the text stays',
 test('a package whose bytes are not the published ones is refused', () => {
 	assert.throws(() => verifyIntegrity(Buffer.from('x'), 'sha512-nope'), /instead of/);
 });
+
+test('the .mcp.json at the root names the remote server.json declares', () => {
+	const read = (f) => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
+	const remote = read('server.json').remotes.find((r) => r.type === 'streamable-http').url;
+	assert.deepEqual(read('.mcp.json'), { mcpServers: { changedon: { url: remote } } });
+});
