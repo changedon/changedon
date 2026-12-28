@@ -1,7 +1,8 @@
 // Finds, in the text of a file, the AI models it calls and the runtimes it declares. Pure functions: no file, no network.
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
+import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|([^/]*[-_])?fixtures?|testdata|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)(tests?[-_][^/]*|conftest\.py|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|stories)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
 const DOCKERFILE = /(^|\/)(Dockerfile|Containerfile)(\.[^/]+)?$|\.dockerfile$/i;
@@ -9,52 +10,76 @@ const PLAIN_VALUES = /\.(ya?ml|toml|ini|cfg|conf|properties|sh|bash)$/i;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 
 /** Tells whether a path is read: tests, documentation, vendored and lock files, recorded results, migrations and token counters are not. */
-export const isRead = (path) => !NOT_READ.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
+export const isRead = (path) => !NOT_READ.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
 const OWN_PREFIX = { openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
 const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade/i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
-const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|display_?name|description|example|examples|placeholder)['"]?\s*[:=]\s*$/i;
+const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|display_?name|description|example|examples|placeholder|generation|family)['"]?\s*[:=]\s*$/i;
 const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
 const MODEL_WORD = /model/i;
-const TOKEN_COUNT = /tiktoken|token_?counter|count_?tokens/i;
+const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)_?tokens|token_?model/i;
+const EXAMPLES = /examples?['"]?\s*[:=(]/i;
+const PREFIX_TEST = /\b\w*(prefix|matches)\w*\([^()]*$/i;
+const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
+const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
 const CATALOGUE_FROM = 9;
 
 const isComment = (before) => /^\s*(\/\/|#|\*|\/\*|--|<!--|;)/.test(before) || /(^|[^:])\/\/|\s#\s/.test(before);
 
+/** The innermost bracket still open: "[", "{", "(" for a call and "tuple" for a group of values. */
 function openBracket(before) {
 	const open = [];
-	for (const c of before) {
-		if ('([{'.includes(c)) open.push(c);
+	for (const [index, c] of [...before].entries()) {
+		if (c === '(') open.push(/[\w\])]$/.test(before.slice(0, index)) ? '(' : 'tuple');
+		else if ('[{'.includes(c)) open.push(c);
 		else if (')]}'.includes(c)) open.pop();
 	}
 	return open.at(-1) ?? '';
 }
 
+/** Whether a value stands among others in a list, a tuple or a set. */
+function amongOthers(before, after) {
+	const bracket = openBracket(before);
+	if (bracket === '[') return /[[,]\s*$/.test(before);
+	return ['{', 'tuple'].includes(bracket) && /[({,]\s*$/.test(before) && /^\s*[,})]/.test(after) && (/,\s*$/.test(before) || /^\s*,/.test(after));
+}
+
 /** Why a known identifier at this place of a line is not a call, or null when it is the value the code uses. */
 function listedOnly(before, after) {
 	if (IN_A_TEXT.test(before)) return 'an example in a text';
+	if (ATTRIBUTE_KEY.test(before)) return 'an attribute of a trace, not a call';
 	if (SAID_OLD.test(before)) return 'already marked as retired in the code';
-	if (NAMES_ONLY.test(before)) return 'named, not called';
+	if (NAMES_ONLY.test(before) || PREFIX_TEST.test(before)) return 'named, not called';
 	if (/^\s*(==|!=|(not\s+)?in\b)/.test(after)) return 'named, not called';
 	if (/[^|]\|\s*$/.test(before) || /^\s*\|\s*['"]/.test(after)) return 'part of a type';
 	if (/^\s*:/.test(after) && !/\?\s*$/.test(before)) return 'key of a table';
 	if (LISTING_KEY.test(before)) return 'entry of a list of models';
-	if (openBracket(before) === '[' && /[[,]\s*$/.test(before)) return 'entry of a list of models';
+	if (amongOthers(before, after)) return 'entry of a list of models';
 	if (!before.trim()) return 'entry of a list of models';
 	return null;
 }
 
 const SHELL_DEFAULT = /\$\{\w+: $/;
 
+/** Whether a quote at this place of a line opens inside another text. */
+function insideText(line, index) {
+	let open = null;
+	for (let i = 0; i < index; i += 1) {
+		if (line[i] === '\\') i += 1;
+		else if (open) open = line[i] === open ? null : open;
+		else if ('"\'`'.includes(line[i])) open = line[i];
+	}
+	return open !== null;
+}
+
 /** The identifier as a whole value: quoted, or the bare value of a configuration file. */
 function valueAt(line, start, end, plain) {
 	const quote = line[start - 1];
-	const inAnotherString = quote !== '"' && line.slice(0, start).replace(/\\./g, '').split('"').length % 2 === 0;
-	if (inAnotherString && ['`', "'"].includes(quote)) return null;
+	if (['"', "'", '`'].includes(quote) && insideText(line, start - 1)) return null;
 	if (['"', "'", '`'].includes(quote) && line[end] === quote) return { before: line.slice(0, start - 1), after: line.slice(end + 1) };
 	const before = line.slice(0, start);
 	const after = line.slice(end);
@@ -67,7 +92,7 @@ const USED_AFTER = /([=:(,?]|\|\||&&|=>|\breturn|\belse|\bor|\bdefault|^\s*-)\s*
 
 function hostOf(prefix, model, text) {
 	if (prefix && !OWN_PREFIX[model.host].test(prefix)) return 'called through another platform, whose dates differ';
-	if (model.host !== 'google-cloud') return !prefix && OTHER_HOST.test(text) ? 'the file also names another platform, whose dates differ' : null;
+	if (model.host !== 'google-cloud') return !prefix.endsWith(':') && OTHER_HOST.test(text) ? 'the file also names another platform, whose dates differ' : null;
 	if (prefix) return null;
 	return ON_VERTEX.test(text) && !ON_GEMINI_API.test(text) ? null : 'the date holds for Google Cloud, not for the Gemini API';
 }
@@ -111,22 +136,41 @@ function withoutDocstrings(text) {
 	});
 }
 
+/** The lines of a JavaScript file, emptied inside a template that spans several lines: they hold texts and prompts, not calls. */
+function withoutTemplates(text) {
+	let open = false;
+	return text.split('\n').map((line) => {
+		const inside = open;
+		const marks = isComment(line) ? 0 : line.replace(/\\./g, '').split('`').length - 1;
+		if (marks % 2) open = !open;
+		return inside ? '' : line;
+	});
+}
+
+function linesOf(path, text) {
+	if (/\.py$/.test(path)) return withoutDocstrings(text);
+	return /\.([cm]?[jt]s|[jt]sx|vue|svelte|astro)$/.test(path) ? withoutTemplates(text) : text.split('\n');
+}
+
 /** The dated models a file calls. `models` maps an identifier to its dated element. */
 export function modelsIn(path, text, models) {
 	const plain = PLAIN_VALUES.test(path) || ENV.test(path) || DOCKERFILE.test(path);
-	const lines = /\.py$/.test(path) ? withoutDocstrings(text) : text.split('\n');
+	const lines = linesOf(path, text);
 	const countsTokens = (index) => TOKEN_COUNT.test(lines.slice(Math.max(0, index - 5), index + 1).join('\n'));
+	const exemplifies = (index) => EXAMPLES.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
+	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
+	const whyNot = (index) => (countsTokens(index) ? 'used to count tokens' : answers(index) ? 'part of an answer, not of a call' : exemplifies(index) ? 'an example in a text' : null);
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];
-		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? (countsTokens(index) ? 'used to count tokens' : null) }));
+		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? whyNot(index) }));
 	});
 	const catalogue = new Set(all.map((f) => f.id)).size >= CATALOGUE_FROM;
 	const judged = catalogue ? all.map((f) => ({ ...f, reason: f.reason ?? 'the file is a catalogue of models' })) : all;
 	return { used: judged.filter((f) => !f.reason), aside: judged.filter((f) => f.reason) };
 }
 
-const IMAGES = { node: 'nodejs', python: 'python', debian: 'debian', ubuntu: 'ubuntu', alpine: 'alpine-linux', golang: 'go', ruby: 'ruby', 'dotnet/aspnet': 'dotnet', 'dotnet/runtime': 'dotnet', 'dotnet/sdk': 'dotnet' };
-const MAJOR_ONLY = new Set(['nodejs', 'debian']);
+const IMAGES = { node: 'nodejs', python: 'python', golang: 'go', ruby: 'ruby', 'dotnet/aspnet': 'dotnet', 'dotnet/runtime': 'dotnet', 'dotnet/sdk': 'dotnet' };
+const MAJOR_ONLY = new Set(['nodejs']);
 
 /** The release cycle of a version: 20.11.1 is 20 for Node.js, 3.9.7 is 3.9 for Python; null when the version is not written. */
 export function cycleOf(product, version) {

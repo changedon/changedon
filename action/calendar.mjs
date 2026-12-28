@@ -1,4 +1,5 @@
 // Reads on changedon.com the dates of AI models and runtimes. A request names a public list, never something found in the repository.
+import { endOf } from './versions.mjs';
 
 const API = 'https://changedon.com/api/v1';
 const OPENAI = 'ia-retraits-modeles-openai';
@@ -89,7 +90,21 @@ export async function modelDates(today, options) {
 	return models;
 }
 
-const PRODUCTS = { nodejs: 'Node.js', python: 'Python', debian: 'Debian', ubuntu: 'Ubuntu', 'alpine-linux': 'Alpine Linux', go: 'Go', ruby: 'Ruby', dotnet: '.NET', 'aws-lambda': 'AWS Lambda runtime' };
+const PRODUCTS = { nodejs: 'Node.js', python: 'Python', debian: 'Debian', ubuntu: 'Ubuntu', 'alpine-linux': 'Alpine Linux', go: 'Go', ruby: 'Ruby', dotnet: '.NET', postgresql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', redis: 'Redis', mongodb: 'MongoDB', django: 'Django', rails: 'Ruby on Rails', angular: 'Angular', laravel: 'Laravel', 'spring-boot': 'Spring Boot', 'aws-lambda': 'AWS Lambda runtime' };
+
+/** The dated element of the versions a range allows, or null when their end is open, unknown or not certain. */
+export async function rangeDates(product, options) {
+	const source = `fin-support-${product}`;
+	const { rows, proof } = await rowsOf(source, options);
+	const cycles = new Map(rows.map((row) => [row.name ?? row.cycle, [row.eolFrom ?? row.eol].find((day) => DAY.test(day ?? '')) ?? null]));
+	return (range, today) => {
+		const end = endOf(range, cycles, today);
+		if (!end) return null;
+		const [first, last] = [end.cycles[0], end.cycles.at(-1)];
+		const versions = first === last ? first : `${first} to ${last}`;
+		return { key: `${source}/${first === last ? first : `${first}-${last}`}`, kind: 'runtime', name: `${PRODUCTS[product]} ${versions}`, date: end.date, replacement: null, page: `https://changedon.com/${source}/`, proof };
+	};
+}
 
 /** The end of support of each cycle of a product. For AWS Lambda, the day AWS deprecates the runtime, not the day it blocks updates. */
 export async function runtimeDates(product, options) {
