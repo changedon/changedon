@@ -76,10 +76,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: changedon/changedon@v1.0.1
+      - uses: changedon/changedon@v1.0.3
 ```
 
-The last release, `v1.0.1`, tells the end of AI models, Node.js, Python, AWS Lambda runtimes and base images. The rest of this section is on trial and comes with the next release: for the marks, the pull requests and the automatic merge, write `uses: changedon/changedon@main` until then.
+The issues are on from the first run. The [pull requests](#mark-a-fact) and the [automatic merge](#let-it-merge-by-itself) are off until you turn them on.
 
 - **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
 - **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request once you [turn them on](#mark-a-fact), and in the job summary until then.
@@ -278,7 +278,7 @@ Client in [python/changedon](python/changedon), tools for LangChain in [python/l
 
 ## GitHub action
 
-On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch), renamed ChangedOn public facts at the next release. The workflow is [above](#in-your-repository).
+On the GitHub Marketplace: [ChangedOn public facts](https://github.com/marketplace/actions/changedon-public-facts). The workflow is [above](#in-your-repository).
 
 ### Facts known by their name
 
@@ -364,7 +364,7 @@ permissions:
   statuses: read
 steps:
   - uses: actions/checkout@v4
-  - uses: changedon/changedon@main # until the next release
+  - uses: changedon/changedon@v1.0.3
     with:
       pull-request: true
       automerge: true
@@ -501,7 +501,7 @@ Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form 
 With `source`, the action opens an issue the day a register changes, whatever your repository holds:
 
 ```yaml
-- uses: changedon/changedon@v1.0.1
+- uses: changedon/changedon@v1.0.3
   with:
     source: amf-psan
 ```
