@@ -1,0 +1,87 @@
+// Reads on changedon.com the value in force of a reference, the one announced next, and the days dated ahead.
+// A request names a public reference or a public list, never the value the repository holds.
+import { canonical } from './values.mjs';
+
+const API = 'https://changedon.com/api/v1';
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const VALUE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(:since)?$/;
+const DATED = /^([A-Za-z0-9][A-Za-z0-9._-]{1,80})\/(\S+)$/;
+const isDay = (text) => DAY.test(text ?? '');
+
+/** What a mark names: { code, since } for a value, { source, id } for a day to come; null for neither. */
+export function readReference(text) {
+	const value = VALUE.exec(text);
+	if (value) return { code: value[1], since: Boolean(value[2]) };
+	const dated = DATED.exec(text);
+	return dated ? { source: dated[1], id: dated[2] } : null;
+}
+
+/** Asks once per question; an answer that cannot be read is { reason }, never a value. */
+export function officialReader({ fetch: send, userAgent, today }) {
+	const asked = new Map();
+	async function ask(path, params) {
+		try {
+			const response = await send(`${API}/${path}?${new URLSearchParams(params)}`, { headers: { accept: 'application/json', 'user-agent': userAgent } });
+			const answer = await response.json().catch(() => ({}));
+			if (!response.ok || answer.error || !answer.result) return { reason: `changedon.com could not be read: ${answer.error ?? `HTTP ${response.status}`}` };
+			return answer.result;
+		} catch (error) {
+			return { reason: `changedon.com could not be read: ${error.message}` };
+		}
+	}
+	const once = (key, read) => {
+		if (!asked.has(key)) asked.set(key, read());
+		return asked.get(key);
+	};
+
+	async function readValue(code) {
+		const list = await once('references', () => ask('check_reference_value', {}));
+		if (list.reason) return list;
+		if (!list.references?.some((r) => r.reference === code)) return { reason: 'unknown reference' };
+		const result = await ask('check_reference_value', { reference: code, date: today });
+		if (result.reason) return result;
+		const value = canonical(result.value);
+		if (result.reference !== code || result.readable !== true || value === null) return { reason: 'no value in force could be read at the publisher today' };
+		if (!isDay(result.since) || result.since > today) return { reason: 'the day the value runs from could not be read' };
+		const next = result.next && isDay(result.next.from) && result.next.from > today ? { value: canonical(result.next.value), from: result.next.from } : null;
+		return {
+			name: result.name,
+			publisher: result.publisher,
+			unit: result.unit ?? '',
+			value,
+			since: result.since,
+			sinceIsMinimum: result.since_is_minimum === true,
+			previous: canonical(result.previous?.value),
+			next: next?.value ? next : null,
+			page: result.cite?.url ?? '',
+			proof: result.proof?.page ?? null
+		};
+	}
+
+	async function readScheduled(source) {
+		const rows = [];
+		let last;
+		for (let offset = 0; offset !== null; offset = last.next_offset ?? null) {
+			last = await ask('list_scheduled_changes', { source, limit: 100, offset });
+			if (last.reason) return last;
+			rows.push(...(last.scheduled ?? []));
+		}
+		if (last.sources_not_read?.length) return { reason: 'the list could not be read today' };
+		return { rows, proof: last.sources_read?.[0]?.proof?.page ?? null, publisher: /\((.+)\), change history kept/.exec(last.cite?.text ?? '')?.[1] ?? null };
+	}
+
+	async function readDay(source, id) {
+		const list = await once(`list ${source}`, () => readScheduled(source));
+		if (list.reason) return list;
+		const rows = list.rows.filter((row) => row.source === source && row.id === id && isDay(row.date) && row.date >= today);
+		const days = new Set(rows.map((row) => row.date));
+		if (!days.size) return { reason: 'no day to come under this reference' };
+		if (days.size > 1) return { reason: `several days to come: ${[...days].join(', ')}` };
+		return { name: `${rows[0].label ?? id}, ${rows[0].name}`, publisher: list.publisher ?? rows[0].name, day: rows[0].date, page: rows[0].page, proof: list.proof };
+	}
+
+	return {
+		value: (code) => once(`value ${code}`, () => readValue(code)),
+		day: (source, id) => once(`day ${source}/${id}`, () => readDay(source, id))
+	};
+}

@@ -46,3 +46,25 @@ jobs:
         env:
           CHANGES: ${{ steps.scan.outputs.changes }}
         run: node -e 'const c = JSON.parse(process.env.CHANGES).filter((x) => x.places.some((p) => p.path.startsWith("trial/"))).map((x) => x.name).sort(); require("node:assert").deepStrictEqual(c, ["Node.js 20", "gpt-4-turbo"]); console.log(c.join(", "))'
+  marks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Mark a value half a euro too low, and one in cents
+        run: |
+          mkdir trial
+          value=$(curl -sf 'https://changedon.com/api/v1/check_reference_value?reference=fr-aah-maximum' | jq -r .result.value)
+          echo "const aah = $(jq -n "$value - 0.5"); // changedon: fr-aah-maximum" > trial/a.js
+          echo 'const cents = 123100; // changedon: fr-aah-maximum' > trial/b.js
+          git add trial
+      - id: marks
+        uses: ./
+        with:
+          issue: "false"
+      - name: The action found the first, and only it
+        env:
+          CHANGES: ${{ steps.marks.outputs.changes }}
+        run: node -e 'const c = JSON.parse(process.env.CHANGES).filter((x) => x.reference); require("node:assert").deepStrictEqual(c.map((x) => [x.reference, x.places.map((p) => p.path)]), [["fr-aah-maximum", ["trial/a.js"]]]); console.log(c[0].places[0])'

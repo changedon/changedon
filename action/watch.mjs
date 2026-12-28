@@ -1,8 +1,9 @@
-// Without a source, reads the repository and tells what it uses that has an end date (scan.mjs).
+// Without a source, reads the repository: the values it marks (update.mjs), then what it uses that has an end date (scan.mjs).
 // With a source, asks changedon.com whether registers changed in the last days, and opens one issue per register and change day.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { scan } from './scan.mjs';
+import { readScanInputs, scan, trackedFiles } from './scan.mjs';
+import { mayHoldMarks, update } from './update.mjs';
 
 export const VERSION = '1.0.1';
 export const USER_AGENT = `changedon-action/${VERSION}`;
@@ -82,12 +83,44 @@ export function summaryOf(inputs, changes, from) {
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
+/** The scan; when it fails, what was done for the marked values is still told, and the step fails. */
+async function scanOrTell(marked, inputs, vars, options) {
+	try {
+		return await scan(inputs, vars, options);
+	} catch (error) {
+		if (!marked.summary) throw error;
+		marked.errors.push(error.message);
+		return { changes: [], opened: [], summary: `Models and runtimes not read: ${error.message}\n` };
+	}
+}
+
+/** The marked values and the dated uses, told as one result. */
+function together(marked, used, { failOnChange }) {
+	const changes = [...marked.changes, ...used.changes];
+	return {
+		changed: changes.length > 0,
+		changes,
+		opened: used.opened,
+		pulls: marked.told,
+		aside: marked.aside,
+		errors: marked.errors,
+		summary: [marked.summary, used.summary].filter(Boolean).join('\n'),
+		failed: marked.errors.length > 0 || (failOnChange && changes.length > 0)
+	};
+}
+
+// A line break in a message would start another workflow command.
+const oneLine = (text) => text.replaceAll('%', '%25').replace(/[\r\n]+/g, ' ');
+
 /** One pass, over the repository or over the registers given; returns what the step outputs. */
 export async function watch(vars, { fetch: send = fetch, now = new Date(), wait = pause } = {}) {
 	const inputs = readInputs(vars);
 	if (!inputs.sources.length) {
 		const ask = (path, options) => github(inputs, path, { fetch: send, ...options });
-		return scan(inputs, vars, { fetch: send, github: ask, label: LABEL, now, wait: () => wait(PAUSE_MS), userAgent: USER_AGENT });
+		const { ignore, root } = readScanInputs(vars);
+		const marked = await update(trackedFiles(root, ignore, mayHoldMarks), root, inputs, { fetch: send, now, userAgent: USER_AGENT });
+		const used = await scanOrTell(marked, inputs, vars, { fetch: send, github: ask, label: LABEL, now, wait: () => wait(PAUSE_MS), userAgent: USER_AGENT });
+		return together(marked, used, inputs);
 	}
 	const from = since(inputs.days, now);
 	const changes = [];
@@ -106,6 +139,9 @@ async function main(vars) {
 		if (vars.GITHUB_STEP_SUMMARY) fs.appendFileSync(vars.GITHUB_STEP_SUMMARY, result.summary);
 		process.stdout.write(result.summary);
 		for (const title of result.opened) console.log(`issue ${title}`);
+		for (const said of result.pulls ?? []) console.log(`pull request ${oneLine(said)}`);
+		for (const a of result.aside ?? []) console.log(`::warning::${oneLine(`${a.reference}, ${a.path}:${a.line}: ${a.reason}`)}`);
+		for (const error of result.errors ?? []) console.error(`::error::${oneLine(error)}`);
 		if (result.failed) process.exitCode = 1;
 	} catch (error) {
 		console.error(`::error::${error.message}`);
