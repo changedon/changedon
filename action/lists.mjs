@@ -138,7 +138,7 @@ function placeOf({ mark, judged }) {
 /** What the marked lists call for, in the form the marked values have: { changes, aside, read, right }. */
 export async function changesOfLists(files, options) {
 	const groups = new Map();
-	for (const { path, text } of files) {
+	for (const { path, text } of files.filter((f) => !/\.mdx?$/i.test(f.path))) {
 		for (const mark of listsIn(text)) groups.set(mark.reference, [...(groups.get(mark.reference) ?? []), { ...mark, path, text }]);
 	}
 	const result = { changes: [], aside: [], read: [], right: 0 };

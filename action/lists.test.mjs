@@ -55,6 +55,7 @@ test('a list that is not certain is left as it is', async () => {
 	assert.match(await reasonOf('# changedon-list: public-holidays-fr\n2027-01-01\n# changedon-end\n'), /a year is needed/);
 	assert.match(await reasonOf('# changedon-list: public-holidays-fr/2050\n2050-01-01\n# changedon-end\n'), /no item/);
 	assert.match(await reasonOf('# changedon-list: top-level-domains\ncom\n# changedon-end\n'), /could not be read: iana.*503/);
+	assert.equal((await brought('README.md', '# changedon-list: ai-robots\nGPTBot\n# changedon-end\n')).read.length, 0);
 	assert.deepEqual(listsIn('const text = "changedon-list: ai-robots";\n'), []);
 });
 

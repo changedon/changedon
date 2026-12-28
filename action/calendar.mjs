@@ -7,14 +7,21 @@ const CLAUDE = 'ia-retraits-modeles-claude';
 const GOOGLE = 'ia-google-cloud-retraits';
 const HOSTS = { [OPENAI]: 'openai', [CLAUDE]: 'claude', [GOOGLE]: 'google-cloud' };
 const SELLERS = { openai: 'the OpenAI API', claude: 'the Claude API', 'google-cloud': 'Google Cloud' };
+const LONGEST_WAIT_S = 60;
+const TRIES_MAX = 6;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** One answer of the API. */
-export async function ask(path, params, { fetch: send, userAgent }) {
-	const response = await send(`${API}/${path}?${new URLSearchParams(params)}`, { headers: { accept: 'application/json', 'user-agent': userAgent } });
-	const answer = await response.json();
-	if (!response.ok || answer.error) throw new Error(`${params.source ?? params.topic}: ${answer.error ?? `HTTP ${response.status}`}`);
-	return answer.result;
+/** One answer of the API. Too many calls at once from an address range is waited out; the hourly limit is not. */
+export async function ask(path, params, { fetch: send, userAgent, wait = pause }) {
+	for (let tries = 1; ; tries += 1) {
+		const response = await send(`${API}/${path}?${new URLSearchParams(params)}`, { headers: { accept: 'application/json', 'user-agent': userAgent } });
+		const answer = await response.json().catch(() => ({}));
+		if (response.ok && !answer.error && answer.result) return answer.result;
+		const seconds = Number(/(?:retry|again) in (\d+) seconds?/i.exec(answer.error ?? '')?.[1] ?? Infinity);
+		if (response.status !== 429 || seconds > LONGEST_WAIT_S || tries === TRIES_MAX) throw new Error(`${params.source ?? params.topic ?? params.reference ?? path}: ${answer.error ?? `HTTP ${response.status}`}`);
+		await wait((seconds + tries) * 1000);
+	}
 }
 
 /** Every row of a list, as objects, with the proof page of the version read. */

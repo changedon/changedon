@@ -356,7 +356,7 @@ The pull request adds the missing items and takes out those that are gone, writt
 | `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |
 | `eu-standard-vat-rates` | [Standard VAT rates of the EU](https://changedon.com/ue-taux-tva-27-pays/), one country code and one rate per line: only a rate is corrected |
 
-A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, or when more than half of its items are not in the list of the publisher.
+Lists are not read in Markdown files. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, or when more than half of its items are not in the list of the publisher.
 
 The IP ranges of OpenAI, Anthropic and Perplexity are not offered: their terms do not let ChangedOn hand them out.
 
