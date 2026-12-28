@@ -326,7 +326,7 @@ permissions:
 
 The run must be on the last commit of the default branch.
 
-Workflows do not start by themselves on a pull request opened with the default token. To have your checks run on it, give `token` a token of your own.
+GitHub holds your workflows on a pull request opened with the default token until someone approves them. To have your checks run on it, give `token` a token of your own.
 
 It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](#let-it-merge-by-itself). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
 
@@ -341,7 +341,7 @@ Off by default. With `automerge: true`, the pull request of a marked value or li
 3. The same value was read at the publisher two days in a row (`automerge-days`).
 4. The gap with the old value is 20 % at most (`automerge-max-gap`), and a list loses at most a quarter of its lines.
 
-Otherwise it stays a pull request to read, and its text says which one is missing. An issue never merges, nor does a day written alone. The merge commit keeps the old value, the new one, the days it was read and the proof page.
+Otherwise it stays a pull request to read, and its text says which one is missing. An issue never merges, nor does a day written alone. The pull request, and the merge commit unless your repository only rebases, keep the old value, the new one, the days it was read and the proof page.
 
 ```yaml
 permissions:
@@ -358,9 +358,11 @@ steps:
       automerge: true
 ```
 
-Run it every day: the second reading is looked at on the next run. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges.
+Run it every day: a day without a reading starts the count again, and the merge is made by a later run, never by the one that opened the pull request. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges.
 
-[Renovate](https://docs.renovatebot.com/key-concepts/automerge/) hands the merge to GitHub when it can and refuses without tests, and [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) needs a workflow that calls `gh pr merge --auto`. This action does as Renovate. When the default branch requires a check and "Allow auto-merge" is ticked in Settings > General, GitHub merges as soon as the checks pass; GitHub offers both on public repositories, and on private ones with a paid plan. Without them, the action merges on the next run, once every check is green. A pull request opened with the default token starts no workflow, and a merge made with it starts none either: give `token` a token of your own, or start your checks with `gh workflow run`.
+[Renovate](https://docs.renovatebot.com/key-concepts/automerge/) refuses to merge without passing checks and by default hands the merge to GitHub. [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) needs a workflow that calls `gh pr merge --auto`. Both rely on the [auto-merge of GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request), which has to be allowed in the settings, asks for a paid plan on a private repository, and waits only for the checks your branch protection requires. This action merges by itself instead, once every check has ended green, so it needs neither the setting nor the protection; a protection you have still applies.
+
+GitHub [holds the workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) of a pull request opened with the default token until someone approves them, and starts none after a merge made with it. Give `token` a token of your own, or start your checks from the same job with `gh workflow run`.
 
 ### Mark a list
 

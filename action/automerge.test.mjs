@@ -1,11 +1,12 @@
 // The four conditions of the merge, on a repository, answers of changedon.com and a GitHub written by hand.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checksCall, checksOf, gapOf, gapRefusal, memoryOf, withSection } from './automerge.mjs';
+import { checksOf, checksRefusal, gapOf, gapRefusal, memoryOf, readingsOf, withSection } from './automerge.mjs';
 import { isReadAtPublisher } from './publishers.mjs';
 import { watch } from './watch.mjs';
 
@@ -14,10 +15,14 @@ const LINE = `const SMIC = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
 const SMIC = { value: '12.51', since: '2026-12-01', previous: { value: '12.31' } };
 const INSEE = { source: 'fr-insee-smic-horaire-brut', publisher: 'INSEE', origin_url: 'https://bdm.insee.fr/series/1', read_every_days: 1 };
 const GREEN = [{ name: 'gate', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+const suiteOf = (name, status, conclusion, runs = [], createdAt = '2026-12-28T10:00:00Z', event = 'pull_request') => ({ createdAt, status, conclusion, workflowRun: name && { event, workflow: { name } }, checkRuns: { totalCount: runs.length, nodes: runs } });
+/** The checks of a workflow, next to the empty suite an installed app leaves. */
+const suitesOf = (runs) => [suiteOf('ci', 'COMPLETED', 'SUCCESS', runs), suiteOf(null, 'QUEUED', null)];
+const blob = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
 const day = (n) => new Date(Date.UTC(2026, 11, n, 10));
 
 /** One repository with one marked value; `there` is changed between two runs, and every write to GitHub is kept. */
-function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, required = [], canArm = true, review = null, state = 'CLEAN' } = {}) {
+function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, statuses = [], suites = suitesOf(checks), required = [], squash = true, review = null, state = 'CLEAN' } = {}) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'automerge-'));
 	t.after(() => fs.rmSync(root, { recursive: true }));
 	const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' }).trim();
@@ -25,24 +30,19 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, r
 	git('init', '-q');
 	git('add', '-A');
 	git('commit', '-qm', 'x', '--no-verify');
-	const there = { value, origin, checks, required, canArm, review, state, lastRead: '2026-12-28', pulls: [], commits: new Map(), refs: new Map(), merges: [], armed: [], disarmed: 0, extra: 0 };
+	const there = { value, origin, statuses, suites, required, squash, review, state, every: 1, lastRead: '2026-12-28', pulls: [], trees: [], commits: new Map(), refs: new Map(), merges: [], extra: 0 };
 	const pullOf = (number) => there.pulls[number - 1];
-	const shown = (p) => ({ ...p, head: { sha: there.refs.get(p.branch) }, mergeable_state: there.state.toLowerCase(), auto_merge: p.armed ? { commit_message: p.armed.commitBody } : null });
+	const filesOf = (p) => there.trees[there.commits.get(there.refs.get(p.branch))?.tree] ?? [];
+	const shown = (p) => ({ ...p, head: { sha: there.refs.get(p.branch) }, mergeable_state: there.state.toLowerCase(), changed_files: filesOf(p).length });
 	const graphql = ({ query, variables }) => {
-		if (query.includes('enablePullRequestAutoMerge')) {
-			there.armed.push(variables.input);
-			pullOf(1).armed = variables.input;
-			return {};
-		}
-		if (query.includes('disablePullRequestAutoMerge')) {
-			there.disarmed += 1;
-			pullOf(1).armed = null;
+		if (query.includes('markPullRequestReady')) {
+			there.pulls.at(-1).draft = false;
 			return {};
 		}
 		const p = pullOf(variables.number);
 		const sha = there.refs.get(p.branch);
-		const commit = { oid: sha, statusCheckRollup: there.checks.length ? { contexts: { totalCount: there.checks.length, nodes: there.checks } } : null };
-		return { repository: { autoMergeAllowed: there.canArm, squashMergeAllowed: true, mergeCommitAllowed: true, pullRequest: { id: 'id1', headRefOid: sha, isDraft: p.draft, mergeStateStatus: there.state, reviewDecision: there.review, autoMergeRequest: p.armed ? { commitBody: p.armed.commitBody } : null, commits: { totalCount: 1 + there.extra, nodes: [{ commit }] } } } };
+		const commit = { oid: sha, checkSuites: { totalCount: there.suites.length, nodes: there.suites }, status: there.statuses.length ? { contexts: there.statuses } : null };
+		return { repository: { squashMergeAllowed: there.squash, mergeCommitAllowed: false, pullRequest: { headRefOid: sha, isDraft: p.draft, mergeStateStatus: there.state, reviewDecision: there.review, commits: { totalCount: 1 + there.extra, nodes: [{ commit }] } } } };
 	};
 	const github = (method, route, sent, query) => {
 		const number = Number(/\/pulls\/(\d+)/.exec(route)?.[1]);
@@ -53,7 +53,7 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, r
 		if (route === '/git/ref/heads/main') return { object: { sha: git('rev-parse', 'HEAD') } };
 		if (route.startsWith('/git/ref/heads/')) return { object: { sha: there.refs.get(route.slice(15)) } };
 		if (route.startsWith('/git/matching-refs/')) return [...there.refs.keys()].map((b) => ({ ref: `refs/heads/${b}` }));
-		if (route === '/git/trees') return { sha: 'tree' };
+		if (route === '/git/trees') return { sha: there.trees.push(sent.tree) - 1 };
 		if (route === '/git/commits') return there.commits.set(`c${there.commits.size}`, sent) && { sha: `c${there.commits.size - 1}` };
 		if (route.startsWith('/git/commits/')) return there.commits.get(route.split('/').at(-1)) ?? { message: 'fix: by hand' };
 		if (route === '/git/refs') return there.refs.set(sent.ref.slice(11), sent.sha) && {};
@@ -61,13 +61,14 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, r
 		if (route.startsWith('/issues/')) return {};
 		if (route === '/pulls' && method === 'POST') return there.pulls.push({ number: there.pulls.length + 1, node_id: 'id1', state: 'open', merged_at: null, ...sent, branch: sent.head }) && shown(there.pulls.at(-1));
 		if (route === '/pulls') return there.pulls.filter((p) => query.get('head') === `o:${p.branch}` && ['all', p.state].includes(query.get('state'))).map(shown);
+		if (route.endsWith('/files')) return filesOf(pullOf(number)).map((f) => ({ filename: f.path, sha: blob(f.content) }));
 		if (route.endsWith('/merge')) return there.merges.push(sent) && Object.assign(pullOf(number), { state: 'closed', merged_at: 'now' });
 		if (method === 'PATCH') return Object.assign(pullOf(number), sent);
 		if (number) return shown(pullOf(number));
 		throw new Error(`not expected: ${method} ${route}`);
 	};
 	const changedon = (url) => {
-		if (url.pathname.endsWith('get_source')) return { ...there.origin, last_read: there.lastRead };
+		if (url.pathname.endsWith('get_source')) return { ...there.origin, last_read: there.lastRead, read_every_days: there.every };
 		if (url.pathname.endsWith('list_scheduled_changes')) return { scheduled: [], sources_read: [], next_offset: null };
 		if (url.pathname.endsWith('get_source_rows')) return { readable: true, columns: ['name', 'isEol', 'eolFrom', 'custom.aliases', 'custom.recommendedReplacement', 'Model ID', 'Retirement date'], rows: [['none', 'false', '', '', '', 'none', '']], next_offset: null };
 		const reference = url.searchParams.get('reference');
@@ -80,11 +81,11 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, r
 		return { ok: true, status: 200, json: async () => value };
 	};
 	const run = (n, vars = {}) => {
-		there.lastRead = day(n).toISOString().slice(0, 10);
+		if (!there.isStale) there.lastRead = day(n).toISOString().slice(0, 10);
 		return watch({ INPUT_ISSUE: 'true', INPUT_PULL_REQUEST: 'true', INPUT_AUTOMERGE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_WORKSPACE: root, ...vars }, { fetch, now: day(n), wait: async () => {} });
 	};
 	const commit = (text) => {
-		fs.writeFileSync(path.join(root, 'other.js'), text);
+		fs.writeFileSync(path.join(root, 'pay.js'), text);
 		git('add', '-A');
 		git('commit', '-qm', 'y', '--no-verify');
 	};
@@ -126,7 +127,40 @@ test('two runs the same day, or a publisher not read again, count for one readin
 	const { there, run } = world(t);
 	await run(28);
 	await run(28);
+	there.isStale = true;
+	await run(29);
 	assert.equal(there.merges.length, 0);
+});
+
+test('a day missed starts the readings again', async (t) => {
+	const { there, run, reasons } = world(t);
+	await run(1);
+	assert.match(reasons(await run(28)), /first read on 2026-12-28, last on 2026-12-28/);
+	assert.equal(there.merges.length, 0);
+	await run(29);
+	assert.equal(there.merges.length, 1);
+	const three = world(t);
+	for (const n of [1, 2, 3]) {
+		assert.equal(three.there.merges.length, 0);
+		await three.run(n, { INPUT_AUTOMERGE_DAYS: '3' });
+	}
+	assert.equal(three.there.merges.length, 1);
+	const from = (last, every, lastRead, announced = false) => readingsOf({ first: '2026-12-01', last }, { lastRead, every }, announced).first;
+	assert.equal(from('2026-12-08', 7, '2026-12-15'), '2026-12-01');
+	assert.equal(from('2026-12-08', 1, '2026-12-10'), '2026-12-10');
+	assert.equal(from('2026-12-08', 1, '2026-12-09', true), null);
+});
+
+test('a value announced counts its readings from the day it is in force', async (t) => {
+	const { there, run } = world(t, { value: { value: '12.31', since: '2026-01-01', next: { value: '12.51', from: '2026-12-29' } } });
+	await run(27);
+	await run(28);
+	assert.deepEqual([there.pulls[0].draft, memoryOf(there.pulls[0].body).first], [true, null]);
+	there.value = { value: '12.51', since: '2026-12-29', previous: { value: '12.31' } };
+	await run(29);
+	assert.equal(there.merges.length, 0);
+	await run(30);
+	assert.equal(there.merges.length, 1);
 });
 
 test('a value read one day and another the next never merges the first one', async (t) => {
@@ -153,43 +187,41 @@ test('a source read at a relay, at an address not known, or not read lately neve
 
 test('a repository without a check never merges; a red, running or absent one stands in the way', async (t) => {
 	const cases = [
-		[{ checks: [] }, /a repository without a check never merges by itself/],
+		[{ suites: [] }, /a repository without a check never merges by itself/],
 		[{ checks: [{ name: 'claude', status: 'COMPLETED', conclusion: 'SKIPPED' }] }, /without a check never merges/],
 		[{ checks: [...GREEN, { name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }] }, /not green: lint/],
-		[{ checks: [...GREEN, { context: 'deploy', state: 'ERROR' }] }, /not green: deploy/],
+		[{ statuses: [{ context: 'deploy', state: 'ERROR' }] }, /not green: deploy/],
 		[{ checks: [...GREEN, { name: 'e2e', status: 'IN_PROGRESS', conclusion: null }] }, /waits for the checks: e2e/],
+		[{ suites: [suiteOf('ci', 'IN_PROGRESS', null, GREEN)] }, /waits for the checks: ci/],
+		[{ suites: [suiteOf('ci', 'COMPLETED', 'SUCCESS', GREEN), suiteOf('review', 'COMPLETED', 'ACTION_REQUIRED')] }, /until someone approves it.*: review/],
+		[{ required: ['gate', 'e2e'] }, /waits for the checks: e2e/],
 		[{ review: 'CHANGES_REQUESTED' }, /a review asks for changes/],
 		[{ review: 'REVIEW_REQUIRED' }, /waits for a review/],
-		[{ state: 'BLOCKED' }, /waits for GitHub, which says blocked/]
+		[{ state: 'BLOCKED' }, /does not let it merge: blocked/]
 	];
 	for (const [options, expected] of cases) {
 		const { there, reason } = await secondDay(t, options);
-		assert.equal(there.merges.length + there.armed.length, 0);
+		assert.equal(there.merges.length, 0);
 		assert.match(reason, expected);
 		assert.match(there.pulls[0].body, expected);
 	}
+	const again = [suiteOf('ci', 'COMPLETED', 'ACTION_REQUIRED'), suiteOf('ci', 'COMPLETED', 'SUCCESS', GREEN, '2026-12-28T12:00:00Z', 'workflow_dispatch'), suiteOf('ci', 'COMPLETED', 'FAILURE', [{ ...GREEN[0], conclusion: 'FAILURE' }], '2026-12-28T11:00:00Z', 'workflow_dispatch')];
+	const started = await secondDay(t, { suites: again });
+	assert.equal(started.there.merges.length, 1, 'a workflow started by hand counts, by its last run');
 });
 
-test('a required check that has not ended is left to the auto-merge of GitHub, on the commit written', async (t) => {
-	const { there, run } = await secondDay(t, { required: ['gate', 'e2e'], state: 'BLOCKED' });
+test('a pull request just written never merges in the same run, even on the first reading', async (t) => {
+	const { there, run } = world(t);
+	await run(28, { INPUT_AUTOMERGE_DAYS: '1' });
 	assert.equal(there.merges.length, 0);
-	assert.equal(there.armed[0].expectedHeadOid, 'c0');
-	assert.match(there.armed[0].commitBody, /12\.31 to 12\.51/);
-	assert.match(there.pulls[0].body, /GitHub merges it after the checks: e2e/);
-	await run(30);
-	assert.equal(there.armed.length, 1);
-	there.checks = [{ name: 'gate', status: 'COMPLETED', conclusion: 'FAILURE' }];
-	await run(31);
-	assert.equal(there.disarmed, 1);
-	const off = await secondDay(t, { required: ['e2e'], canArm: false });
-	assert.equal(off.there.armed.length, 0);
-	assert.match(off.reason, /waits for the checks: e2e/);
+	await run(28, { INPUT_AUTOMERGE_DAYS: '1' });
+	assert.equal(there.merges.length, 1);
 });
 
-test('turning automerge off takes back a merge that waits', async (t) => {
-	const { there, run } = await secondDay(t, { required: ['e2e'], state: 'BLOCKED' });
-	await run(30, { INPUT_AUTOMERGE: 'false' });
-	assert.equal(there.disarmed, 1);
+test('a repository that only rebases merges, and the pull request keeps the trace', async (t) => {
+	const { there } = await secondDay(t, { squash: false });
+	assert.deepEqual(there.merges, [{ sha: 'c0', merge_method: 'rebase' }]);
+	assert.match(there.pulls[0].body, /Merged by itself: read at the publisher on 2026-12-28 and 2026-12-29/);
 });
 
 test('a gap over the ceiling never merges, and the ceiling is an input', async (t) => {
@@ -220,24 +252,43 @@ test('a commit added by someone keeps the pull request to read', async (t) => {
 	await run(28);
 	there.commits.set('hand', { message: 'chore: set fr-smic-hourly-gross to 12.51' });
 	there.refs.set(there.pulls[0].branch, 'hand');
-	assert.match(reasons(await run(29)), /holds other commits/);
+	assert.match(reasons(await run(29)), /holds something else/);
+	assert.equal(there.refs.get(there.pulls[0].branch), 'hand');
 	there.refs.set(there.pulls[0].branch, 'c0');
 	there.extra = 1;
-	assert.match(reasons(await run(30)), /holds other commits/);
+	await run(30);
+	assert.match(reasons(await run(31)), /holds something else/);
 	assert.equal(there.merges.length, 0);
 });
 
-test('a branch left behind is written again, and keeps the day of its first reading', async (t) => {
+test('a branch left behind, or whose file moved, is written again and keeps the days read', async (t) => {
 	const { there, run, commit } = world(t);
 	await run(28);
-	commit('const other = 1;\n');
-	there.state = 'BEHIND';
+	commit(`const HOURS = 35;\n${LINE}`);
 	await run(29);
-	assert.equal(there.refs.get(there.pulls[0].branch), 'c1');
-	assert.deepEqual(memoryOf(there.pulls[0].body), { first: '2026-12-28', commit: 'c1' });
-	there.state = 'CLEAN';
+	assert.equal(there.merges.length, 0);
+	assert.deepEqual(memoryOf(there.pulls[0].body), { first: '2026-12-28', last: '2026-12-29', commit: 'c1' });
+	assert.match(there.pulls[0].body, /`pay\.js:2`/);
+	assert.match(there.trees.at(-1)[0].content, /HOURS = 35;\nconst SMIC = 12\.51/);
+	there.state = 'BEHIND';
 	await run(30);
-	assert.equal(there.merges[0].sha, 'c1');
+	assert.equal(there.refs.get(there.pulls[0].branch), 'c2');
+	there.state = 'CLEAN';
+	await run(31);
+	assert.equal(there.merges[0].sha, 'c2');
+});
+
+test('a pull request opened before automerge is taken up only when it holds what would be written', async (t) => {
+	const { there, run } = world(t);
+	await run(27, { INPUT_AUTOMERGE: 'false' });
+	await run(28);
+	await run(29);
+	assert.equal(there.merges.length, 1);
+	const moved = world(t);
+	await moved.run(27, { INPUT_AUTOMERGE: 'false' });
+	moved.commit(`const HOURS = 35;\n${LINE}`);
+	assert.match(moved.reasons(await moved.run(28)), /holds something else/);
+	assert.equal(moved.there.merges.length, 0);
 });
 
 test('an issue never merges: a name to replace opens no pull request', async (t) => {
@@ -254,9 +305,14 @@ test('the inputs of the merge are checked', async (t) => {
 	await assert.rejects(run(28, { INPUT_AUTOMERGE_MAX_GAP: 'wide' }), /automerge-max-gap/);
 });
 
-test('the section of the merge replaces the one before, and checks are sorted by what they say', () => {
-	const once = withSection('table', 'a', { first: '2026-12-28', commit: 'c0' });
-	assert.equal(withSection(once, 'b', { first: '2026-12-28', commit: 'c1' }), withSection('table', 'b', { first: '2026-12-28', commit: 'c1' }));
-	assert.deepEqual(checksOf([...GREEN, { context: 'x', state: 'PENDING' }, { name: 'y', status: 'COMPLETED', conclusion: 'TIMED_OUT' }]), { green: ['gate'], running: ['x'], failed: ['y'] });
-	assert.deepEqual(checksCall({ checks: { green: ['gate'], running: [], failed: [] }, required: [], state: 'CLEAN', canArm: true, review: null }), { merge: true });
+test('the section of the merge replaces the one before and keeps the words around it', () => {
+	const memory = { first: '2026-12-28', last: '2026-12-28', commit: 'c0' };
+	const once = `${withSection('table', 'a', memory)}\n\nmine`;
+	assert.equal(withSection(once, 'b', { ...memory, commit: 'c1' }), `${withSection('table', 'b', { ...memory, commit: 'c1' })}\n\nmine`);
+});
+
+test('checks are sorted by what they say, and a required one that is skipped does not block', () => {
+	const checks = checksOf(suitesOf([...GREEN, { name: 'y', status: 'COMPLETED', conclusion: 'TIMED_OUT' }, { name: 'z', status: 'COMPLETED', conclusion: 'SKIPPED' }]), [{ context: 'x', state: 'PENDING' }]);
+	assert.deepEqual(checks, { green: ['gate'], silent: ['z'], running: ['x'], failed: ['y'], held: [] });
+	assert.equal(checksRefusal({ checks: { ...checks, running: [], failed: [] }, required: ['gate', 'z'], state: 'CLEAN', review: null }), null);
 });

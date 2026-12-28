@@ -1,6 +1,7 @@
 // Lets the pull request of a marked value or list merge by itself when four conditions hold: the source is read at its publisher,
 // the value was read the same on several days, the gap with the old one is small, and the checks of the repository are green.
 // The condition that fails is told in the pull request, which then stays one to read.
+// The merge is made here and not left to the auto-merge of GitHub, which waits for the required checks only and would stay on when a condition falls.
 import { plural } from './finding.mjs';
 
 export const DAYS_DEFAULT = 2;
@@ -10,21 +11,31 @@ const LOSS_MAX = 0.25;
 const DAY_MS = 86_400_000;
 const STATE_TRIES = 4;
 const STATE_PAUSE_MS = 3000;
-const SIGNED = 'Merged by the changedon action';
 
-const MARKER = /<!-- first read (\d{4}-\d{2}-\d{2}), commit (\w+) -->/;
-const SECTION = /\n*<!-- automerge -->[\s\S]*$/;
+const DAY = '\\d{4}-\\d{2}-\\d{2}';
+const MARKER = new RegExp(`<!-- read (?:never|(${DAY}) to (${DAY})), commit (\\w+) -->`);
+const SECTION = new RegExp(`\\n*<!-- automerge -->[\\s\\S]*?${MARKER.source}`);
 const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 const percent = (share) => `${Number((share * 100).toFixed(1))} %`;
 
-/** What the pull request remembers: the day its value was first read, and the commit the action wrote. */
+/** What the pull request remembers: the days its value was read in a row, none while it is only announced, and the commit the action wrote. */
 export function memoryOf(body) {
-	const [, first, commit] = MARKER.exec(body ?? '') ?? [];
-	return first ? { first, commit } : null;
+	const [, first = null, last = null, commit] = MARKER.exec(body ?? '') ?? [];
+	return commit ? { first, last, commit } : null;
 }
 
-/** The text of a pull request with its last section replaced. */
-export const withSection = (body, said, { first, commit }) => `${(body ?? '').replace(SECTION, '')}\n\n<!-- automerge -->\n${said}\n\n<!-- first read ${first}, commit ${commit} -->`;
+/** The text of a pull request with the section of the merge replaced; what someone wrote around it stays. */
+export function withSection(body, said, { first, last, commit }) {
+	const section = `\n\n<!-- automerge -->\n${said}\n\n<!-- read ${first ? `${first} to ${last}` : 'never'}, commit ${commit} -->`;
+	return SECTION.test(body ?? '') ? body.replace(SECTION, () => section) : `${body ?? ''}${section}`;
+}
+
+/** The days in a row the value was read, this run included: a day missed, or a value not in force yet, starts them again. */
+export function readingsOf(memory, { lastRead, every }, announced) {
+	if (announced || !lastRead) return { first: null, last: null };
+	const isNext = memory?.last && lastRead >= memory.last && daysBetween(memory.last, lastRead) <= every;
+	return { first: isNext ? memory.first : lastRead, last: lastRead };
+}
 
 /** The widest gap of a change, as a share of the old number; null when one of its places has no number to compare. */
 export function gapOf({ new: value, places }) {
@@ -51,47 +62,60 @@ export function sourceRefusal(origin, today) {
 }
 
 /** What stands in the way in the readings, or null. */
-export function waitOf(first, lastRead, days) {
-	const kept = daysBetween(first, lastRead) + 1;
-	return kept >= days ? null : `the same value must be read at the publisher ${days} days in a row; first read on ${first}, last on ${lastRead}`;
-}
+export const waitOf = ({ first, last }, days) =>
+	daysBetween(first, last) + 1 >= days ? null : `the same value must be read at the publisher ${days} days in a row; first read on ${first}, last on ${last}`;
 
 const GREEN = new Set(['SUCCESS']);
 const SILENT = new Set(['SKIPPED', 'NEUTRAL']);
 const RUNNING = new Set(['PENDING', 'EXPECTED']);
 
-/** The checks of a commit, sorted: { green, running, failed } hold names. */
-export function checksOf(nodes) {
-	const sorted = { green: [], running: [], failed: [] };
-	for (const node of nodes) {
-		const name = node.name ?? node.context;
-		const state = node.context === undefined ? (node.status === 'COMPLETED' ? node.conclusion : 'PENDING') : node.state;
-		if (SILENT.has(state)) continue;
-		sorted[GREEN.has(state) ? 'green' : RUNNING.has(state) ? 'running' : 'failed'].push(name);
+/** The last run of each workflow for each event; the ones kept for an approval have not run. */
+function lastSuites(suites) {
+	const last = new Map();
+	const isHeld = (suite) => suite.conclusion === 'ACTION_REQUIRED' && suite.workflowRun;
+	for (const suite of suites.filter((s) => !isHeld(s)).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))) last.set(suite.workflowRun ? `${suite.workflowRun.workflow.name} ${suite.workflowRun.event}` : suite, suite);
+	return { last: [...last.values()], held: suites.filter(isHeld).map((suite) => suite.workflowRun.workflow.name) };
+}
+
+/** The checks of a commit, sorted: { green, silent, running, failed, held } hold names; held are the workflows GitHub keeps for an approval. */
+export function checksOf(suites, statuses = []) {
+	const sorted = { green: [], silent: [], running: [], failed: [], held: [] };
+	const sort = (name, state) => sorted[GREEN.has(state) ? 'green' : SILENT.has(state) ? 'silent' : RUNNING.has(state) ? 'running' : 'failed'].push(name);
+	const stateOf = ({ status, conclusion }) => (status === 'COMPLETED' ? conclusion : 'PENDING');
+	const { last, held } = lastSuites(suites);
+	for (const { context, state } of statuses) sort(context, state);
+	for (const suite of last) {
+		for (const run of suite.checkRuns.nodes) sort(run.name, stateOf(run));
+		// A workflow whose next jobs do not exist yet shows green checks only: its suite says whether it has ended.
+		const name = suite.workflowRun?.workflow.name;
+		if (name && !GREEN.has(stateOf(suite))) sort(name, stateOf(suite));
 	}
+	const ran = new Set(last.map((suite) => suite.workflowRun?.workflow.name));
+	sorted.held = [...new Set(held)].filter((name) => !ran.has(name));
 	return sorted;
 }
 
-/** What to do with checks: { refuse }, { merge }, { arm } when GitHub can wait for them, { wait }. */
-export function checksCall({ checks, required, state, canArm, review }) {
-	const missing = required.filter((name) => !checks.green.includes(name));
-	if (checks.failed.length) return { refuse: `a check is not green: ${checks.failed.join(', ')}` };
-	if (review === 'CHANGES_REQUESTED') return { refuse: 'a review asks for changes' };
-	if (!required.length && !checks.green.length && !checks.running.length) return { refuse: 'no check ran on it, and a repository without a check never merges by itself. Workflows do not start on a pull request opened with the default token: give "token" a token of your own' };
-	const isReady = !checks.running.length && !missing.length && checks.green.length > 0;
-	if (isReady && review !== 'REVIEW_REQUIRED' && ['CLEAN', 'HAS_HOOKS'].includes(state)) return { merge: true };
+/** Why the checks forbid the merge, or null. */
+export function checksRefusal({ checks, required, state, review }) {
+	const missing = required.filter((name) => !checks.green.includes(name) && !checks.silent.includes(name));
 	const awaited = [...new Set([...missing, ...checks.running])];
-	const on = awaited.length ? `the checks: ${awaited.join(', ')}` : review === 'REVIEW_REQUIRED' ? 'a review' : `GitHub, which says ${String(state).toLowerCase()}`;
-	return required.length && canArm ? { arm: true, wait: on } : { wait: on };
+	if (checks.failed.length) return `a check is not green: ${[...new Set(checks.failed)].join(', ')}`;
+	if (checks.held.length) return `GitHub holds a workflow until someone approves it, as it does for a pull request opened with the default token: ${checks.held.join(', ')}. Give "token" a token of your own`;
+	if (awaited.length) return `it waits for the checks: ${awaited.join(', ')}; the next run looks again`;
+	if (!checks.green.length) return 'no check ran on it, and a repository without a check never merges by itself';
+	if (review === 'CHANGES_REQUESTED') return 'a review asks for changes';
+	if (review === 'REVIEW_REQUIRED') return 'it waits for a review';
+	return ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'].includes(state) ? null : `GitHub does not let it merge: ${String(state).toLowerCase()}`;
 }
 
+const PAGE = 100;
 const STATE = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-	autoMergeAllowed squashMergeAllowed mergeCommitAllowed
-	pullRequest(number: $number) { id headRefOid isDraft mergeStateStatus reviewDecision autoMergeRequest { commitBody }
-		commits(last: 1) { totalCount nodes { commit { oid statusCheckRollup { contexts(first: 100) { totalCount nodes {
-			... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }`;
-const ARM = 'mutation($input: EnablePullRequestAutoMergeInput!) { enablePullRequestAutoMerge(input: $input) { clientMutationId } }';
-const DISARM = 'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }';
+	squashMergeAllowed mergeCommitAllowed
+	pullRequest(number: $number) { headRefOid isDraft mergeStateStatus reviewDecision
+		commits(last: 1) { totalCount nodes { commit { oid
+			status { contexts { context state } }
+			checkSuites(first: ${PAGE}) { totalCount nodes { createdAt status conclusion workflowRun { event workflow { name } }
+				checkRuns(first: ${PAGE}) { totalCount nodes { name status conclusion } } } } } } } } } }`;
 
 /** GitHub works out whether a pull request can merge after the first question: it is asked again while it does not know. */
 async function stateOf(number, { github, inputs, wait }) {
@@ -116,53 +140,38 @@ async function requiredOn(base, github) {
 }
 
 /** The trace a merge leaves in the history: the old, the new, the readings and the proof. */
-export function traceOf(change, { first, lastRead, gap }) {
+export function traceOf(change, { first, last }) {
 	const lines = change.places.map((p) => `${p.path}:${p.line}: ${p.old} to ${p.new}`);
-	return [...lines, '', `${change.name}${change.from ? `, since ${change.from}` : ''}`, `Read at ${change.publisher} on ${first} and ${lastRead}: ${change.page}`, ...(change.proof ? [`Proof: ${change.proof}`] : []), `Gap: ${percent(gap)}`, `${SIGNED}.`].join('\n');
+	return [...lines, '', `${change.name}${change.from ? `, since ${change.from}` : ''}`, `Read at ${change.publisher} on ${first} and ${last}: ${change.page}`, ...(change.proof ? [`Proof: ${change.proof}`] : []), `Gap: ${percent(gapOf(change))}`, 'Merged by the changedon action.'].join('\n');
 }
 
-export const isArmedByUs = (request) => Boolean((request?.commitBody ?? request?.commit_message)?.includes(SIGNED));
-export const disarm = (id, github) => github('/graphql', { query: DISARM, variables: { id } });
-
-/** One pass over an open pull request; returns { said } for a merge, { aside } for what stands in the way, and what the pull request must show. */
-async function decide(pull, change, memory, context) {
-	const { github, inputs, origin, base, today, title } = context;
-	const refusal = gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(memory.first, origin.lastRead, inputs.automergeDays);
+/** Merges when nothing stands in the way; else says what does. */
+async function mergeUnless(pull, change, memory, context) {
+	const { github, inputs, origin, base, today, isWritten } = context;
+	const refusal = gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(memory, inputs.automergeDays);
+	if (refusal) return refusal;
+	if (isWritten) return 'it was just written; the next run looks at its checks';
 	const state = await stateOf(pull.number, context);
-	const isArmed = isArmedByUs(state.autoMergeRequest);
-	const refuse = async (reason) => {
-		if (isArmed) await disarm(state.id, github);
-		return { reason };
-	};
-	if (refusal) return refuse(refusal);
 	const [{ commit }] = state.commits.nodes;
-	if (state.headRefOid !== memory.commit || commit.oid !== memory.commit || state.commits.totalCount !== 1) return refuse('it holds other commits than the one of the action');
-	if (state.isDraft) return refuse('it is a draft');
-	const contexts = commit.statusCheckRollup?.contexts ?? { nodes: [], totalCount: 0 };
-	if (contexts.totalCount > contexts.nodes.length) return refuse('it has more checks than are read');
-	const required = await requiredOn(base, github);
-	const call = checksCall({ checks: checksOf(contexts.nodes), required, state: state.mergeStateStatus, canArm: state.repository.autoMergeAllowed, review: state.reviewDecision });
-	if (call.refuse) return refuse(call.refuse);
+	if (state.headRefOid !== memory.commit || commit.oid !== memory.commit || state.commits.totalCount !== 1) return OTHER_COMMITS;
+	if (state.isDraft) return 'it is a draft';
+	const { checkSuites: suites } = commit;
+	if ([suites, ...suites.nodes.map((suite) => suite.checkRuns)].some(({ totalCount }) => totalCount > PAGE)) return 'it has more checks than are read';
+	const refused = checksRefusal({ checks: checksOf(suites.nodes, commit.status?.contexts), required: await requiredOn(base, github), state: state.mergeStateStatus, review: state.reviewDecision });
+	if (refused) return refused;
 	const method = state.repository.squashMergeAllowed ? 'squash' : state.repository.mergeCommitAllowed ? 'merge' : 'rebase';
-	const trace = traceOf(change, { first: memory.first, lastRead: origin.lastRead, gap: gapOf(change) });
-	const headline = `${title} (#${pull.number})`;
-	if (call.merge) {
-		await github(`/pulls/${pull.number}/merge`, { sha: memory.commit, merge_method: method, ...(method === 'rebase' ? {} : { commit_title: headline, commit_message: trace }) }, 'PUT');
-		return { merged: true };
-	}
-	if (!call.arm) return { reason: `it waits for ${call.wait}; the next run looks again` };
-	if (!isArmed) await github('/graphql', { query: ARM, variables: { input: { pullRequestId: state.id, expectedHeadOid: memory.commit, mergeMethod: method.toUpperCase(), ...(method === 'rebase' ? {} : { commitHeadline: headline, commitBody: trace }) } } });
-	return { armed: `GitHub merges it after ${call.wait}` };
+	const written = method === 'rebase' ? {} : { commit_title: `${pull.title} (#${pull.number})`, commit_message: traceOf(change, memory) };
+	await github(`/pulls/${pull.number}/merge`, { sha: memory.commit, merge_method: method, ...written }, 'PUT');
+	return null;
 }
 
-/** Merges an open pull request, lets GitHub do it, or writes in it what stands in the way. */
+export const OTHER_COMMITS = 'it holds something else than what the action writes today';
+
+/** Merges an open pull request, or writes in it what stands in the way. */
 export async function automerge(pull, change, memory, context) {
-	const { github } = context;
-	const { first } = memory;
-	const done = await decide(pull, change, memory, context);
-	const text = done.merged ? `Merged by itself: read at the publisher on ${first} and ${context.origin.lastRead}, gap ${percent(gapOf(change))}, checks green.` : done.armed ? `${done.armed}.` : `Not merged by itself: ${done.reason}.`;
-	const body = withSection(pull.body, text, memory);
-	if (body !== pull.body) await github(`/pulls/${pull.number}`, { body }, 'PATCH');
-	if (done.merged) return { said: `merged: #${pull.number} ${change.fact}, ${plural(change.places.length, 'place')}` };
-	return done.armed ? { said: `set to merge: #${pull.number}, ${done.armed}` } : { aside: `#${pull.number} is not merged by itself: ${done.reason}` };
+	const reason = await mergeUnless(pull, change, memory, context);
+	const said = reason ? `Not merged by itself: ${reason}.` : `Merged by itself: read at the publisher on ${memory.first} and ${memory.last}, gap ${percent(gapOf(change))}, checks green.`;
+	const body = withSection(pull.body, said, memory);
+	if (body !== pull.body) await context.github(`/pulls/${pull.number}`, { body }, 'PATCH');
+	return reason ? { aside: `#${pull.number} is not merged by itself: ${reason}` } : { said: `merged: #${pull.number} ${change.fact}, ${plural(change.places.length, 'place')}`, isMerged: true };
 }

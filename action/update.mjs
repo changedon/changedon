@@ -2,7 +2,7 @@
 // Whatever is not certain is left as it is, and told in the summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { automerge, disarm, isArmedByUs, memoryOf } from './automerge.mjs';
+import { automerge, memoryOf, OTHER_COMMITS, readingsOf } from './automerge.mjs';
 import { code, WRITTEN_MAX, PULL, told } from './finding.mjs';
 import { changesOfLists, isListMark } from './lists.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
@@ -293,7 +293,7 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	const pull = pullOf(change, today);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
-	if (open) return { number: open.number, armed: isArmedByUs(open.auto_merge) ? open.node_id : null, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github))) };
+	if (open) return { number: open.number, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github))) };
 	const settled = known.find((p) => !p.merged_at && isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was closed: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
@@ -309,32 +309,46 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	}
 }
 
-/** The day the value was first read and the commit written for it; a branch the default one has left behind is written again. */
-async function memoryFor(pull, change, { written, lastRead, github, head, files, git }) {
-	if (written) return { first: lastRead, commit: written };
-	const memory = memoryOf(pull.body);
-	if (memory && (pull.head.sha !== memory.commit || !['dirty', 'behind'].includes(pull.mergeable_state))) return memory;
-	const { message } = await github(`/git/commits/${pull.head.sha}`);
-	if (message !== messageOf(change)) return null;
-	const commit = await commitOf(change, { github, head, files, git });
-	await github(`/git/refs/heads/${branchOf(change)}`, { sha: commit.sha, force: true }, 'PATCH');
-	return { first: memory?.first ?? lastRead, commit: commit.sha };
+const blobOf = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
+
+/** Whether a pull request holds what the action would write today, file by file, and nothing else. */
+async function holdsToday(pull, change, { github, files, git }) {
+	const wanted = new Map(entriesOf(change, files, git).map(({ path, content }) => [path, blobOf(content)]));
+	if (pull.changed_files !== wanted.size) return false;
+	for (let page = 1; (page - 1) * 100 < wanted.size; page += 1) {
+		const held = await github(`/pulls/${pull.number}/files?per_page=100&page=${page}`);
+		if (held.some((file) => wanted.get(file.filename) !== file.sha)) return false;
+	}
+	return true;
 }
 
-/** Merges the pull request of a change when nothing stands in the way; with automerge off, takes back a merge that waits. */
-async function mergeOrTell(done, change, context) {
-	const { github, inputs, reader, today } = context;
-	if (!inputs.automerge || done.aside) {
-		if (done.armed) await disarm(done.armed, github);
-		return {};
-	}
-	const pull = await github(`/pulls/${done.number}`);
-	const origin = await reader.origin(change.source);
-	const memory = await memoryFor(pull, change, { ...context, written: done.commit, lastRead: origin.lastRead ?? today });
-	if (!memory) return { aside: `#${pull.number} is not merged by itself: it holds other commits than the one of the action` };
-	const merged = await automerge(pull, change, memory, { ...context, origin, title: pull.title });
-	if (merged.said?.startsWith('merged')) await github(`/git/refs/heads/${branchOf(change)}`, null, 'DELETE').catch(() => {});
-	return merged;
+/** The pull request as it must be to merge: written again when the default branch or the marks moved, null when someone else worked on it. */
+async function upToDate(pull, change, written, context) {
+	if (written) return { pull, commit: written, isWritten: true };
+	const { github, today } = context;
+	const commit = pull.head.sha;
+	const memory = memoryOf(pull.body);
+	const isCurrent = await holdsToday(pull, change, context);
+	if (memory ? memory.commit !== commit : !isCurrent) return null;
+	if (isCurrent && pull.mergeable_state !== 'behind') return { pull, commit };
+	const next = await commitOf(change, context);
+	await github(`/git/refs/heads/${branchOf(change)}`, { sha: next.sha, force: true }, 'PATCH');
+	const { title, body } = pullOf(change, today);
+	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
+	return { pull: { ...pull, title, body }, commit: next.sha, isWritten: true };
+}
+
+/** Merges the pull request of a change when nothing stands in the way, or tells what does. */
+async function mergeOrTell({ number, commit: written }, change, context) {
+	const pull = await context.github(`/pulls/${number}`);
+	const origin = await context.reader.origin(change.source);
+	const memory = memoryOf(pull.body);
+	const current = await upToDate(pull, change, written, context);
+	if (!current) return { aside: `#${number} is not merged by itself: ${OTHER_COMMITS}` };
+	const readings = readingsOf(written ? null : memory, origin, change.announced);
+	const done = await automerge(current.pull, change, { ...readings, commit: current.commit }, { ...context, origin, isWritten: current.isWritten });
+	if (done.isMerged) await context.github(`/git/refs/heads/${branchOf(change)}`, null, 'DELETE').catch(() => {});
+	return done;
 }
 
 const CHECKS = 'the job needs "permissions: checks: read" and "statuses: read" to see the checks';
@@ -370,7 +384,7 @@ async function tellChanges({ changes, read }, context) {
 			const done = await propose(change, { ...context, branches, owner, base, head });
 			if (done.said) said.push(done.said);
 			if (done.aside) refuse(change, done.aside);
-			if (!done.number) continue;
+			if (!inputs.automerge || !done.number || done.aside) continue;
 			const merged = await mergeOrTell(done, change, { ...context, base, head });
 			if (merged.said) said.push(merged.said);
 			if (merged.aside) refuse(change, merged.aside);
