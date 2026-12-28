@@ -20,6 +20,9 @@ test('a model written in a trace, an answer, a text, a list or a token count is 
 	assert.deepEqual(used('cut.py', 'length = len_tokens(output, "gpt-4")\n'), []);
 	assert.deepEqual(used('routes.ts', "requestExample: example(Schema, {\n  model: 'gpt-4o',\n})\n"), []);
 	assert.deepEqual(used('copilot.go', 'if matchesPrefix(model, "gpt-4", "gpt-4o") {\n'), []);
+	assert.deepEqual(used('trace.rb', "{\n  span_name: 'moderation',\n  model: 'gpt-4o',\n}\n"), []);
+	assert.deepEqual(used('models.ts', [1, 2, 3, 4].map((n) => `{ modelName: 'other-${n}' },\n`).join('') + "{ modelName: 'gpt-4o' },\n"), []);
+	assert.deepEqual(used('write.py', 'result = write("Hello", deployment_name="gpt-4o")\n'), []);
 	assert.deepEqual(used('voice.py', '_OPENROUTER_MODEL = "openai/whisper-1"\n'), []);
 });
 
@@ -29,7 +32,7 @@ test('a model passed to a call is still read', () => {
 });
 
 test('test files are not read under any of their usual names', () => {
-	for (const path of ['src/Form.browser.tsx', 'examples/library_e2e/e2e_ingest.py', 'scripts/smoke_server.py', 'src/testUtils.ts', 'scripts/telemetry-smoke.ts']) assert.equal(isRead(path), false, path);
+	for (const path of ['src/Form.browser.tsx', 'examples/library_e2e/e2e_ingest.py', 'scripts/smoke_server.py', 'src/testUtils.ts', 'sdk/testing.py', 'scripts/mock_openai_server.py', 'releasenotes/notes/a.yaml', 'test.py', 'scripts/telemetry-smoke.ts']) assert.equal(isRead(path), false, path);
 	for (const path of ['src/browser.ts', 'Gemfile', 'web/requirements.txt', 'src/App.csproj']) assert.equal(isRead(path), true, path);
 });
 

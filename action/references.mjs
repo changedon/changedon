@@ -2,7 +2,7 @@
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
 import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
 const DOCKERFILE = /(^|\/)(Dockerfile|Containerfile)(\.[^/]+)?$|\.dockerfile$/i;
@@ -22,11 +22,13 @@ const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
 const MODEL_WORD = /model/i;
 const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)_?tokens|token_?model/i;
+const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
 const EXAMPLES = /examples?['"]?\s*[:=(]/i;
 const PREFIX_TEST = /\b\w*(prefix|matches)\w*\([^()]*$/i;
 const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
 const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
 const CATALOGUE_FROM = 9;
+const LISTED_FROM = 5;
 
 const isComment = (before) => /^\s*(\/\/|#|\*|\/\*|--|<!--|;)/.test(before) || /(^|[^:])\/\/|\s#\s/.test(before);
 
@@ -52,6 +54,7 @@ function amongOthers(before, after) {
 function listedOnly(before, after) {
 	if (IN_A_TEXT.test(before)) return 'an example in a text';
 	if (ATTRIBUTE_KEY.test(before)) return 'an attribute of a trace, not a call';
+	if (/deployment/i.test(before)) return 'the name of a deployment, not of a model';
 	if (SAID_OLD.test(before)) return 'already marked as retired in the code';
 	if (NAMES_ONLY.test(before) || PREFIX_TEST.test(before)) return 'named, not called';
 	if (/^\s*(==|!=|(not\s+)?in\b)/.test(after)) return 'named, not called';
@@ -152,19 +155,32 @@ function linesOf(path, text) {
 	return /\.([cm]?[jt]s|[jt]sx|vue|svelte|astro)$/.test(path) ? withoutTemplates(text) : text.split('\n');
 }
 
+/** Whether a source file gives many values to the same key of a model: it describes a choice of models. */
+function listsModels(lines) {
+	const values = new Map();
+	for (const line of lines) {
+		for (const [, key, value] of line.matchAll(/(?:^|[{,\s])['"]?(\w*(?:model|id|name)\w*)['"]?\s*:\s*['"]([\w@./:-]*\d[\w@./:-]*)['"]/gi)) {
+			values.set(key, (values.get(key) ?? new Set()).add(value));
+		}
+	}
+	return [...values.values()].some((found) => found.size >= LISTED_FROM);
+}
+
 /** The dated models a file calls. `models` maps an identifier to its dated element. */
 export function modelsIn(path, text, models) {
 	const plain = PLAIN_VALUES.test(path) || ENV.test(path) || DOCKERFILE.test(path);
 	const lines = linesOf(path, text);
 	const countsTokens = (index) => TOKEN_COUNT.test(lines.slice(Math.max(0, index - 5), index + 1).join('\n'));
 	const exemplifies = (index) => EXAMPLES.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
+	const traced = (index) => TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
 	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
-	const whyNot = (index) => (countsTokens(index) ? 'used to count tokens' : answers(index) ? 'part of an answer, not of a call' : exemplifies(index) ? 'an example in a text' : null);
+	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call']];
+	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];
 		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? whyNot(index) }));
 	});
-	const catalogue = new Set(all.map((f) => f.id)).size >= CATALOGUE_FROM;
+	const catalogue = new Set(all.map((f) => f.id)).size >= CATALOGUE_FROM || (!plain && !/\.json$/.test(path) && listsModels(lines));
 	const judged = catalogue ? all.map((f) => ({ ...f, reason: f.reason ?? 'the file is a catalogue of models' })) : all;
 	return { used: judged.filter((f) => !f.reason), aside: judged.filter((f) => f.reason) };
 }
