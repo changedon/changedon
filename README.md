@@ -131,6 +131,16 @@ Topics: `crypto-licences`, `banks`, `financial-firms`, `investment-funds`, `insu
 
 Template: [licensed-firm-check](https://github.com/changedon/licensed-firm-check), a daily run that fails when a firm of `firms.json` leaves its register.
 
+### An open data set changes its columns
+
+The columns a data set has today:
+
+```sh
+curl -s "https://changedon.com/api/v1/get_source?source=amf-psan" | jq .result.columns
+```
+
+Template: [dataset-columns-check](https://github.com/changedon/dataset-columns-check), an issue that names the columns added and removed.
+
 ### An agent answers with a value it learned months ago
 
 Give it the tools: the [MCP server](#mcp-server) below, or in Python
@@ -293,6 +303,7 @@ The mark goes in a comment on the line of the value, or alone in a comment on th
 | `gb-minimum-wage` | the value in force; `npx -y changedon check_reference_value reference="minimum wage"` finds the code |
 | `gb-minimum-wage:since` | the day it runs from |
 | `ia-retraits-modeles-openai/gpt-4o` | the day to come of a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?topic=ai-models), as `source/id` |
+| `eu-jo-entrees-en-vigueur/32026R2694` | the day a published EU act enters into force, by its CELEX number |
 
 A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch.
 
