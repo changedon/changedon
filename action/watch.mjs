@@ -1,11 +1,14 @@
-// Reads the repository: the facts it marks (update.mjs), then the ones known by their name (scan.mjs), told in one shape (finding.mjs).
+// The GitHub layer: client/src/check reads the repository, update.mjs opens the pull requests, issues.mjs the issues.
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { trackedFiles } from '../client/src/check/files.mjs';
+import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
+import { mayHoldMarks } from '../client/src/check/marked.mjs';
+import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
 import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
-import { summaryOf as summaryOfFindings } from './finding.mjs';
-import { everyIssue, readScanInputs, scan, trackedFiles } from './scan.mjs';
-import { mayHoldMarks, update } from './update.mjs';
+import { everyIssue, tellUses } from './issues.mjs';
+import { tellMarked } from './update.mjs';
 
 export const VERSION = '1.0.2';
 export const USER_AGENT = `changedon-action/${VERSION}`;
@@ -14,6 +17,8 @@ export const DAYS_MAX = 30;
 const API = 'https://changedon.com/api/v1';
 const LABEL = 'changedon';
 const PAUSE_MS = 1000;
+const ANSWER_MAX_MS = 30_000;
+const DRY_RUN = 'Dry run: nothing is opened, closed or changed.\n\n';
 
 const isTrue = (value) => String(value ?? '').trim().toLowerCase() === 'true';
 
@@ -30,17 +35,24 @@ export function readInputs(vars) {
 	if (sources.length > SOURCES_MAX) throw new Error(`${sources.length} sources: ${SOURCES_MAX} at most in one step`);
 	const days = wholeBetween('days', vars.INPUT_DAYS, [1, DAYS_MAX], 1);
 	if (isTrue(vars.INPUT_AUTOMERGE) && !isTrue(vars.INPUT_PULL_REQUEST)) throw new Error('automerge merges the pull requests of the action: it needs "pull-request: true"');
+	const dryRun = isTrue(vars.INPUT_DRY_RUN);
+	const issue = isTrue(vars.INPUT_ISSUE) && !dryRun;
 	return {
 		sources: [...new Set(sources)],
 		days,
-		issue: isTrue(vars.INPUT_ISSUE),
-		pull: isTrue(vars.INPUT_ISSUE) && isTrue(vars.INPUT_PULL_REQUEST),
+		within: withinOf(vars.INPUT_WITHIN),
+		ignore: String(vars.INPUT_IGNORE ?? '').split(/[\n,]+/).map((p) => p.trim()).filter(Boolean),
+		root: vars.GITHUB_WORKSPACE || process.cwd(),
+		dryRun,
+		issue,
+		pull: issue && isTrue(vars.INPUT_PULL_REQUEST),
 		pullAsked: isTrue(vars.INPUT_PULL_REQUEST),
 		automerge: isTrue(vars.INPUT_AUTOMERGE),
 		automergeDays: wholeBetween('automerge-days', vars.INPUT_AUTOMERGE_DAYS, [1, 30], DAYS_DEFAULT),
 		maxGap: wholeBetween('automerge-max-gap', vars.INPUT_AUTOMERGE_MAX_GAP, [0, 100], GAP_DEFAULT),
 		token: vars.INPUT_TOKEN ?? '',
 		failOnChange: isTrue(vars.INPUT_FAIL_ON_CHANGE),
+		failOnError: isTrue(vars.INPUT_FAIL_ON_ERROR),
 		repository: vars.GITHUB_REPOSITORY ?? '',
 		github: vars.GITHUB_API_URL ?? 'https://api.github.com'
 	};
@@ -51,9 +63,9 @@ export const since = (days, now = new Date()) => new Date(now.getTime() - days *
 
 /** The days one register changed since a day, newest first, with counts, page and proof. */
 export async function changesOf(source, from, { fetch: send = fetch } = {}) {
-	const response = await send(`${API}/search_changes?${new URLSearchParams({ source, from })}`, { headers: { accept: 'application/json', 'user-agent': USER_AGENT } });
-	const answer = await response.json();
-	if (!response.ok || answer.error) throw new Error(`${source}: ${answer.error ?? `HTTP ${response.status}`}`);
+	const response = await send(`${API}/search_changes?${new URLSearchParams({ source, from })}`, { headers: { accept: 'application/json', 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(ANSWER_MAX_MS) });
+	const answer = await response.json().catch(() => ({}));
+	if (!response.ok || answer.error || !answer.result) throw new Error(`${source}: ${answer.error ?? `HTTP ${response.status}`}`);
 	return (answer.result.registers ?? []).map(({ name, publisher, date, added, modified, removed, page, proof }) => ({ source, name, publisher, date, added, modified, removed, page, proof: proof?.page ?? null }));
 }
 
@@ -97,56 +109,83 @@ export function summaryOf(inputs, changes, from) {
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** The facts known by their name; when their lists cannot be read, what was done for the marked ones is still told, and the step fails. */
-async function scanOrTell(marked, inputs, vars, options) {
+/** The tracked files, or what to put in the workflow to have some. */
+function filesOf(root, ignore, isWanted) {
 	try {
-		return await scan(inputs, vars, options);
-	} catch (error) {
-		if (!marked.findings.length && !marked.aside.length && !marked.right) throw error;
-		marked.errors.push(`models and runtimes not read: ${error.message}`);
-		return { findings: [], aside: [], opened: [], filesRead: 0 };
+		return trackedFiles(root, ignore, isWanted);
+	} catch {
+		throw new Error('no repository to read: put "uses: actions/checkout" before this step, or give a source');
 	}
 }
 
-/** The marked facts and the named ones, told as one result. */
-function together(marked, named, { failOnChange, within }) {
+/** Opens the issues of the facts known by their name; with nothing near, a token that cannot read the issues is no failure. */
+async function openNamed({ findings, far }, inputs, vars, { github: ask, today, wait }) {
+	if (!inputs.issue) return [];
+	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '' };
+	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], today, context, { github: ask, label: LABEL, wait });
+	return findings.length ? tell() : tell().catch(() => []);
+}
+
+const linesOf = (word, errors) => errors.map((error) => `\n${word}: ${error}\n`).join('');
+
+/** One pass over the repository. What changedon.com did not answer is `unread`: told, and no failure unless asked. */
+async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
+	const { root, ignore, within } = inputs;
+	const options = { fetch: send, now, userAgent: USER_AGENT };
+	const files = filesOf(root, ignore);
+	const markable = filesOf(root, ignore, mayHoldMarks);
+	const read = await readMarked(markable, options);
+	const marked = await tellMarked(read, markable, root, inputs, { ...options, wait });
+	const errors = [...marked.errors];
+	const unread = read.unread ? [unreadOf(read)] : [];
+	const named = await readNamed(files, within, options).catch((error) => {
+		unread.push(`models and versions not read: ${error.message}`);
+		return { findings: [], far: [], aside: [] };
+	});
+	const ask = (path, request) => github(inputs, path, { fetch: send, ...request });
+	const opened = await openNamed(named, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
+		errors.push(error.message);
+		return [];
+	});
 	const findings = [...marked.findings, ...named.findings];
 	const aside = [...marked.aside, ...named.aside];
-	const errors = marked.errors.map((error) => `\nNot done: ${error}\n`).join('');
+	const hasSummary = findings.length || aside.length || marked.right || !(errors.length || unread.length);
+	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld }) : '';
 	return {
 		changed: findings.length > 0,
 		changes: findings,
-		opened: named.opened,
+		opened,
 		pulls: marked.told,
 		warnings: marked.aside,
-		errors: marked.errors,
-		summary: `${findings.length || !marked.errors.length || marked.right || aside.length ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: named.filesRead, within, withheld: marked.withheld }) : ''}${errors}`,
-		failed: marked.errors.length > 0 || (failOnChange && findings.length > 0)
+		unread,
+		errors,
+		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
+		failed: errors.length > 0 || (inputs.failOnError && unread.length > 0) || (inputs.failOnChange && findings.length > 0)
 	};
 }
 
-// A line break in a message would start another workflow command.
-const oneLine = (text) => text.replaceAll('%', '%25').replace(/[\r\n]+/g, ' ');
+/** The registers given in "source"; one that cannot be read does not hide the others. */
+async function watchSources(inputs, { fetch: send, now, wait }) {
+	const from = since(inputs.days, now);
+	const changes = [];
+	const unread = [];
+	for (const [index, source] of inputs.sources.entries()) {
+		if (index) await wait(PAUSE_MS);
+		changes.push(...(await changesOf(source, from, { fetch: send }).catch((error) => (unread.push(error.message), []))));
+	}
+	const opened = inputs.issue && changes.length ? await openIssues(inputs, changes, { fetch: send }) : [];
+	const summary = changes.length || !unread.length ? summaryOf(inputs, changes, from) : '';
+	return { changed: changes.length > 0, changes, opened, unread, summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Not read', unread)}`, failed: (inputs.failOnChange && changes.length > 0) || (inputs.failOnError && unread.length > 0) };
+}
 
 /** One pass, over the repository or over the registers given; returns what the step outputs. */
 export async function watch(vars, { fetch: send = fetch, now = new Date(), wait = pause } = {}) {
 	const inputs = readInputs(vars);
-	if (!inputs.sources.length) {
-		const ask = (path, options) => github(inputs, path, { fetch: send, ...options });
-		const { ignore, root, within } = readScanInputs(vars);
-		const marked = await update(trackedFiles(root, ignore, mayHoldMarks), root, inputs, { fetch: send, now, wait, userAgent: USER_AGENT });
-		const named = await scanOrTell(marked, inputs, vars, { fetch: send, github: ask, label: LABEL, now, wait: () => wait(PAUSE_MS), userAgent: USER_AGENT });
-		return together(marked, named, { ...inputs, within });
-	}
-	const from = since(inputs.days, now);
-	const changes = [];
-	for (const [index, source] of inputs.sources.entries()) {
-		if (index) await wait(PAUSE_MS);
-		changes.push(...(await changesOf(source, from, { fetch: send })));
-	}
-	const opened = inputs.issue && changes.length ? await openIssues(inputs, changes, { fetch: send }) : [];
-	return { changed: changes.length > 0, changes, opened, summary: summaryOf(inputs, changes, from), failed: inputs.failOnChange && changes.length > 0 };
+	return inputs.sources.length ? watchSources(inputs, { fetch: send, now, wait }) : watchRepository(inputs, vars, { fetch: send, now, wait });
 }
+
+// A line break in a message would start another workflow command.
+const oneLine = (text) => text.replaceAll('%', '%25').replace(/[\r\n]+/g, ' ');
 
 async function main(vars) {
 	try {
@@ -157,10 +196,11 @@ async function main(vars) {
 		for (const title of result.opened) console.log(`issue ${title}`);
 		for (const said of result.pulls ?? []) console.log(`pull request ${oneLine(said)}`);
 		for (const a of result.warnings ?? []) console.log(`::warning::${oneLine(`${a.fact}, ${a.path}:${a.line}: ${a.reason}`)}`);
+		for (const error of result.unread) console.log(`::warning::${oneLine(error)}`);
 		for (const error of result.errors ?? []) console.error(`::error::${oneLine(error)}`);
 		if (result.failed) process.exitCode = 1;
 	} catch (error) {
-		console.error(`::error::${error.message}`);
+		console.error(`::error::${oneLine(error.message)}`);
 		process.exitCode = 1;
 	}
 }

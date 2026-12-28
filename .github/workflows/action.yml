@@ -2,7 +2,7 @@
 name: action
 on:
   push:
-    paths: [action.yml, "action/**", .github/workflows/action.yml]
+    paths: [action.yml, "action/**", "client/src/check/**", .github/workflows/action.yml]
   workflow_dispatch:
 permissions: {}
 jobs:

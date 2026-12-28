@@ -18,6 +18,7 @@ on:
 permissions:
   contents: read
   issues: write
+concurrency: public-facts
 jobs:
   public-facts:
     runs-on: ubuntu-latest
@@ -400,11 +401,62 @@ The job summary lists the retired models it saw and did not tell, with the reaso
 - the identifier is in a price table, a menu, a type, a comparison, a token counter, a trace or an example
 - in code, the line does not say that it is a model called
 
-Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
+Tests, documentation, lock files and files over 1 MB are not read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
 
 Measured on 28 December 2026 on three public repositories the rules had not been tuned on (FastGPT, LibreChat and postiz-app): 11 facts told, 10 right, 1 wrong. The four rounds before, on other repositories, gave 7 of 16, 9 of 9, 12 of 14 and 6 of 6, and most of the causes found were corrected. No price of these three publishers has changed since ChangedOn started keeping them, on 19 December 2026: the price issue was tried on made-up rises only.
 
-The files are read on the runner. The requests to changedon.com carry the names of public lists and the references you marked, never your values.
+### What leaves the runner
+
+The files are read on the runner. These requests go out, and no other:
+
+- To `https://changedon.com/api/v1/`: the names of public lists, the references you wrote in your marks, and the version of the action. One list is read per product found, so a request for `fin-support-django` tells that some repository names Django. Never a file, a path, a line, a value you hold, a secret, or the name of the repository. As with any request, the server sees the IP address of the runner.
+- To the API of GitHub, with the token of the job, to list and open the issues and the pull requests. The token goes nowhere else and is not written in the log.
+
+The job log and the job summary hold the findings: path, line, old and new value. In a public repository they are public, as the repository is.
+
+### When something goes wrong
+
+- changedon.com does not answer, or refuses: a warning, and the job stays green. What was read is still told, and the summary never says that all is well. `fail-on-error: true` fails the job instead.
+- An input that cannot be read, no checkout, or a permission missing to open what you asked for: the job fails and says what to change.
+- Each request to changedon.com is given up after 30 seconds.
+
+### Permissions
+
+| What you use | Permissions of the job |
+| --- | --- |
+| The job summary alone: `dry-run: true` or `issue: false` | `contents: read` |
+| Issues, the default | `contents: read`, `issues: write` |
+| Pull requests too | `contents: write`, `issues: write`, `pull-requests: write` |
+
+An issue is recognised by the label `changedon` and a hidden mark in its text, a pull request by its branch: keep them, and the same fact is never opened twice. Two runs at the same moment could each open one, so give the workflow a [concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency), as in the example at the top.
+
+### Versions
+
+Releases follow [semantic versioning](https://semver.org). An input, an output or a default that changes in a way that breaks a workflow comes with a new major version. A release published after 28 December 2026 is [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases): its tag cannot move. GitHub advises to pin an action to a full commit SHA; Dependabot and Renovate raise a pinned SHA. The tag `v1` is the first release and does not follow the later ones.
+
+The action installs nothing and calls no other action: it is the JavaScript of [action/](action/) and [client/](client/), run by the Node.js of the runner, version 18.11 or later.
+
+### Anywhere else
+
+The same reading runs from a command, with no GitHub in it:
+
+```sh
+npx --yes changedon check
+```
+
+`--format sarif`, `json`, `markdown` or `gitlab-codequality`, and `--fail-on-finding` to stop the build. All the options: [client/README.md](client/README.md#check-a-repository). It needs Node.js 18.11 or later, git, and the files checked out.
+
+- **Jenkins**, a stage of a declarative pipeline, run on Jenkins 2.580.3:
+
+  ```groovy
+  stage('Public facts') {
+    steps {
+      sh 'npx --yes changedon check'
+    }
+  }
+  ```
+
+- **GitLab**: a [CI/CD component](https://gitlab.com/changedon/public-facts) with issues and merge requests, on trial, no version released yet.
 
 ### Other tools
 
@@ -422,10 +474,14 @@ None is required.
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
 | `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
 | `pull-request` | `false` | `true` opens a pull request for each marked fact that changed. |
+| `dry-run` | `false` | `true` shows the findings in the job summary and opens, closes or changes nothing. |
 | `automerge` | `false` | `true` lets these pull requests [merge by themselves](#let-it-merge-by-itself) when four conditions hold. |
 | `automerge-days` | `2` | Days in a row the same value must be read at the publisher, 1 to 30. |
 | `automerge-max-gap` | `20` | Widest gap with the old value, in percent, 0 to 100. |
 | `fail-on-change` | `false` | Fails the job when there is something to tell. |
+| `fail-on-error` | `false` | Fails the job when changedon.com could not be read. |
+| `token` | the token of the job | Opens the issues and the pull requests. |
+| `source`, `days` | | See [Follow a whole register](#follow-a-whole-register). |
 
 Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).
 

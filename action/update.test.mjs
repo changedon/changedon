@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { told } from './finding.mjs';
-import { marksIn, placesInJson } from './marks.mjs';
-import { branchOf, edited } from './update.mjs';
-import { isRounded, judgeDate, judgeNumber, numbersIn } from './values.mjs';
+import { told } from '../client/src/check/finding.mjs';
+import { marksIn, placesInJson } from '../client/src/check/marks.mjs';
+import { edited } from '../client/src/check/marked.mjs';
+import { branchOf } from '../client/src/check/telling.mjs';
+import { isRounded, judgeDate, judgeNumber, numbersIn } from '../client/src/check/values.mjs';
 import { watch } from './watch.mjs';
 
 const NOW = new Date('2026-12-28T10:00:00Z');
@@ -347,8 +348,8 @@ test('when changedon.com does not answer, the marked values stay and the summary
 	for (const fetch of [async () => ({ ok: false, status: 429, json: async () => ({}) }), async () => Promise.reject(new Error('down'))]) {
 		const result = await run(root, { fetch });
 		assert.match(result.summary, /changedon\.com could not be read: (check_reference_value: )?(HTTP 429|down)/);
-		assert.match(result.summary, /models and runtimes not read/);
-		assert.deepEqual([result.changes, result.pulls, result.failed], [[], [], true]);
+		assert.match(result.summary, /models and versions not read/);
+		assert.deepEqual([result.changes, result.pulls, result.failed], [[], [], false]);
 	}
 });
 
