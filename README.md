@@ -290,13 +290,14 @@ The mark goes in a comment on the line of the value, or alone in a comment on th
 | `gb-minimum-wage:since` | the day it runs from |
 | `ia-retraits-modeles-openai/gpt-4o` | the day to come of a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?topic=ai-models), as `source/id` |
 
-A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. An open pull request is never rewritten, so you can work on its branch.
+A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch.
 
 The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32` becomes `1_041.59`. Nothing is written, and the job summary says why, when:
 
 - the reference is unknown, or its value could not be read at the publisher
 - the line holds several numbers or several dates
 - the number is not the whole value: an argument, a factor, an index, a version, part of an address
+- the line names another currency or a scale, such as thousands
 - the value is rounded, in another unit, or more than twice or less than half the one in force (cents, a rate written 0.025)
 - the file holds a whole number and does not show how it writes decimals
 - the mark is in a workflow file, which the token of a workflow cannot change

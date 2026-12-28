@@ -212,6 +212,6 @@ export function marksOfMap(map, text) {
 		const reference = String(written);
 		const place = places.get(pointer);
 		if (!place || place.branch) return { reference, line: 1, reason: `${pointer} is not one value of the file` };
-		return { reference, line: lineAt(text, place.start), pieces: [place] };
+		return { reference, line: lineAt(text, place.start), pieces: [place], name: pointer };
 	});
 }

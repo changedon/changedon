@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
 import { officialReader, readReference } from './official.mjs';
-import { editOf, judgeDate, judgeNumber, numbersIn } from './values.mjs';
+import { editOf, judgeDate, judgeNumber, namesOther, numbersIn } from './values.mjs';
 
 const PREFIX = 'changedon/';
 const WORKFLOWS = /^\.github\/workflows\//;
@@ -45,29 +45,41 @@ const VALUE_AFTER = /(?:^|(?<![=!<>+\-*/%&|^?])=|=>|:|=\{|\breturn)\s*$/;
 const VALUE_BEFORE = /^\s*(?:$|[,;}]|as const\b|\/?>\s*$)/;
 const NUMBER_CALL = /(?:\bnew\s+)?(?:\b\w+\.)?\b(?:Decimal|Number|Big|BigNumber|parseFloat|float)\(\s*$/;
 const TERNARY = /\?(?![?.:])/;
-/** Names whose number says how to show or repeat something. */
-const SETTING_NAME = /(?:digits|decimals|precision|scale|places|indent|width|height|size|index|count|length|version|step|page|limit|timeout|retries)["']?\s*(?:[:=]|=\{)\s*$/i;
+/** Names whose number says how to show, place or repeat something. */
+const SETTING_NAME = /(?:digits?|decimals?|precision|scale|places|round|dp|indent|width|height|size|cols?|rows?|columns?|span|index|count|length|version|step|page|order|priority|level|weight|limit|delay|timeout|retries|hours?|heures?|days?|jours?)$/i;
+const VALUE_NAME = /(?:value|valeur|rate|taux|amount|montant|price|prix|wage|salary|salaire)$/i;
+const NAME = /([\p{L}\p{N}_$-]+)["'`]?\s*(?:[:=]|=\{|=>)\s*$/u;
+
+/** Whether the name given to the number may be the one of the reference; next to other properties, it must be. */
+function isNamedForValue(before, after, reference) {
+	const name = NAME.exec(before)?.[1] ?? '';
+	if (SETTING_NAME.test(name)) return false;
+	const hasOthers = /[,:]|=\{|=["']/.test(`${before.replace(NAME, '')}${after.replace(/^\s*[,;}\s]*$/, '')}`);
+	const words = reference.split('-').filter((word) => word.length > 2);
+	return !hasOthers || VALUE_NAME.test(name) || words.some((word) => name.toLowerCase().includes(word));
+}
 
 /** In a program, whether a number, or the string that holds it, is the whole value given to something. */
-function isWholeValue({ from, line }, piece, number) {
+function isWholeValue({ from, line }, piece, number, reference) {
 	const [start, end] = piece.literal ? [number.start, number.end] : [piece.start - 1, piece.end + 1];
 	const lead = line.slice(0, start - from).replace(/(?:""|''|\b[rbfu]{1,2})$/i, '');
 	const after = line.slice(end - from).replace(/^(?:""|'')/, '');
 	const isCall = NUMBER_CALL.test(lead);
-	const before = lead.replace(NUMBER_CALL, '');
+	const before = lead.replace(NUMBER_CALL, '').replace(/([\w$]+)\s*:\s*[\w.]+\s*=\s*$/, '$1 = ');
 	const isInCall = before.split('(').length > before.split(')').length;
-	if (isInCall || TERNARY.test(before) || SETTING_NAME.test(before) || !VALUE_AFTER.test(before)) return false;
+	if (isInCall || TERNARY.test(before) || !VALUE_AFTER.test(before) || !isNamedForValue(before, after, reference)) return false;
 	return isCall ? /^\s*\)\s*(?:$|[,;}])/.test(after) : VALUE_BEFORE.test(after);
 }
 
 function numberOf(mark) {
 	const { text, pieces } = mark;
-	const line = pieces.some((p) => p.code) ? lineOf(mark) : null;
+	if (!pieces.length) return { numbers: [], unread: false };
+	const line = lineOf(mark);
 	const read = pieces.map((piece) => ({ piece, ...numbersIn(text.slice(piece.start, piece.end), piece) }));
 	const numbers = read.flatMap(({ piece, numbers: found }) =>
 		found.map((n) => {
 			const number = { ...n, start: n.start + piece.start, end: n.end + piece.start };
-			return { ...number, misplaced: Boolean(piece.code) && !isWholeValue(line, piece, number) };
+			return { ...number, misplaced: Boolean(piece.code) && !isWholeValue(line, piece, number, mark.asked.code) };
 		})
 	);
 	return { numbers, unread: read.some((r) => r.unread) };
@@ -91,6 +103,7 @@ function judge(mark, official) {
 		if (official.next && judged.written === official.next.from) return { ahead: true };
 		return { ...judged, later: official.next && judged.same ? dateOf(mark, official.next.from).edit : undefined };
 	}
+	if (mark.pieces.length && namesOther(`${lineOf(mark).line.replace(/&[#\w]+;|\\u[0-9a-f]{4}/gi, ' ')} ${mark.name ?? ''}`, official.unit)) return { reason: `the line names another unit than the one of the reference (${official.unit})` };
 	const judged = judgeNumber(numberOf(mark), official);
 	if (!judged.same || !official.next) return judged;
 	const next = editOf(judged.form, judged.start, judged.end, official.next.value);
@@ -261,22 +274,37 @@ async function followOpen(pull, change, github) {
 /** Whether an open pull request tells another day than the publisher does now. */
 const hasMoved = (pull, { from }) => Boolean(from && toldDay(pull) && toldDay(pull) !== from);
 
+const messageOf = (change) => `chore: set ${change.reference} to ${change.value}`;
+
+async function commitOf(change, { github, head, files, git }) {
+	const tree = await github('/git/trees', { base_tree: head.tree, tree: entriesOf(change, files, git) });
+	return github('/git/commits', { message: messageOf(change), tree: tree.sha, parents: [head.sha] });
+}
+
+/** The publisher moved the day: the pull request follows, unless someone added a commit to it. */
+async function moveOpen(pull, change, { github, branch, head, files, git, today }) {
+	const last = await github(`/git/ref/heads/${branch}`);
+	const { message } = await github(`/git/commits/${last.object.sha}`);
+	if (message !== messageOf(change)) return { aside: `#${pull.number} holds other commits and tells another day: the publisher now gives ${change.from}` };
+	const commit = await commitOf(change, { github, head, files, git });
+	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
+	if (pull.draft && !change.announced) await github('/graphql', { query: READY, variables: { id: pull.node_id } });
+	const { title, body } = pullOf(change, today);
+	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
+	return { said: `moved to ${change.from}: #${pull.number} ${title}` };
+}
+
 /** Opens the pull request of a change, once; on the day an announced value takes effect, takes its draft out of draft. */
 async function propose(change, { github, branches, owner, base, head, files, git, today }) {
 	const branch = branchOf(change);
 	const pull = pullOf(change, today);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
-	if (open && !(open.draft && hasMoved(open, change))) {
-		if (hasMoved(open, change)) return { aside: `#${open.number} is open with another day: the publisher now gives ${change.from}` };
-		return followOpen(open, change, github);
-	}
-	if (open) await close(open, `Closed: the publisher now gives ${change.from}.`, github);
-	const settled = !open && known.find((p) => isSameChange(p, change));
+	if (open) return hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github);
+	const settled = known.find((p) => isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was ${settled.merged_at ? 'merged' : 'closed'}: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
-	const tree = await github('/git/trees', { base_tree: head.tree, tree: entriesOf(change, files, git) });
-	const commit = await github('/git/commits', { message: `chore: set ${change.reference} to ${change.value}`, tree: tree.sha, parents: [head.sha] });
+	const commit = await commitOf(change, { github, head, files, git });
 	await github('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
 	try {
 		const opened = await github('/pulls', { ...pull, head: branch, base, draft: change.announced });

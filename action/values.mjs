@@ -101,16 +101,23 @@ function unitsOf(sign) {
 /** Words that may follow a number and leave its unit unsaid. */
 const NEUTRAL = /^(?:brut|net|gross|par|per|a|an|au|en|et|and|or|ou|de|du|depuis|since|from|for|pour|by|each|on|at|in|is|est|as|the|le|la|les|with|avec|sans|without|before|after|avant|apr\u00E8s|maximum|minimum|max|min)$/i;
 const SCALED_SIGN = /(?<!\p{L})(?:k|m|md|mds|bn)\s?\p{Sc}|\p{Sc}\s?(?:k|m|bn)(?!\p{L})/iu;
-const OTHER_WORD = /(?<!\p{L})(?:francs?|yens?|livres?|cents?|centimes?|kr|z\u0142|k\u010D|ft|lei|rs|swiss|bps)(?!\p{L})/iu;
+const OTHER_WORD = /(?<!\p{L})(?:francs?|yens?|livres?|cents?|centimes?|dirhams?|dinars?|pesos?|roubles?|rubles?|roupies?|rupees?|yuans?|couronnes?|kron[aeor]+|forints?|zlotys?|rands?|reais|shekels?|kr|z\u0142|k\u010D|ft|lei|rs|swiss|bps|hundreds?|thousands?|millions?|billions?|milliers?|milliards?|k(?:eur|usd|gbp|chf)|m(?:eur|usd|gbp|chf))(?!\p{L})/iu;
 
-/** Whether the line names another currency or a scale, wherever it is. */
-function namesOther(line, expected) {
-	if (SCALED_SIGN.test(line) || OTHER_WORD.test(line)) return true;
-	const signs = line.match(/(?<!\p{L})(?:[A-Z]{1,3}\$|\p{Sc}(?!\{)|[A-Z]{3}(?!\p{L})|(?:euros?|dollars?|pounds?)(?!\p{L}))/giu) ?? [];
+const COMMON_CODES = new Set(['USD', 'EUR', 'GBP', 'CHF', 'CAD', 'AUD', 'NZD', 'JPY', 'CNY', 'HKD', 'SGD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'INR', 'MXN', 'BRL', 'ZAR']);
+const LETTERS = /\p{Lu}+(?!\p{Ll})|\p{Lu}?\p{Ll}+/gu;
+
+/** Whether a line, the names of the program included, tells another currency than the unit, or a scale. */
+export function namesOther(line, unit) {
+	const spaced = line.replaceAll('_', ' ');
+	if (SCALED_SIGN.test(spaced) || OTHER_WORD.test(spaced)) return true;
+	const allowed = new Set((unit.match(/\p{L}+/gu) ?? []).map((w) => (/^euros?$/i.test(w) ? 'EUR' : w.toUpperCase())));
+	const isOther = (code) => !allowed.has(code);
+	const codes = (spaced.match(LETTERS) ?? []).filter((word) => CODES.has(word) || COMMON_CODES.has(word.toUpperCase()));
+	if (codes.some((word) => isOther(word.toUpperCase()))) return true;
+	const signs = spaced.match(/(?:(?<!\p{L})[A-Z]{1,3})?\$(?!\{)|(?!\$)\p{Sc}|(?<!\p{L})(?:euros?|dollars?|pounds?)(?!\p{L})/giu) ?? [];
 	return signs.some((sign) => {
-		if (/^[A-Z]{3}$/i.test(sign)) return CODES.has(sign) && sign !== expected;
 		const units = sign.length > 1 && sign.endsWith('$') ? (DOLLARS[sign.slice(0, -1).toUpperCase()] ?? []) : (unitsOf(sign) ?? []);
-		return !units.includes(expected);
+		return !units.some((u) => allowed.has(u));
 	});
 }
 
@@ -118,7 +125,7 @@ function namesOther(line, expected) {
 function unitAround(before, after, unit) {
 	const word = /^\p{L}+/u.exec(unit)?.[0].toUpperCase() ?? '';
 	const expected = word.startsWith('EURO') ? 'EUR' : word;
-	if (namesOther(`${before} ${after}`, expected)) return 'other';
+	if (namesOther(`${before} ${after}`, unit)) return 'other';
 	const next = AFTER.exec(after);
 	const previous = BEFORE.exec(before);
 	const follows = next && !next[2] && /^\p{L}+$/u.test(next[1]) ? next[1] : '';
@@ -139,11 +146,12 @@ function unitAround(before, after, unit) {
 const OPENS = /(?:^|[\s\0*("'«|\p{Sc}]|\p{Sc}\s?-|[\s\0("']-)$/u;
 const CLOSES = /^(?:$|[\s\0*)"'»|%\p{Sc}]|[.,;:!?](?:$|[\s\0*)"'|])|\/\s?\p{L})/u;
 const ALONE = [/(?:^|[:|=>\0])[\s\0*]*-?$/, /^[\s\0*]*(?:\|[\s\0]*)?[.,;]?\s*$/];
+const LABELS = /(?<!\p{L})(?:version|v|node|python|page|article|art|chapitre|chapter|section|step|\u00E9tape|n\u00B0|no)[\s.:]*$/iu;
 const YEAR = /^(?:19|20)\d\d$/;
 
 /** In a text, a number is a value when nothing is glued to it and it has its unit, or the end of its line or cell for itself. */
 function standsAsValue(before, after, form, unitSaid) {
-	if (!OPENS.test(before) || !CLOSES.test(after)) return false;
+	if (!OPENS.test(before) || !CLOSES.test(after) || LABELS.test(before)) return false;
 	if (unitSaid) return true;
 	const isWhole = !/[^\s\0*]/.test(before + after);
 	return isWhole || (ALONE[0].test(before) && ALONE[1].test(after) && !(YEAR.test(form.value) && !form.decimals && !form.thousands));
@@ -251,9 +259,11 @@ const DATE_FORMS = [
 	}
 ];
 
-const WEEKDAY = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:lun|mar|mercre|jeu|vendre|same)di|dimanche)\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b[.,]?\s+\w/i;
+const WEEKDAY = /(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:lun|mar|mercre|jeu|vendre|same)di|dimanche|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun|lun|mar|mer|jeu|ven|sam|dim)(?!\p{L})/iu;
+const MONTH = new RegExp(`(?<!\\p{L})(?:${[...FRENCH, ...ENGLISH].join('|')})(?!\\p{L})`, 'iu');
+const ORDINAL = /(?<![\p{L}\p{N}])(?:\d{1,2}(?:st|nd|rd|th|er|e)?|premier|first)(?![\p{L}\p{N}])/iu;
 /** What a date cannot touch: an address, a file name, a range. */
-const TOUCHES = [/[\p{L}\p{N}/]\s?[-\u2013/]\s?$|[=./#@?&_]$/u, /^(?:[/_=@]|\.[\p{L}\p{N}]|\s?[-\u2013/]\s?[\p{L}\p{N}])/u];
+const TOUCHES = [/[\p{L}\p{N}/]\s?[-\u2013/]\s?$|[=./#@?&_:~+\\]$/u, /^(?:[/_=@]|\.[\p{L}\p{N}]|\s?[-\u2013/]\s?[\p{L}\p{N}])/u];
 
 /** Compares the only date of a text with the day given; same answers as judgeNumber. */
 export function judgeDate(text, day) {
@@ -265,7 +275,8 @@ export function judgeDate(text, day) {
 	const after = text.slice(match.index + match[0].length);
 	if (WEEKDAY.test(text)) return { reason: 'the day of the week is written next to the date' };
 	if (TOUCHES[0].test(before) || TOUCHES[1].test(after)) return { reason: 'the date is part of an address or of a range' };
-	if (/\p{L}/u.test(match[0]) && /(?<![\p{L}\p{N}])(?:\d{1,2}|1er)(?![\p{L}\p{N}])/u.test(`${before} ${after}`)) return { reason: 'another number stands next to the date' };
+	const around = `${before} ${after}`;
+	if (/\p{L}/u.test(match[0]) ? ORDINAL.test(around) : MONTH.test(around)) return { reason: 'another day stands next to the date' };
 	const parts = form.read(match)?.map(Number);
 	if (!parts || !isDay(...parts)) return { reason: `${match[0]} reads as two different days, or as none` };
 	const start = match.index;
