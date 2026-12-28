@@ -342,6 +342,8 @@ GitHub holds your workflows on a pull request opened with the default token unti
 
 It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](#let-it-merge-by-itself). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
 
+Right before it writes, the action asks for the value again. It writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
+
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
 
 ### Let it merge by itself

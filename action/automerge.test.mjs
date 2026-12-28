@@ -72,10 +72,10 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, s
 	const changedon = (url) => {
 		if (url.pathname.endsWith('get_source')) return { ...there.origin, last_read: there.lastRead, read_every_days: there.every };
 		if (url.pathname.endsWith('list_scheduled_changes')) return { scheduled: [], sources_read: [], next_offset: null };
-		if (url.pathname.endsWith('get_source_rows')) return { readable: true, columns: ['name', 'isEol', 'eolFrom', 'custom.aliases', 'custom.recommendedReplacement', 'Model ID', 'Retirement date'], rows: [['none', 'false', '', '', '', 'none', '']], next_offset: null };
+		if (url.pathname.endsWith('get_source_rows')) return { readable: true, state: 'single_source', columns: ['name', 'isEol', 'eolFrom', 'custom.aliases', 'custom.recommendedReplacement', 'Model ID', 'Retirement date'], rows: [['none', 'false', '', '', '', 'none', '']], next_offset: null };
 		const reference = url.searchParams.get('reference');
 		if (!reference) return { references: [{ reference: 'fr-smic-hourly-gross' }] };
-		return { reference, name: 'Minimum wage', publisher: 'INSEE', source: there.origin.source, unit: 'EUR per hour', readable: true, cite: { url: 'https://changedon.com/smic/' }, proof: { page: 'https://changedon.com/proof/v/' }, ...there.value };
+		return { reference, name: 'Minimum wage', publisher: 'INSEE', source: there.origin.source, unit: 'EUR per hour', readable: true, state: 'single_source', cite: { url: 'https://changedon.com/smic/' }, proof: { page: 'https://changedon.com/proof/v/' }, ...there.value };
 	};
 	const fetch = async (address, { method = 'GET', body } = {}) => {
 		const url = new URL(address);

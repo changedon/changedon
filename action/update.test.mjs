@@ -42,7 +42,7 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 		if (url.pathname.endsWith('get_source_rows')) return answer({ result: { readable: true, columns: ['name', 'isEol', 'eolFrom', 'custom.aliases', 'custom.recommendedReplacement', 'Model ID', 'Retirement date'], rows: [['none', 'false', '', '', '', 'none', '']], next_offset: null } });
 		const reference = url.searchParams.get('reference');
 		if (!reference) return answer({ result: { reference: null, references: Object.keys(values).map((r) => ({ reference: r })) } });
-		return answer({ result: { reference, name: `Name of ${reference}`, publisher: 'Publisher', readable: true, cite: { url: `https://changedon.com/${reference}/` }, proof: { page: 'https://changedon.com/proof/v/' }, ...values[reference] } });
+		return answer({ result: { reference, name: `Name of ${reference}`, publisher: 'Publisher', readable: true, state: 'single_source', cite: { url: `https://changedon.com/${reference}/` }, proof: { page: 'https://changedon.com/proof/v/' }, ...values[reference] } });
 	};
 	const routes = {
 		'GET ': () => ({ default_branch: 'main' }),
@@ -128,6 +128,35 @@ test('an outdated value opens one pull request, with the old, the new, the day, 
 	assert.equal(result.changed, true);
 	assert.equal(result.failed, false);
 	assert.ok(!there.asked.some((url) => url.href.includes('12.31')), 'the value held is not sent');
+});
+
+test('a value that is pending, read once, relayed, or said without a state is never written', async (t) => {
+	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
+	for (const state of ['pending', 'read_once', 'relayed', undefined]) {
+		const there = world(root, { values: { ...VALUES, 'fr-smic-hourly-gross': { ...VALUES['fr-smic-hourly-gross'], state } } });
+		const result = await run(root, there);
+		assert.deepEqual([there.pulls, there.commits.size], [[], 0], String(state));
+		assert.match(result.summary, state ? new RegExp(`changedon\\.com says "${state}"`) : /does not say how this value was checked/);
+	}
+	const confirmed = world(root, { values: { ...VALUES, 'fr-smic-hourly-gross': { ...VALUES['fr-smic-hourly-gross'], state: 'confirmed' } } });
+	await run(root, confirmed);
+	assert.equal(confirmed.pulls.length, 1);
+});
+
+test('a value that changed between the reading and the writing is not written', async (t) => {
+	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
+	const there = world(root);
+	const { fetch } = there;
+	let reads = 0;
+	there.fetch = async (address, options) => {
+		const answer = await fetch(address, options);
+		if (!new URL(address).searchParams.has('reference')) return answer;
+		reads += 1;
+		return reads < 2 ? answer : { ...answer, json: async () => ({ result: { ...(await answer.json()).result, value: '12.31' } }) };
+	};
+	const result = await run(root, there);
+	assert.deepEqual([reads, there.pulls], [2, []]);
+	assert.match(result.summary, /gave another value when asked again/);
 });
 
 test('a second run opens nothing; a closed or merged pull request is not proposed again', async (t) => {
