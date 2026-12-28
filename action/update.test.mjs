@@ -29,7 +29,7 @@ const DAYS = [
 ];
 
 /** changedon.com and one GitHub repository; `pulls` and `branches` are its state, `asked` every address called. */
-function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => null, moved = false } = {}) {
+function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => null, moved = false, relay = null } = {}) {
 	const asked = [];
 	const branches = new Map(pulls.map((p) => [p.branch, 'sha']));
 	const trees = [];
@@ -37,7 +37,7 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 	const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 	const answer = (value, status = 200) => ({ ok: status < 300, status, json: async () => value });
 	const changedon = (url) => {
-		if (url.pathname.endsWith('list_scheduled_changes')) return answer({ result: { scheduled: days.filter((d) => d.source === url.searchParams.get('source')), sources_read: [{ proof: { page: 'https://changedon.com/proof/d/' } }], sources_not_read: [], next_offset: null, cite: { text: 'OpenAI models (OpenAI), change history kept by ChangedOn' } } });
+		if (url.pathname.endsWith('list_scheduled_changes')) return answer({ result: { scheduled: days.filter((d) => d.source === url.searchParams.get('source')), sources_read: [{ proof: { page: 'https://changedon.com/proof/d/' } }], sources_not_read: [], next_offset: null, cite: { text: `OpenAI models (${relay ?? 'OpenAI'}), change history kept by ChangedOn` } } });
 		if (url.pathname.endsWith('get_source_rows')) return answer({ result: { readable: true, columns: ['name', 'isEol', 'eolFrom', 'custom.aliases', 'custom.recommendedReplacement', 'Model ID', 'Retirement date'], rows: [['none', 'false', '', '', '', 'none', '']], next_offset: null } });
 		const reference = url.searchParams.get('reference');
 		if (!reference) return answer({ result: { reference: null, references: Object.keys(values).map((r) => ({ reference: r })) } });
@@ -102,7 +102,7 @@ function repository(t, files) {
 	return root;
 }
 
-const run = (root, there, vars = {}, now = NOW) => watch({ INPUT_ISSUE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_WORKSPACE: root, ...vars }, { fetch: there.fetch, now, wait: async () => {} });
+const run = (root, there, vars = {}, now = NOW) => watch({ INPUT_ISSUE: 'true', INPUT_PULL_REQUEST: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_WORKSPACE: root, ...vars }, { fetch: there.fetch, now, wait: async () => {} });
 /** What one file becomes, or the reason it stays. */
 async function becomes(t, name, text, options) {
 	const root = repository(t, { [name]: text });
@@ -148,6 +148,14 @@ test('without a mark nothing moves, and nothing is asked', async (t) => {
 	assert.deepEqual([result.changed, there.pulls], [false, []]);
 	assert.ok(there.asked.every((url) => url.hostname === 'changedon.com' && !url.pathname.endsWith('check_reference_value')));
 	assert.match(result.summary, /^Nothing to tell/);
+});
+
+test('pull requests are off unless asked: the correction is shown, nothing is opened', async (t) => {
+	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
+	const there = world(root);
+	const result = await run(root, there, { INPUT_PULL_REQUEST: '' });
+	assert.deepEqual([there.pulls, there.trees, result.changes[0].new], [[], [], '12.51']);
+	assert.match(result.summary, /Pull requests are off: 1 correction shown here/);
 });
 
 test('an issue and a pull request have the same shape, and so do their findings', async (t) => {
@@ -326,6 +334,7 @@ test('a day to come follows its list, in each way of writing a date', async (t) 
 	assert.match(await becomes(t, 'a.js', `const end = '2027-01-10'; // ${MARK} ia-retraits-modeles-openai/twice\n`), /several days to come/);
 	assert.match(await becomes(t, 'a.js', `const end = '2027-01-10'; // ${MARK} ia-retraits-modeles-openai/vague\n`), /the publisher gives no day: Q1 2027/);
 	assert.match(await becomes(t, 'a.js', `const end = '2027-01-10'; // ${MARK} ia-retraits-modeles-openai/other\n`), /no day to come/);
+	assert.match(await becomes(t, 'a.js', `const end = '2027-01-10'; // gpt-4o, ${mark}\n`, { relay: 'endoflife.date' }), /read on endoflife\.date, not at the publisher/);
 	const written = (text, day) => {
 		const judged = judgeDate(text, day);
 		return judged.edit ? edited(text, [judged.edit]) : (judged.reason ?? 'same');

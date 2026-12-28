@@ -340,10 +340,10 @@ export async function update(files, root, inputs, { fetch: send, now, userAgent 
 	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), officialReader({ fetch: send, userAgent, today }));
 	const lists = await changesOfLists(files, { fetch: send, userAgent });
 	const found = { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right };
-	const done = inputs.issue && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today }) : { told: [], aside: [], errors: [] };
+	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today }) : { told: [], aside: [], errors: [] };
 	const aside = [...found.aside, ...done.aside];
 	const findings = found.changes.map(({ places, version, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
-	return { findings, aside, right: found.right, told: done.told, errors: done.errors };
+	return { findings, aside, right: found.right, withheld: inputs.pull ? 0 : findings.length, told: done.told, errors: done.errors };
 }
 
 /** With nothing to change, a token that cannot read the pull requests is no failure: there is nothing to tell. */

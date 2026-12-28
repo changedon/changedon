@@ -59,7 +59,7 @@ const placesOf = ({ places }) => `${places.slice(0, 3).map((p) => `${p.path}:${p
 const same = (values) => [...new Set(values)].join(', ');
 
 /** The job summary: one table for every fact, then what is left as it is and why. */
-export function summaryOf({ findings, aside, right, filesRead, within }) {
+export function summaryOf({ findings, aside, right, filesRead, within, withheld = 0 }) {
 	const lines = [];
 	if (findings.length) {
 		lines.push('| Fact | Where | Old | New | From | Publisher | Told by |', '| --- | --- | --- | --- | --- | --- | --- |');
@@ -70,6 +70,7 @@ export function summaryOf({ findings, aside, right, filesRead, within }) {
 	} else {
 		lines.push(`Nothing to tell: ${plural(filesRead, 'file')} read, no fact found that changed or ends in the next ${plural(within, 'day')}.`);
 	}
+	if (withheld) lines.push('', `Pull requests are off: ${plural(withheld, 'correction')} shown here and not opened. Set "pull-request: true" to open them.`);
 	if (right) lines.push('', `Marked and up to date: ${right}.`);
 	if (aside.length) {
 		lines.push('', `Left as they are, nothing opened (${aside.length}):`, '');

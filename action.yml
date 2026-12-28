@@ -17,6 +17,10 @@ inputs:
     description: '"false" writes the job summary only: no issue, no pull request.'
     required: false
     default: "true"
+  pull-request:
+    description: '"true" opens a pull request for each marked fact that changed. Off by default: the job summary shows the correction.'
+    required: false
+    default: "false"
   token:
     description: Token used to open the issues and the pull requests.
     required: false
@@ -51,6 +55,7 @@ runs:
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_DAYS: ${{ inputs.days }}
         INPUT_ISSUE: ${{ inputs.issue }}
+        INPUT_PULL_REQUEST: ${{ inputs.pull-request }}
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_FAIL_ON_CHANGE: ${{ inputs.fail-on-change }}
       run: node "$GITHUB_ACTION_PATH/action/watch.mjs"
