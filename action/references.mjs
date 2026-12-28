@@ -22,11 +22,12 @@ const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|di
 const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
 const MODEL_WORD = /model/i;
+const CALL_WORD = /model|llm|engine|chat|claude|openai|gpt|whisper|tts|speech|voice|image|embed|transcri|complet|generat|judge/i;
 const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)\w*tokens?|tokens?_?(size|count|len)|token_?model/i;
 const RECORD = /metadata|log(ger|ging)?\b|tracking|analytics|posthog/i;
 const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
 const EXAMPLES = /examples?['"]?\s*[:=(]/i;
-const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|startsWith|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
+const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|(starts|ends)_?with|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
 const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
 const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
 const CATALOGUE_FROM = 9;
@@ -123,7 +124,8 @@ function readLine(written, plain, models, text) {
 		const { model, prefix } = known;
 		const id = match[0].slice(prefix.length);
 		if (!/[-.@]/.test(id) && !MODEL_WORD.test(place.before)) continue;
-		const reason = listedOnly(place.before, place.after) ?? hostOf(prefix, model, text);
+		const unsaid = !plain && !CALL_WORD.test(place.before) ? 'the line does not say it is a model called' : null;
+		const reason = listedOnly(place.before, place.after) ?? hostOf(prefix, model, text) ?? unsaid;
 		if (!reason && !USED_AFTER.test(place.before)) continue;
 		found.push({ id, element: model, reason });
 	}

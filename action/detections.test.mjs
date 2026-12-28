@@ -29,11 +29,12 @@ test('a model written in a trace, an answer, a text, a list or a token count is 
 	assert.deepEqual(used('model.py', 'class Model(str, Enum):\n    GPT_4O = "gpt-4o"\n'), []);
 	assert.deepEqual(used('util.go', 'if strings.Contains(p.subType, "gpt-4") || strings.HasPrefix(m, "gpt-4o") {\n  n, err = GetTokenSize("gpt-4", prompt)\n'), []);
 	assert.deepEqual(used('images.go', 'names := []string{\n  "a", "gpt-4o", "gpt-4",\n}\n'), []);
+	assert.deepEqual(used('ui.rs', 'let warn = preset.model.starts_with("gpt-4o");\nlet ratio = ratio_of("gpt-4o");\n'), []);
 	assert.deepEqual(used('voice.py', '_OPENROUTER_MODEL = "openai/whisper-1"\n'), []);
 });
 
 test('a model passed to a call is still read', () => {
-	assert.deepEqual(used('a.py', 'reply = ask(prompt, "gpt-4o")\nllm = Client(model="gpt-4o", n=1)\n'), ['gpt-4o:1', 'gpt-4o:2']);
+	assert.deepEqual(used('a.py', 'reply = chat(prompt, "gpt-4o")\nllm = Client(model="gpt-4o", n=1)\n'), ['gpt-4o:1', 'gpt-4o:2']);
 	assert.deepEqual(used('promptfooconfig.yaml', 'providers:\n  - openai:gpt-4o\n'), ['gpt-4o:2']);
 });
 
