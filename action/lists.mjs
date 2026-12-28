@@ -1,6 +1,7 @@
-// Keeps the lists marked "changedon-list: <name>" equal to the ones their publishers give today: one item per line, written as the lines already there.
+// Keeps the lists marked "changedon: <name>" up to "changedon: end" equal to the ones their publishers give today: one item per line, written as the lines already there.
 import { createHash } from 'node:crypto';
 import { rowsOf } from './calendar.mjs';
+import { PULL } from './finding.mjs';
 
 const YEAR = /^\d{4}$/;
 const column = (name) => (rows) => rows.map((row) => row[name]).filter(Boolean);
@@ -18,25 +19,31 @@ const LISTS = {
 };
 const SAME_CODE = { GR: 'EL' };
 
-const START = /^\s*(?:#|\/\/|\/\*|<!--|;|--)\s*changedon-list:\s*(\S+)\s*(?:\*\/|-->)?\s*$/;
-const END = /^\s*(?:#|\/\/|\/\*|<!--|;|--)\s*changedon-end\s*(?:\*\/|-->)?\s*$/;
+const START = /^\s*(?:#|\/\/|\/\*|<!--|;|--)\s*changedon:\s*(\S+)\s*(?:\*\/|-->)?\s*$/;
+const END = /^\s*(?:#|\/\/|\/\*|<!--|;|--)\s*changedon:\s*end\s*(?:\*\/|-->)?\s*$/;
 const NAMES_SHOWN = 20;
 const LINE_MAX = 500;
 const QUOTED = /['"`]$/;
 /** What may follow an item: its quote and the punctuation that closes it, never a word that would be copied on other lines. */
 const CLOSING = /^['"`]?[ \t]*[;)\]}]*$/;
+const isMarkdown = (path) => /\.mdx?$/i.test(path);
+const isList = (reference) => Object.hasOwn(LISTS, reference.split('/')[0]);
+
+/** Whether a mark opens or closes a list, which is not one value. */
+export const isListMark = ({ reference, path }) => !isMarkdown(path) && (reference === 'end' || isList(reference));
+
 const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
 
 /** The marked lists of a file: { reference, line, first, last } with the line numbers of its items, or a reason. */
 export function listsIn(text) {
-	if (!text.includes('changedon-list:')) return [];
+	if (!text.includes('changedon:')) return [];
 	const lines = text.split('\n').map((line) => (line.length > LINE_MAX ? '' : line));
 	const found = [];
 	for (const [index, line] of lines.entries()) {
 		const [, reference] = START.exec(line) ?? [];
-		if (!reference) continue;
-		const last = lines.findIndex((l, i) => i > index && (END.test(l) || START.test(l)));
-		if (last < 0 || START.test(lines[last])) found.push({ reference, line: index + 1, reason: 'no "changedon-end" comment closes the list' });
+		if (!reference || !isList(reference)) continue;
+		const last = lines.findIndex((l, i) => i > index && START.test(l));
+		if (last < 0 || !END.test(lines[last])) found.push({ reference, line: index + 1, reason: 'no "changedon: end" comment closes the list' });
 		else found.push({ reference, line: index + 1, first: index + 1, last });
 	}
 	return found;
@@ -131,8 +138,7 @@ function judge(written, official) {
 
 async function officialList(reference, options) {
 	const [name, year] = reference.split('/');
-	const list = Object.hasOwn(LISTS, name) ? LISTS[name] : null;
-	if (!list) return { reason: `unknown list; known: ${Object.keys(LISTS).join(', ')}` };
+	const list = LISTS[name];
 	if (list.yearly ? !YEAR.test(year ?? '') : year !== undefined) return { reason: list.yearly ? `a year is needed: ${name}/2027` : 'no year goes with this list' };
 	try {
 		const { rows, proof } = await rowsOf(list.source, options);
@@ -168,11 +174,11 @@ function placeOf({ mark, judged }) {
 /** What the marked lists call for, in the form the marked values have: { changes, aside, read, right }. */
 export async function changesOfLists(files, options) {
 	const groups = new Map();
-	for (const { path, text } of files.filter((f) => !/\.mdx?$/i.test(f.path))) {
+	for (const { path, text } of files.filter((f) => !isMarkdown(f.path))) {
 		for (const mark of listsIn(text)) groups.set(mark.reference, [...(groups.get(mark.reference) ?? []), { ...mark, path, text }]);
 	}
 	const result = { changes: [], aside: [], read: [], right: 0 };
-	const leave = (mark, reason) => result.aside.push({ reference: mark.reference, path: mark.path, line: mark.line, reason });
+	const leave = (mark, reason) => result.aside.push({ fact: mark.reference, path: mark.path, line: mark.line, reason });
 	for (const [reference, marks] of groups) {
 		const official = await officialList(reference, options);
 		if (!official.reason) result.read.push(reference);
@@ -186,8 +192,9 @@ export async function changesOfLists(files, options) {
 			else outdated.push({ mark, judged });
 		}
 		if (!outdated.length) continue;
-		const value = digestOf(outdated);
-		result.changes.push({ kind: 'list', reference, name: official.name, publisher: official.publisher, page: official.page, proof: official.proof, value, told: countsOf(outdated), from: null, announced: false, places: outdated.map(placeOf) });
+		const version = digestOf(outdated);
+		const places = outdated.map(placeOf);
+		result.changes.push({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: [...new Set(places.map((p) => p.old))].join(', '), new: countsOf(outdated), from: null, announced: false, days: null, page: official.page, proof: official.proof, gesture: PULL, version, places });
 	}
 	return result;
 }

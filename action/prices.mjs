@@ -4,9 +4,9 @@ import { ask, rowsOf } from './calendar.mjs';
 const CATALOGUE = 'ia-modeles-models-dev';
 const SECOND_LIST = 'ia-prix-modeles-litellm';
 const PUBLISHERS = {
-	openai: { host: 'openai', seller: 'the OpenAI API' },
-	anthropic: { host: 'claude', seller: 'the Claude API' },
-	google: { host: 'gemini-api', seller: 'the Gemini API' }
+	openai: { host: 'openai', publisher: 'OpenAI, read on models.dev' },
+	anthropic: { host: 'claude', publisher: 'Anthropic, read on models.dev' },
+	google: { host: 'gemini-api', publisher: 'Google, read on models.dev' }
 };
 const RECENT_DAYS = 30;
 /** Looked at to tell a rise from a price that comes back. */
@@ -63,7 +63,7 @@ const dayBefore = (today, days) => new Date(Date.parse(today) - days * DAY_MS).t
 /** The models that cost more since one of the last days, by identifier, when a second list gives the same new price. */
 export async function priceRises(today, options) {
 	const rises = new Map();
-	for (const [provider, { host, seller }] of Object.entries(PUBLISHERS)) {
+	for (const [provider, { host, publisher }] of Object.entries(PUBLISHERS)) {
 		const byModel = new Map();
 		for (const change of await changedPrices(provider, dayBefore(today, KNOWN_DAYS), options)) byModel.set(change.id, [...(byModel.get(change.id) ?? []), change]);
 		for (const [id, changes] of byModel) {
@@ -72,13 +72,11 @@ export async function priceRises(today, options) {
 			const { rows } = await rowsOf(SECOND_LIST, options, { column: 'key', value: id });
 			if (!confirmed(rise.moves, rows.find((r) => r.key === id))) continue;
 			const values = rise.moves.map((m) => `${m.side}:${m.before}-${m.after}`).join(',');
-			rises.set(id, { key: `price/${provider}/${id}/${values}`, kind: 'price', name: id, where: seller, ...rise, replacement: null, proof: null, host });
+			rises.set(id, { key: `price/${provider}/${id}/${values}`, kind: 'price', name: id, publisher, ...rise, replacement: null, proof: null, host });
 		}
 	}
 	return rises;
 }
 
-const percent = ({ before, after }) => `${after >= before ? '+' : ''}${Math.round((after / before - 1) * 100)}%`;
-
-/** The changed sides in words: "input $0.2 to $0.4 per million tokens (+100%)". */
-export const movesInWords = (moves) => moves.map((m) => `${m.side} $${m.before} to $${m.after} per million tokens (${percent(m)})`).join(', ');
+/** One end of a change in words: "input $0.2, output $1.2 per million tokens". */
+export const sidesOf = (moves, end) => `${moves.map((m) => `${m.side} $${m[end]}`).join(', ')} per million tokens`;

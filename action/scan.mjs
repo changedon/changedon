@@ -3,14 +3,14 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { modelDates, rangeDates, runtimeDates } from './calendar.mjs';
+import { ISSUE, told } from './finding.mjs';
 import { frameworksIn } from './frameworks.mjs';
 import { imagesIn } from './images.mjs';
-import { movesInWords, priceRises } from './prices.mjs';
+import { priceRises, sidesOf } from './prices.mjs';
 import { isRead, modelsIn, runtimesIn } from './references.mjs';
 
 export const WITHIN_MAX = 730;
 const BYTES_MAX = 1_000_000;
-const PLACES_MAX = 20;
 const DAY_MS = 86_400_000;
 
 /** The inputs of the scan, on top of those both modes share. */
@@ -89,25 +89,18 @@ export async function datedUses(files, today, options) {
 	return { found: [...found.values()].sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key)), aside };
 }
 
-const VERBS = { model: ['is retired', 'was retired'], runtime: ['reaches its end of life', 'reached its end of life'], deprecation: ['is deprecated by AWS', 'was deprecated by AWS'] };
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const when = (days) => (days > 0 ? `${plural(days, 'day')} left` : days === 0 ? 'today' : `${plural(-days, 'day')} ago`);
-const riseOf = (item) => `since ${item.date}: ${movesInWords(item.moves)}`;
-const titleOf = (item) => (item.kind === 'price' ? `${item.name} costs more ${riseOf(item)}` : `${item.name} ${VERBS[item.kind][item.days < 0 ? 1 : 0]} on ${item.date}`);
-const markOf = (key) => `<!-- changedon:${key} -->`;
+const markOf = (fact) => `<!-- changedon:${fact} -->`;
 
-/** The issue of one dated element: the places in the code, the day, the days left, the replacement, the proof. */
-export function issueOfUse(item, today, { server, repository, sha }) {
-	const link = ({ path: file, line }) => (sha ? `- [${file}:${line}](${server}/${repository}/blob/${sha}/${encodeURI(file)}#L${line})` : `- ${file}:${line}`);
-	const told = item.kind === 'price' ? `**${item.name}** costs more on ${item.where} ${riseOf(item)}.` : `**${item.name}** ${VERBS[item.kind][item.days < 0 ? 1 : 0]} on ${item.date}${item.where ? `, on ${item.where}` : ''} (${when(item.days)}, counted on ${today}).`;
-	const lines = [told, '', 'Used in:', ...item.places.slice(0, PLACES_MAX).map(link)];
-	if (item.places.length > PLACES_MAX) lines.push(`- and ${plural(item.places.length - PLACES_MAX, 'more place')}`);
-	lines.push('');
-	if (item.replacement) lines.push(`Replacement named by the publisher: ${item.replacement}`);
-	lines.push(`${item.kind === 'price' ? 'Price' : 'Date'} read on: ${item.page}`);
-	if (item.proof) lines.push(`Proof of the version read: ${item.proof}`);
-	lines.push('', markOf(item.key));
-	return { title: titleOf(item), body: lines.join('\n') };
+/** The finding of one use: what the code names ends that day, or costs more since. Someone has to choose. */
+function findingOf({ key, name, publisher, date, days, moves, replacement, page, proof, places }) {
+	const change = moves ? { ends: false, old: sidesOf(moves, 'before'), new: sidesOf(moves, 'after') } : { ends: true, old: name, new: replacement };
+	return { fact: key, name, publisher, ...change, from: date, announced: days > 0, days, page, proof, gesture: ISSUE, places };
+}
+
+/** The issue of a finding, with links to the lines and the mark that recognises it on the next run. */
+export function issueOf(finding, today, { server, repository, sha }) {
+	const link = ({ path: file, line }) => (sha ? `[${file}:${line}](${server}/${repository}/blob/${sha}/${encodeURI(file)}#L${line})` : `${file}:${line}`).replaceAll('|', '\\|');
+	return told(finding, today, { link, after: ['', markOf(finding.fact)] });
 }
 
 async function everyIssue(github, label) {
@@ -119,58 +112,38 @@ async function everyIssue(github, label) {
 	}
 }
 
-/** Opens the issue of each element once. When the publisher moved the day, the open issue is corrected; a closed one stays closed. */
-export async function tellUses(items, today, context, { github, label, wait }) {
-	if (!items.length) return [];
+/** Opens the issue of each finding once. When the publisher moved the day, the open issue is corrected; a closed one stays closed. */
+export async function tellUses(findings, today, context, { github, label, wait }) {
+	if (!findings.length) return [];
 	const existing = await everyIssue(github, label);
-	const told = [];
-	for (const item of items) {
-		const issue = issueOfUse(item, today, context);
-		const known = existing.find((e) => e.body?.includes(markOf(item.key)));
-		const moved = known && known.state === 'open' && item.kind !== 'price' && !known.title.endsWith(` on ${item.date}`);
+	const done = [];
+	for (const finding of findings) {
+		const issue = issueOf(finding, today, context);
+		const known = existing.find((e) => e.body?.includes(markOf(finding.fact)));
+		const moved = known && known.state === 'open' && finding.ends && !known.title.endsWith(` on ${finding.from}`);
 		if (known && !moved) continue;
-		if (told.length) await wait();
+		if (done.length) await wait();
 		if (moved) {
 			const before = known.title.slice(-10);
 			await github(`/issues/${known.number}`, { method: 'PATCH', body: JSON.stringify(issue) });
-			await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `The day moved from ${before} to ${item.date}.` }) });
+			await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `The day moved from ${before} to ${finding.from}.` }) });
 		} else {
 			await github('/issues', { method: 'POST', body: JSON.stringify({ ...issue, labels: [label] }) });
 		}
-		told.push(`${moved ? 'moved' : 'opened'}: ${issue.title}`);
+		done.push(`${moved ? 'moved' : 'opened'}: ${issue.title}`);
 	}
-	return told;
+	return done;
 }
 
-const cell = (text) => String(text).replaceAll('|', '\\|');
-
-/** The job summary: a table of what has a date, or one line that says nothing has; then what was left aside. */
-export function summaryOfUses({ items, aside, filesRead, within }) {
-	const lines = [];
-	if (items.length) {
-		lines.push('| Date | Days | Used here | Where | Replacement |', '| --- | --- | --- | --- | --- |');
-		for (const i of items) lines.push(`| ${i.date} | ${i.days} | [${cell(i.name)}](${i.page})${i.moves ? `, costs more: ${cell(movesInWords(i.moves))}` : ''} | ${cell(i.places.slice(0, 3).map((p) => `${p.path}:${p.line}`).join(', '))}${i.places.length > 3 ? `, ${i.places.length - 3} more` : ''} | ${cell(i.replacement ?? '')} |`);
-	} else {
-		lines.push(`Nothing to report: in ${plural(filesRead, 'file')} read, no model, runtime, system, database or framework found with an end date in the next ${plural(within, 'day')}.`);
-	}
-	if (aside.length) {
-		lines.push('', `Left aside, no issue opened (${aside.length}):`, '');
-		for (const a of aside.slice(0, PLACES_MAX)) lines.push(`- ${a.id}, ${a.path}:${a.line}: ${a.reason}`);
-		if (aside.length > PLACES_MAX) lines.push(`- and ${aside.length - PLACES_MAX} more`);
-	}
-	return `${lines.join('\n')}\n`;
-}
-
-/** One pass over the repository; returns what the step outputs. */
+/** One pass over the repository: the findings, what is left as it is with the reason, and the issues opened. */
 export async function scan(inputs, vars, { fetch: send, github, label, now, wait, userAgent }) {
 	const { within, ignore, root } = readScanInputs(vars);
 	const today = now.toISOString().slice(0, 10);
 	const files = trackedFiles(root, ignore);
 	const { found, aside } = await datedUses(files, today, { fetch: send, userAgent });
-	const items = found.filter((i) => i.days <= within);
-	const near = aside.filter((a) => daysTo(a.date, today) <= within);
+	const findings = found.filter((i) => i.days <= within).map(findingOf);
+	const near = aside.filter((a) => daysTo(a.date, today) <= within).map(({ id, path: file, line, reason }) => ({ fact: id, path: file, line, reason }));
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '' };
-	const told = inputs.issue ? await tellUses(items, today, context, { github, label, wait }) : [];
-	const changes = items.map(({ kind, name, date, days, moves, replacement, page, proof, places }) => ({ kind, name, date, days, ...(moves && { moves }), replacement, page, proof, places }));
-	return { changed: items.length > 0, changes, opened: told, summary: summaryOfUses({ items, aside: near, filesRead: files.length, within }), failed: inputs.failOnChange && items.length > 0 };
+	const opened = inputs.issue ? await tellUses(findings, today, context, { github, label, wait }) : [];
+	return { findings, aside: near, opened, filesRead: files.length };
 }

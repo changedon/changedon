@@ -1,28 +1,20 @@
-name: ChangedOn register watch
-description: Opens one issue per AI model, runtime, image, database or framework your repository uses that is about to end or costs more.
+name: ChangedOn public facts
+description: Keeps the public facts written in your repository true: AI models, versions near their end, rates, amounts and dates.
 author: ChangedOn
 branding:
-  icon: bell
+  icon: check-circle
   color: red
 inputs:
-  source:
-    description: Leave empty to read your repository. Or watch public registers instead, by identifier of changedon.com, e.g. amf-psan, separated by commas or new lines (10 at most).
-    required: false
-    default: ""
   within:
-    description: Without a source, how many days before the end date the issue opens, 0 to 730.
+    description: How many days before the end of a model or a version the issue opens, 0 to 730.
     required: false
     default: "180"
   ignore:
-    description: Without a source, paths not to read, separated by commas or new lines. A folder, a file, or a pattern with * and **.
+    description: Paths not to read, separated by commas or new lines. A folder, a file, or a pattern with * and **.
     required: false
     default: ""
-  days:
-    description: With a source, how many days back to look, 1 to 30. Give the interval of your schedule.
-    required: false
-    default: "1"
   issue:
-    description: 'Open the issues in this repository (needs "issues: write"). One per model, version, price rise or register change day, never twice. "false" also opens no pull request for the marked values (needs "contents: write" and "pull-requests: write").'
+    description: '"false" writes the job summary only: no issue, no pull request.'
     required: false
     default: "true"
   token:
@@ -30,15 +22,23 @@ inputs:
     required: false
     default: ${{ github.token }}
   fail-on-change:
-    description: Fail the job when there is something to report.
+    description: Fail the job when there is something to tell.
     required: false
     default: "false"
+  source:
+    description: Follow whole registers of changedon.com instead of the facts of your repository, by identifier, e.g. amf-psan, separated by commas or new lines (10 at most).
+    required: false
+    default: ""
+  days:
+    description: With a source, how many days back to look, 1 to 30. Give the interval of your schedule.
+    required: false
+    default: "1"
 outputs:
   changed:
-    description: '"true" when there is something to report.'
+    description: '"true" when there is something to tell.'
     value: ${{ steps.watch.outputs.changed }}
   changes:
-    description: "JSON list. Without a source: kind, name, date, days, replacement, page, proof, places; for a marked value: kind, reference, name, publisher, value, from, announced, page, proof, places with old and new. With one: source, name, publisher, date, added, modified, removed, page, proof."
+    description: "JSON list, one form for every fact: fact, name, publisher, old, new, from, announced, days, page, proof, gesture (issue or pull request), places. With a source: source, name, publisher, date, added, modified, removed, page, proof."
     value: ${{ steps.watch.outputs.changes }}
 runs:
   using: composite

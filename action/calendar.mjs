@@ -6,7 +6,7 @@ const OPENAI = 'ia-retraits-modeles-openai';
 const CLAUDE = 'ia-retraits-modeles-claude';
 const GOOGLE = 'ia-google-cloud-retraits';
 const HOSTS = { [OPENAI]: 'openai', [CLAUDE]: 'claude', [GOOGLE]: 'google-cloud' };
-const SELLERS = { openai: 'the OpenAI API', claude: 'the Claude API', 'google-cloud': 'Google Cloud' };
+const PUBLISHERS = { openai: 'OpenAI, read on endoflife.date', claude: 'Anthropic, read on endoflife.date', 'google-cloud': 'Google Cloud' };
 const LONGEST_WAIT_S = 60;
 const TRIES_MAX = 6;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -75,7 +75,7 @@ function replacementOf(source, id, rows) {
 	return named(rows.find((r) => r.name === id || aliasesOf(r).includes(id))?.['custom.recommendedReplacement']);
 }
 
-/** Every model with a retirement day, by identifier: { key, name, date, replacement, page, proof, host }. */
+/** Every model with a retirement day, by identifier: { key, name, publisher, date, replacement, page, proof, host }. */
 export async function modelDates(today, options) {
 	const scheduled = [];
 	let offset = 0;
@@ -91,7 +91,7 @@ export async function modelDates(today, options) {
 		const ahead = scheduled.filter((s) => s.source === source && s.id).map(({ id, date }) => ({ id, date }));
 		const dated = [...pastOf(source, rows, today), ...ahead];
 		for (const { id, date } of dated) {
-			const element = { key: `${source}/${id}`, kind: 'model', name: id, where: SELLERS[host], date, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${source}/`, proof, host };
+			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: PUBLISHERS[host], date, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${source}/`, proof, host };
 			for (const spelling of [id, ...spellingsOf(source, id, rows)]) models.set(spelling, element);
 		}
 	}
@@ -110,7 +110,7 @@ export async function rangeDates(product, options) {
 		if (!end) return null;
 		const [first, last] = [end.cycles[0], end.cycles.at(-1)];
 		const versions = first === last ? first : `${first} to ${last}`;
-		return { key: `${source}/${first === last ? first : `${first}-${last}`}`, kind: 'runtime', name: `${PRODUCTS[product]} ${versions}`, date: end.date, replacement: null, page: `https://changedon.com/${source}/`, proof };
+		return { key: `${source}/${first === last ? first : `${first}-${last}`}`, kind: 'runtime', name: `${PRODUCTS[product]} ${versions}`, publisher: 'endoflife.date', date: end.date, replacement: null, page: `https://changedon.com/${source}/`, proof };
 	};
 }
 
@@ -123,7 +123,7 @@ export async function runtimeDates(product, options) {
 		const cycle = row.name ?? row.cycle;
 		const date = product === 'aws-lambda' ? row.support : (row.eolFrom ?? row.eol);
 		if (!cycle || !DAY.test(date ?? '')) continue;
-		dates.set(cycle, { key: `${source}/${cycle}`, kind: product === 'aws-lambda' ? 'deprecation' : 'runtime', name: `${PRODUCTS[product]} ${cycle}`, date, replacement: null, page: `https://changedon.com/${source}/`, proof });
+		dates.set(cycle, { key: `${source}/${cycle}`, kind: product === 'aws-lambda' ? 'deprecation' : 'runtime', name: `${PRODUCTS[product]} ${cycle}`, publisher: 'endoflife.date', date, replacement: null, page: `https://changedon.com/${source}/`, proof });
 	}
 	return dates;
 }
