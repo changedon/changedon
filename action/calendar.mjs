@@ -9,7 +9,8 @@ const HOSTS = { [OPENAI]: 'openai', [CLAUDE]: 'claude', [GOOGLE]: 'google-cloud'
 const SELLERS = { openai: 'the OpenAI API', claude: 'the Claude API', 'google-cloud': 'Google Cloud' };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-async function ask(path, params, { fetch: send, userAgent }) {
+/** One answer of the API. */
+export async function ask(path, params, { fetch: send, userAgent }) {
 	const response = await send(`${API}/${path}?${new URLSearchParams(params)}`, { headers: { accept: 'application/json', 'user-agent': userAgent } });
 	const answer = await response.json();
 	if (!response.ok || answer.error) throw new Error(`${params.source ?? params.topic}: ${answer.error ?? `HTTP ${response.status}`}`);
@@ -17,12 +18,12 @@ async function ask(path, params, { fetch: send, userAgent }) {
 }
 
 /** Every row of a list, as objects, with the proof page of the version read. */
-export async function rowsOf(source, options) {
+export async function rowsOf(source, options, filter = {}) {
 	const rows = [];
 	let offset = 0;
 	let proof = null;
 	while (offset !== null) {
-		const page = await ask('get_source_rows', { source, limit: 100, offset }, options);
+		const page = await ask('get_source_rows', { source, limit: 100, offset, ...filter }, options);
 		if (!page.readable || !page.columns?.length) throw new Error(`${source}: its rows cannot be read today`);
 		rows.push(...page.rows.map((row) => Object.fromEntries(page.columns.map((column, i) => [column, row[i] ?? '']))));
 		proof = page.proof?.page ?? null;
