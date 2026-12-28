@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-This GitHub action reads your repository and opens one issue for each AI model or runtime it uses whose end date is past or less than 180 days away. The issue gives the file and line, the day, the days left, the replacement when the publisher names one, and the page the date was read on. No key, no account.
+This GitHub action reads your repository and opens one issue for each AI model or runtime it uses whose end date is past or less than 180 days away. The issue gives the file and line, the day, the days left, the replacement when the publisher names one, and the page the date was read on.
 
 ```yaml
 # .github/workflows/end-dates.yml
@@ -248,7 +248,7 @@ Client in [python/changedon](python/changedon), tools for LangChain in [python/l
 
 ## GitHub action
 
-On the GitHub Marketplace: [ChangedOn](https://github.com/marketplace/actions/changedon-register-watch). The workflow is at the top of this page.
+On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch). The workflow is at the top of this page.
 
 ### What it reads
 
@@ -269,10 +269,10 @@ The files are read on the runner. The requests to changedon.com carry the names 
 
 The job summary lists the retired models it saw and did not report, with the reason:
 
-- the date holds for another platform: Azure, Bedrock, OpenRouter, or the Gemini API when only Google Cloud gives a date;
-- the date holds for one version of the model and the code names another;
-- the publisher gives an earliest day ("not sooner than") and has announced no retirement;
-- the identifier is in a price table, a menu, a type, a comparison or a token counter.
+- the date holds for another platform: Azure, Bedrock, OpenRouter, or the Gemini API when only Google Cloud gives a date
+- the date holds for one version of the model and the code names another
+- the publisher gives an earliest day ("not sooner than") and has announced no retirement
+- the identifier is in a price table, a menu, a type, a comparison or a token counter
 
 Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not reported. Mistral models are not covered: no list kept here dates them.
 
