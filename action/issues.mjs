@@ -15,7 +15,8 @@ export async function everyIssue(github, label) {
 	const issues = [];
 	for (let page = 1; ; page += 1) {
 		const listed = await github(`/issues?state=all&labels=${label}&per_page=100&page=${page}`);
-		issues.push(...listed);
+		// GitHub lists the pull requests with the issues.
+		issues.push(...listed.filter((issue) => !issue.pull_request));
 		if (listed.length < 100) return issues;
 	}
 }
@@ -27,7 +28,7 @@ async function moveIssue(known, finding, issue, github) {
 	const [first] = issue.body.split('\n');
 	const lines = known.body.split('\n').map((line) => (line === `<!-- ends ${before} -->` ? whenMark(finding) : line.startsWith('**') && line.includes(before) ? first : line));
 	const body = lines.includes(whenMark(finding)) ? lines : [...lines, whenMark(finding)];
-	await github(`/issues/${known.number}`, { method: 'PATCH', body: JSON.stringify({ title: known.title.replace(before, now), body: body.join('\n') }) });
+	await github(`/issues/${known.number}`, { method: 'PATCH', body: JSON.stringify({ title: known.title.replace(/(?:ends|ended) (?=(?:on|in) )/, () => / (ends|ended) (?:on|in) /.exec(issue.title)[1] + ' ').replace(before, now), body: body.join('\n') }) });
 	await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: finding.precision ? `The publisher gives no day: ${before.slice(3)} becomes ${now.slice(3)}.` : `The day moved from ${before.slice(3)} to ${now.slice(3)}.` }) });
 }
 

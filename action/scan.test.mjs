@@ -338,3 +338,16 @@ test('a dry run shows the findings and calls GitHub for nothing', async (t) => {
 	assert.match(result.summary, /^Dry run: nothing is opened/);
 	assert.ok(there.asked.every((url) => url.hostname === 'changedon.com'));
 });
+
+test('a labelled pull request never stands for an issue, and a title says ends again when the day moves ahead', async (t) => {
+	const files = { 'a.py': 'model = "gpt-4o"\n' };
+	const copied = world();
+	await run(repository(t, files), copied);
+	const body = copied.issues[0].body;
+	const there = world({ issues: [{ number: 1, state: 'open', comments: [], title: 'mine', body, pull_request: {} }] });
+	await run(repository(t, files), there);
+	assert.equal(there.issues.length, 2);
+	const late = world({ issues: [{ number: 1, state: 'open', comments: [], title: 'gpt-4o ended on 2026-12-01', body: body.replaceAll('2027-01-14', '2026-12-01') }] });
+	await run(repository(t, files), late);
+	assert.equal(late.issues[0].title, 'gpt-4o ends on 2027-01-14');
+});
