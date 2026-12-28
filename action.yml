@@ -1,5 +1,5 @@
 name: ChangedOn register watch
-description: Reads your repository and opens one issue per AI model or runtime it uses that is about to be retired or unsupported.
+description: Opens one issue per AI model, runtime, image, database or framework your repository uses that is about to end or costs more.
 author: ChangedOn
 branding:
   icon: bell
@@ -22,7 +22,7 @@ inputs:
     required: false
     default: "1"
   issue:
-    description: 'Open the issues in this repository (needs "issues: write"). One per model, runtime or register change day, never twice. "false" also opens no pull request for the marked values (needs "contents: write" and "pull-requests: write").'
+    description: 'Open the issues in this repository (needs "issues: write"). One per model, version, price rise or register change day, never twice. "false" also opens no pull request for the marked values (needs "contents: write" and "pull-requests: write").'
     required: false
     default: "true"
   token:

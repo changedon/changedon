@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-This GitHub action reads your repository and opens one issue for each AI model or runtime it uses whose end date is past or less than 180 days away. The issue gives the file and line, the day, the days left, the replacement when the publisher names one, and the page the date was read on.
+This GitHub action reads your repository and opens one issue for each AI model, runtime, system image, database or framework it uses whose end date is past or less than 180 days away, and one when an AI model it calls costs more. The issue gives the file and line, the day, the replacement or the new price, and the page it was read on.
 
 ```yaml
 # .github/workflows/end-dates.yml
@@ -258,10 +258,14 @@ On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketp
 | Gemini, Veo and embedding identifiers in files that call Vertex AI | [Google Cloud](https://changedon.com/ia-google-cloud-retraits/) |
 | Node.js: `engines`, `.nvmrc`, `.node-version`, `node-version` in workflows | [Node.js](https://changedon.com/fin-support-nodejs/) |
 | Python: `.python-version`, `python-version` in workflows | [Python](https://changedon.com/fin-support-python/) |
-| `FROM` in Dockerfiles: node, python, debian, ubuntu, alpine, golang, ruby, dotnet | [end of life dates](https://changedon.com/topics/software-end-of-life/) |
+| `FROM` in Dockerfiles: node, python, golang, ruby, dotnet | [end of life dates](https://changedon.com/topics/software-end-of-life/) |
+| Alpine, Debian and Ubuntu, by the image or the end of its tag (`python:3.11-slim-bullseye` is Debian 11) | the same |
+| PostgreSQL, MySQL, MariaDB, Redis and MongoDB images in Dockerfiles, compose files and workflows | the same |
+| Django, Rails, Angular, Laravel, Spring Boot and .NET in their manifests | the same |
+| Prices of the OpenAI, Claude and Gemini models called | [models.dev](https://changedon.com/ia-modeles-models-dev/), when [LiteLLM](https://changedon.com/ia-prix-modeles-litellm/) gives the same new price |
 | AWS Lambda runtimes, by the day AWS deprecates them | [AWS Lambda](https://changedon.com/fin-support-aws-lambda/) |
 
-One issue per model or version, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
+One issue per model, version or price rise, whatever the number of files, and never a second one. A price that falls is not told. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
 
 The files are read on the runner. The requests to changedon.com carry the names of the lists above and the references you marked, never your values.
 
@@ -321,16 +325,17 @@ Template repository, with a pull request and a draft it opened: [marked-value-up
 
 ### What it leaves aside
 
-The job summary lists the retired models it saw and did not report, with the reason:
+The job summary lists the retired models it saw and did not report, with the reason, among them:
 
 - the date holds for another platform: Azure, Bedrock, OpenRouter, or the Gemini API when only Google Cloud gives a date
 - the date holds for one version of the model and the code names another
 - the publisher gives an earliest day ("not sooner than") and has announced no retirement
-- the identifier is in a price table, a menu, a type, a comparison or a token counter
+- the identifier is in a price table, a menu, a type, a comparison, a token counter, a trace or an example
+- in code, the line does not say that it is a model called
 
-Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not reported. Mistral models are not covered: no list kept here dates them.
+Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not reported. A version that covers several releases, such as `mongo:6`, is reported once all of them have ended. Mistral models are not covered: no list kept here dates them.
 
-On three public repositories the rules had not been tuned on (storm, kotaemon and OpenHands, 28 December 2026), it reported 10 models and versions: 7 were in use, 3 were not. The two causes were then corrected.
+Measured on 28 December 2026 on six public repositories the rules had not been tuned on (Roo-Code, goose, Langchain-Chatchat, firecrawl, graphrag and Perplexica): it reported 24 models and versions, 22 were in use, 2 were not. It took several rounds of corrections on other repositories to get there, and mistakes were most frequent in Rust and Go. No price of these three publishers has changed since ChangedOn started to keep them on 19 December 2026: the price issue has only been tried on made-up rises.
 
 For AI models alone, [Sunset](https://github.com/AppliedBenchmark/sunset) covers more platforms, Azure, Bedrock and Mistral among them, and comments on pull requests.
 

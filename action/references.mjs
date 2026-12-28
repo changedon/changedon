@@ -1,7 +1,9 @@
 // Finds, in the text of a file, the AI models it calls and the runtimes it declares. Pure functions: no file, no network.
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
+import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|([^/]*[-_])?fixtures?|testdata|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)(tests?[-_][^/]*|conftest\.py|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|stories)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
 const DOCKERFILE = /(^|\/)(Dockerfile|Containerfile)(\.[^/]+)?$|\.dockerfile$/i;
@@ -9,52 +11,86 @@ const PLAIN_VALUES = /\.(ya?ml|toml|ini|cfg|conf|properties|sh|bash)$/i;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 
 /** Tells whether a path is read: tests, documentation, vendored and lock files, recorded results, migrations and token counters are not. */
-export const isRead = (path) => !NOT_READ.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
+export const isRead = (path) => !NOT_READ.test(path) && !TEST_CLASSES.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
-const OWN_PREFIX = { openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
-const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade/i;
+const OWN_PREFIX = { 'gemini-api': /^(gemini\/|google_genai:|google\/|models\/)$/, openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
+const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|gateway\./i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
-const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|display_?name|description|example|examples|placeholder)['"]?\s*[:=]\s*$/i;
+const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|display_?name|description|example|examples|placeholder|generation|family)['"]?\s*[:=]\s*$/i;
 const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
 const MODEL_WORD = /model/i;
-const TOKEN_COUNT = /tiktoken|token_?counter|count_?tokens/i;
+const CALL_WORD = /model|llm|engine|chat|claude|openai|gpt|whisper|tts|speech|voice|image|embed|transcri|complet|generat|judge/i;
+const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)\w*tokens?|tokens?_?(size|count|len)|token_?model|tokenizer/i;
+const RECORD = /(metadata|log(ger|ging)?|tracking|analytics|posthog\w*)\W*[=:(]?\s*[[{(]+\s*$/i;
+const SAMPLE = /(samples?|examples?|fixtures?|mocks?|dry_?run\w*|previews?|placeholders?|demo_?data)\W*[=:(]?\s*[[{(]+\s*$/i;
+const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
+const EXAMPLES = /examples?['"]?\s*[:=(]/i;
+const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|(starts|ends)_?with|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
+const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
+const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
 const CATALOGUE_FROM = 9;
+const CATALOGUE_IN_CODE_FROM = 6;
+const LISTED_FROM = 5;
 
 const isComment = (before) => /^\s*(\/\/|#|\*|\/\*|--|<!--|;)/.test(before) || /(^|[^:])\/\/|\s#\s/.test(before);
 
+/** The innermost bracket still open: "[", "{", "(" for a call and "tuple" for a group of values. */
 function openBracket(before) {
 	const open = [];
-	for (const c of before) {
-		if ('([{'.includes(c)) open.push(c);
+	for (const [index, c] of [...before].entries()) {
+		if (c === '(') open.push(/[\w\])]$/.test(before.slice(0, index)) ? '(' : 'tuple');
+		else if ('[{'.includes(c)) open.push(c);
 		else if (')]}'.includes(c)) open.pop();
 	}
 	return open.at(-1) ?? '';
 }
 
+/** Whether a value stands among others in a list, a tuple or a set. */
+function amongOthers(before, after) {
+	const bracket = openBracket(before);
+	if (bracket === '[') return /[[,]\s*$/.test(before);
+	return ['{', 'tuple'].includes(bracket) && /[({,]\s*$/.test(before) && /^\s*[,})]/.test(after) && (/,\s*$/.test(before) || /^\s*,/.test(after));
+}
+
 /** Why a known identifier at this place of a line is not a call, or null when it is the value the code uses. */
 function listedOnly(before, after) {
+	if (/\btest_/i.test(before)) return 'the model of a test';
 	if (IN_A_TEXT.test(before)) return 'an example in a text';
+	if (ATTRIBUTE_KEY.test(before)) return 'an attribute of a trace, not a call';
+	if (/deployment/i.test(before)) return 'the name of a deployment, not of a model';
 	if (SAID_OLD.test(before)) return 'already marked as retired in the code';
-	if (NAMES_ONLY.test(before)) return 'named, not called';
+	if (/\b(assert|expect)\w*!?\s*[.(]/.test(before)) return 'checked by a test';
+	if (NAMES_ONLY.test(before) || PREFIX_TEST.test(before)) return 'named, not called';
 	if (/^\s*(==|!=|(not\s+)?in\b)/.test(after)) return 'named, not called';
 	if (/[^|]\|\s*$/.test(before) || /^\s*\|\s*['"]/.test(after)) return 'part of a type';
 	if (/^\s*:/.test(after) && !/\?\s*$/.test(before)) return 'key of a table';
+	if (/['"][\w./-]*\d[\w./-]*['"]\s*:\s*$/.test(before)) return 'named, not called';
 	if (LISTING_KEY.test(before)) return 'entry of a list of models';
-	if (openBracket(before) === '[' && /[[,]\s*$/.test(before)) return 'entry of a list of models';
-	if (!before.trim()) return 'entry of a list of models';
+	if (amongOthers(before, after)) return 'entry of a list of models';
+	if (/^\s*(['"`][^'"`]*['"`]\s*,\s*)*$/.test(before)) return 'entry of a list of models';
 	return null;
 }
 
 const SHELL_DEFAULT = /\$\{\w+: $/;
 
+/** Whether a quote at this place of a line opens inside another text. */
+function insideText(line, index) {
+	let open = null;
+	for (let i = 0; i < index; i += 1) {
+		if (line[i] === '\\') i += 1;
+		else if (open) open = line[i] === open ? null : open;
+		else if ('"\'`'.includes(line[i])) open = line[i];
+	}
+	return open !== null;
+}
+
 /** The identifier as a whole value: quoted, or the bare value of a configuration file. */
 function valueAt(line, start, end, plain) {
 	const quote = line[start - 1];
-	const inAnotherString = quote !== '"' && line.slice(0, start).replace(/\\./g, '').split('"').length % 2 === 0;
-	if (inAnotherString && ['`', "'"].includes(quote)) return null;
+	if (['"', "'", '`'].includes(quote) && insideText(line, start - 1)) return null;
 	if (['"', "'", '`'].includes(quote) && line[end] === quote) return { before: line.slice(0, start - 1), after: line.slice(end + 1) };
 	const before = line.slice(0, start);
 	const after = line.slice(end);
@@ -67,8 +103,9 @@ const USED_AFTER = /([=:(,?]|\|\||&&|=>|\breturn|\belse|\bor|\bdefault|^\s*-)\s*
 
 function hostOf(prefix, model, text) {
 	if (prefix && !OWN_PREFIX[model.host].test(prefix)) return 'called through another platform, whose dates differ';
-	if (model.host !== 'google-cloud') return !prefix && OTHER_HOST.test(text) ? 'the file also names another platform, whose dates differ' : null;
+	if (['openai', 'claude'].includes(model.host)) return !prefix.endsWith(':') && OTHER_HOST.test(text) ? 'the file also names another platform, whose dates differ' : null;
 	if (prefix) return null;
+	if (model.host === 'gemini-api') return ON_GEMINI_API.test(text) && !ON_VERTEX.test(text) ? null : 'the file does not say it calls the Gemini API';
 	return ON_VERTEX.test(text) && !ON_GEMINI_API.test(text) ? null : 'the date holds for Google Cloud, not for the Gemini API';
 }
 
@@ -91,7 +128,8 @@ function readLine(written, plain, models, text) {
 		const { model, prefix } = known;
 		const id = match[0].slice(prefix.length);
 		if (!/[-.@]/.test(id) && !MODEL_WORD.test(place.before)) continue;
-		const reason = listedOnly(place.before, place.after) ?? hostOf(prefix, model, text);
+		const unsaid = !plain && !CALL_WORD.test(place.before) ? 'the line does not say it is a model called' : null;
+		const reason = listedOnly(place.before, place.after) ?? hostOf(prefix, model, text) ?? unsaid;
 		if (!reason && !USED_AFTER.test(place.before)) continue;
 		found.push({ id, element: model, reason });
 	}
@@ -111,22 +149,82 @@ function withoutDocstrings(text) {
 	});
 }
 
+/** The lines of a JavaScript file, emptied inside a template that spans several lines: they hold texts and prompts, not calls. */
+function withoutTemplates(text) {
+	let open = false;
+	return text.split('\n').map((line) => {
+		const inside = open;
+		const marks = isComment(line) ? 0 : line.replace(/\\./g, '').split('`').length - 1;
+		if (marks % 2) open = !open;
+		return inside ? '' : line;
+	});
+}
+
+/** The lines of a Rust file, emptied from its test module on. */
+function withoutRustTests(text) {
+	const lines = text.split('\n');
+	const from = lines.findIndex((line) => /^\s*#\[cfg\((all\()?test\b/.test(line));
+	return from < 0 ? lines : lines.map((line, index) => (index < from ? line : ''));
+}
+
+function linesOf(path, text) {
+	if (/\.rs$/.test(path)) return withoutRustTests(text);
+	if (/\.py$/.test(path)) return withoutDocstrings(text);
+	return /\.([cm]?[jt]s|[jt]sx|vue|svelte|astro)$/.test(path) ? withoutTemplates(text) : text.split('\n');
+}
+
+/** Whether a source file gives many values to the same key of a model: it describes a choice of models. */
+function listsModels(lines) {
+	const values = new Map();
+	for (const line of lines) {
+		for (const [, key, value] of line.matchAll(/(?:^|[{,\s])['"]?(\w*(?:model|id|name)\w*)['"]?\s*:\s*['"]([\w@./:-]*\d[\w@./:-]*)['"]/gi)) {
+			values.set(key, (values.get(key) ?? new Set()).add(value));
+		}
+	}
+	return [...values.values()].some((found) => found.size >= LISTED_FROM);
+}
+
+const indentOf = (line) => line.length - line.trimStart().length;
+
+/** The lines that open the blocks around a line, the closest first. */
+function blocksAround(lines, index) {
+	const openings = [];
+	let indent = indentOf(lines[index]);
+	for (let i = index - 1; i >= 0 && indent > 0; i -= 1) {
+		const line = lines[i];
+		if (!line.trim() || line.trim() === '{' || indentOf(line) >= indent) continue;
+		openings.push(line);
+		indent = indentOf(line);
+	}
+	return openings;
+}
+
 /** The dated models a file calls. `models` maps an identifier to its dated element. */
 export function modelsIn(path, text, models) {
 	const plain = PLAIN_VALUES.test(path) || ENV.test(path) || DOCKERFILE.test(path);
-	const lines = /\.py$/.test(path) ? withoutDocstrings(text) : text.split('\n');
+	const lines = linesOf(path, text);
 	const countsTokens = (index) => TOKEN_COUNT.test(lines.slice(Math.max(0, index - 5), index + 1).join('\n'));
+	const exemplifies = (index) => EXAMPLES.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
+	const inside = (index, pattern) => blocksAround(lines, index).some((opening) => pattern.test(opening));
+	const recorded = (index) => inside(index, RECORD);
+	const sampled = (index) => inside(index, SAMPLE);
+	const enumerated = (index) => inside(index, /\benum\b/i) || /^\s*case\s+\w+\s*=/.test(lines[index]);
+	const traced = (index) => recorded(index) || TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
+	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
+	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models'], [sampled, 'an example in a text']];
+	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];
-		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? (countsTokens(index) ? 'used to count tokens' : null) }));
+		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? whyNot(index) }));
 	});
-	const catalogue = new Set(all.map((f) => f.id)).size >= CATALOGUE_FROM;
+	const settings = plain || /\.json$/.test(path);
+	const catalogue = new Set(all.map((f) => f.id)).size >= (settings ? CATALOGUE_FROM : CATALOGUE_IN_CODE_FROM) || (!settings && listsModels(lines));
 	const judged = catalogue ? all.map((f) => ({ ...f, reason: f.reason ?? 'the file is a catalogue of models' })) : all;
 	return { used: judged.filter((f) => !f.reason), aside: judged.filter((f) => f.reason) };
 }
 
-const IMAGES = { node: 'nodejs', python: 'python', debian: 'debian', ubuntu: 'ubuntu', alpine: 'alpine-linux', golang: 'go', ruby: 'ruby', 'dotnet/aspnet': 'dotnet', 'dotnet/runtime': 'dotnet', 'dotnet/sdk': 'dotnet' };
-const MAJOR_ONLY = new Set(['nodejs', 'debian']);
+const IMAGES = { node: 'nodejs', python: 'python', golang: 'go', ruby: 'ruby', 'dotnet/aspnet': 'dotnet', 'dotnet/runtime': 'dotnet', 'dotnet/sdk': 'dotnet' };
+const MAJOR_ONLY = new Set(['nodejs']);
 
 /** The release cycle of a version: 20.11.1 is 20 for Node.js, 3.9.7 is 3.9 for Python; null when the version is not written. */
 export function cycleOf(product, version) {
