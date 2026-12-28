@@ -438,13 +438,25 @@ The action installs nothing and calls no other action: it is the JavaScript of [
 
 ### Anywhere else
 
-The same reading runs from a command, with no GitHub in it, from the next release of the npm package:
+The same reading runs from a command, with no GitHub in it:
 
 ```sh
-npx -y changedon check --format text
+npx --yes changedon check
 ```
 
-`--format sarif` for code scanning, `json`, `markdown` or `gitlab-codequality`. All the options: [client/README.md](client/README.md).
+`--format sarif`, `json`, `markdown` or `gitlab-codequality`, and `--fail-on-finding` to stop the build. All the options: [client/README.md](client/README.md#check-a-repository). It needs Node.js 18.11 or later, git, and the files checked out.
+
+- **Jenkins**, a stage of a declarative pipeline, run on Jenkins 2.580.3:
+
+  ```groovy
+  stage('Public facts') {
+    steps {
+      sh 'npx --yes changedon check'
+    }
+  }
+  ```
+
+- **GitLab**: a [CI/CD component](https://gitlab.com/changedon/public-facts) with issues and merge requests, on trial, no version released yet.
 
 ### Other tools
 
