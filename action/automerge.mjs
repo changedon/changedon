@@ -32,9 +32,9 @@ export function withSection(body, said, { first, last, commit }) {
 	return SECTION.test(body ?? '') ? body.replace(SECTION, () => section) : `${body ?? ''}${section}`;
 }
 
-/** The days in a row the value was read, this run included: a day missed, or a value not in force yet, starts them again. */
-export function readingsOf(memory, { lastRead, every }, announced) {
-	if (announced || !lastRead) return { first: null, last: null };
+/** The days in a row the value was read, this run included: a day missed, a relay, or a value not in force yet, starts them again. */
+export function readingsOf(memory, { lastRead, every, isPublisher = true }, announced) {
+	if (announced || !lastRead || !isPublisher) return { first: null, last: null };
 	const isNext = memory?.last && lastRead >= memory.last && daysBetween(memory.last, lastRead) <= every;
 	return { first: isNext ? memory.first : lastRead, last: lastRead };
 }
@@ -73,13 +73,20 @@ const RUNNING = new Set(['PENDING', 'EXPECTED']);
 
 const stateIn = ({ status, conclusion }) => (status === 'COMPLETED' ? conclusion : 'PENDING');
 
+/** A later run of a workflow, with the red or unfinished checks of the one before that it did not run again. */
+function replacing(before, suite) {
+	const again = new Set(suite.checkRuns.nodes.filter((run) => !SILENT.has(stateIn(run))).map((run) => run.name));
+	const left = (before?.checkRuns.nodes ?? []).filter((run) => !again.has(run.name) && !GREEN.has(stateIn(run)) && !SILENT.has(stateIn(run)));
+	return left.length ? { ...suite, checkRuns: { ...suite.checkRuns, nodes: [...suite.checkRuns.nodes, ...left] } } : suite;
+}
+
 /** The last run of each workflow for each event, a skipped one never hiding another; the ones kept for an approval have not run. */
 function lastSuites(suites) {
 	const last = new Map();
 	const isHeld = (suite) => suite.conclusion === 'ACTION_REQUIRED' && suite.workflowRun;
 	for (const suite of suites.filter((s) => !isHeld(s)).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))) {
 		const key = suite.workflowRun ? `${suite.workflowRun.workflow.databaseId} ${suite.workflowRun.event}` : suite;
-		if (!last.has(key) || !SILENT.has(stateIn(suite))) last.set(key, suite);
+		if (!last.has(key) || !SILENT.has(stateIn(suite))) last.set(key, replacing(last.get(key), suite));
 	}
 	return { last: [...last.values()], held: suites.filter(isHeld).map((suite) => suite.workflowRun.workflow) };
 }
@@ -96,7 +103,7 @@ export function checksOf(suites, statuses = []) {
 		const name = suite.workflowRun?.workflow.name;
 		if (name && !GREEN.has(stateIn(suite))) sort(name, stateIn(suite));
 	}
-	const ran = new Set(last.map((suite) => suite.workflowRun?.workflow.databaseId));
+	const ran = new Set(last.filter((suite) => !SILENT.has(stateIn(suite))).map((suite) => suite.workflowRun?.workflow.databaseId));
 	sorted.held = [...new Set(held.filter((workflow) => !ran.has(workflow.databaseId)).map((workflow) => workflow.name))];
 	return { ...sorted, hasHeld: held.length > 0 };
 }
@@ -119,6 +126,7 @@ const PAGE = 100;
 const STATE = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
 	squashMergeAllowed mergeCommitAllowed
 	pullRequest(number: $number) { headRefOid isDraft mergeStateStatus reviewDecision
+		timelineItems(last: 1, itemTypes: READY_FOR_REVIEW_EVENT) { nodes { ... on ReadyForReviewEvent { createdAt } } }
 		commits(last: 1) { totalCount nodes { commit { oid committedDate
 			status { contexts { context state } }
 			checkSuites(first: ${PAGE}) { totalCount nodes { createdAt status conclusion workflowRun { event workflow { databaseId name } }
@@ -154,14 +162,16 @@ export function traceOf(change, { first, last }) {
 
 /** Merges when nothing stands in the way; else says what does. */
 async function mergeUnless(pull, change, memory, context) {
-	const { github, inputs, origin, base, now, today } = context;
+	const { github, inputs, origin, base, now, today, undone } = context;
+	if (undone) return `#${undone} already merged this change and the old value is back: someone may have undone it on purpose`;
 	const refusal = gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(memory, inputs.automergeDays);
 	if (refusal) return refusal;
 	if (pull.base.ref !== base) return `it targets ${pull.base.ref}, not ${base}`;
 	const state = await stateOf(pull.number, context);
 	const [{ commit }] = state.commits.nodes;
 	if (state.headRefOid !== memory.commit || commit.oid !== memory.commit || state.commits.totalCount !== 1) return OTHER_COMMITS;
-	if (now - Date.parse(commit.committedDate) < AGE_MIN_MS) return 'it was written less than an hour ago, and a check may not have started; the next run looks again';
+	const since = Math.max(...[commit.committedDate, ...state.timelineItems.nodes.map((ready) => ready.createdAt)].map((time) => Date.parse(time)));
+	if (now - since < AGE_MIN_MS) return 'it was written, or left its draft, less than an hour ago, and a check may not have started; the next run looks again';
 	if (state.isDraft) return 'it is a draft';
 	const { checkSuites: suites } = commit;
 	if ([suites, ...suites.nodes.map((suite) => suite.checkRuns)].some(({ totalCount }) => totalCount > PAGE)) return 'it has more checks than are read';

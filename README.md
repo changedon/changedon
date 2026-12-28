@@ -79,7 +79,7 @@ jobs:
       - uses: changedon/changedon@v1.0.1
 ```
 
-The last release, `v1.0.1`, tells the end of AI models, Node.js, Python, AWS Lambda runtimes and base images. The rest of this section, marks included, is on trial and comes with the next release.
+The last release, `v1.0.1`, tells the end of AI models, Node.js, Python, AWS Lambda runtimes and base images. The rest of this section is on trial and comes with the next release: for the marks, the pull requests and the automatic merge, write `uses: changedon/changedon@main` until then.
 
 - **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
 - **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request once you [turn them on](#mark-a-fact), and in the job summary until then.
@@ -353,7 +353,7 @@ Off by default. With `automerge: true`, the pull request of a marked value or li
 3. The same value was read at the publisher two days in a row (`automerge-days`).
 4. The gap with the old value is 20 % at most (`automerge-max-gap`), and a list loses at most a quarter of its lines.
 
-Otherwise it stays a pull request to read, and its text says which one is missing. An issue never merges, nor does a day written alone. The pull request, and the merge commit unless your repository only rebases, keep the old value, the new one, the days it was read and the proof page.
+Otherwise it stays a pull request to read, and its text names the first one that is missing. An issue never merges, nor does a day written alone, nor a change that already merged once and was undone. The pull request, and the merge commit unless your repository only rebases, keep the old value, the new one, the days it was read and the proof page.
 
 ```yaml
 permissions:
@@ -370,11 +370,11 @@ steps:
       automerge: true
 ```
 
-Run it every day: when the publisher is read daily, a day without a reading starts the count again. The merge is made by a later run, an hour at least after the last commit of the pull request. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges.
+Run it every day, for example with `cron: "40 9 * * *"`: when the publisher is read daily, a day without a reading starts the count again. For a source read every week, the days between two readings count. The merge is made by a later run, an hour at least after the last commit of the pull request. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges. Put them on the default branch first: a pull request opened before them does not have them until its branch is updated.
 
 [Renovate](https://docs.renovatebot.com/key-concepts/automerge/) refuses to merge without passing checks and by default hands the merge to GitHub. [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) needs a workflow that calls `gh pr merge --auto`. Both rely on the [auto-merge of GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request), which has to be allowed in the settings, asks for a paid plan on a private repository, and waits only for the checks your branch protection requires. This action merges by itself instead, once every check has ended and none is red, so it needs neither the setting nor the protection; a protection you have still applies.
 
-GitHub [holds the workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) of a pull request opened with the default token until someone approves them, and starts none after a merge made with it. Give `token` a token of your own, or start your checks from the same job with `gh workflow run <file> --ref <branch>`, which needs `actions: write`.
+GitHub [holds the workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) of a pull request opened with the default token until someone approves them, and starts none after a merge made with it. Give `token` a token of your own, or start your checks from the same job with `gh workflow run <file> --ref <branch>`, which needs `actions: write` for the job and `workflow_dispatch` in the file of the checks. The branch is `changedon/<reference>/<new value>`, such as `changedon/fr-aah-maximum/1041.59`.
 
 ### Mark a list
 

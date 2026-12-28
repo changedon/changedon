@@ -1,7 +1,7 @@
 // Opens one pull request per marked fact that changed. What the marks call for is read by client/src/check, the core shared with "changedon check".
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { automerge, memoryOf, OTHER_COMMITS, readingsOf } from './automerge.mjs';
+import { automerge, memoryOf, OTHER_COMMITS, readingsOf, withSection } from './automerge.mjs';
 import { safeGit } from '../client/src/check/files.mjs';
 import { code, WRITTEN_MAX, told } from '../client/src/check/finding.mjs';
 import { edited } from '../client/src/check/marked.mjs';
@@ -125,7 +125,8 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	const pull = pullOf(change, today);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
-	if (open) return { number: open.number, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github))) };
+	const undone = known.find((p) => p.merged_at && isSameChange(p, change))?.number;
+	if (open) return { number: open.number, undone, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github))) };
 	const settled = known.find((p) => !p.merged_at && isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was closed: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
@@ -133,7 +134,7 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	await github('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
 	try {
 		const opened = await github('/pulls', { ...pull, head: branch, base, draft: change.announced });
-		return { said: `opened: #${opened.number} ${pull.title}`, number: opened.number, commit: commit.sha };
+		return { said: `opened: #${opened.number} ${pull.title}`, number: opened.number, undone, commit: commit.sha };
 	} catch (error) {
 		await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 		if (change.announced && error.status === 422) return { aside: `${change.new} is announced for ${change.from}; no draft pull request in this repository, it will be proposed that day` };
@@ -169,14 +170,17 @@ async function upToDate(pull, change, written, context) {
 }
 
 /** Merges the pull request of a change when nothing stands in the way, or tells what does. */
-async function mergeOrTell({ number, commit: written }, change, context) {
+async function mergeOrTell({ number, undone, commit: written }, change, context) {
 	const pull = await context.github(`/pulls/${number}`);
 	const origin = await context.reader.origin(change.source);
 	const memory = memoryOf(pull.body);
 	const current = await upToDate(pull, change, written, context);
-	if (!current) return { aside: `#${number} is not merged by itself: ${OTHER_COMMITS}` };
+	if (!current) {
+		if (memory) await context.github(`/pulls/${number}`, { body: withSection(pull.body, `Not merged by itself: ${OTHER_COMMITS}.`, memory) }, 'PATCH');
+		return { aside: `#${number} is not merged by itself: ${OTHER_COMMITS}` };
+	}
 	const readings = readingsOf(written ? null : memory, origin, change.announced);
-	const done = await automerge(current.pull, change, { ...readings, commit: current.commit }, { ...context, origin });
+	const done = await automerge(current.pull, change, { ...readings, commit: current.commit }, { ...context, origin, undone });
 	if (done.isMerged) await context.github(`/git/refs/heads/${branchOf(change)}`, null, 'DELETE').catch(() => {});
 	return done;
 }
