@@ -1,6 +1,6 @@
 {
   "name": "changedon",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Daily change history of public registers and open data sets: what changed, on which day, with the SHA-256 of each version. Client, CLI and MCP server for changedon.com.",
   "keywords": [
     "mcp",
@@ -12,7 +12,10 @@
     "diff",
     "regulators",
     "provenance",
-    "sha256"
+    "sha256",
+    "sarif",
+    "end-of-life",
+    "ci"
   ],
   "homepage": "https://changedon.com",
   "license": "MIT",
@@ -29,7 +32,7 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=18.11"
   },
   "mcpName": "com.changedon/changedon",
   "repository": {

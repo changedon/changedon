@@ -61,6 +61,33 @@ npx changedon check_value_presence --source amf-psan --value coinbase
 
 Arguments are `key=value`, `--key value`, or plain values in the order of the tool (`get_source_version source date`, `check_value_presence source value date`, `compare_source_days source from to`). Without `date`, `get_source_version`, `get_source_rows` and `check_value_presence` read the version kept today.
 
+## Check a repository
+
+```sh
+npx changedon check
+```
+
+Reads the tracked files of the git repository you are in and tells which public facts written in them changed, or will: an AI model or a version near its end, a value or a list marked `changedon: <reference>` that its publisher changed. Each finding gives the file and line, the old, the new, the day, the publisher and its page.
+
+| Option | Effect |
+| --- | --- |
+| `--format` | `text` (default), `json`, `sarif`, `gitlab-codequality` or `markdown` |
+| `--output <file>` | Writes there instead of the standard output |
+| `--within <days>` | How many days ahead to look for an end, 0 to 730, 180 by default |
+| `--ignore <path>` | A folder, a file or a pattern with `*` and `**` not to read; may be repeated |
+| `--fail-on-finding` | Exits with code 1 when there is something to tell |
+| `--fail-on-error` | Exits with code 1 when changedon.com could not be read |
+
+Without the last two options the exit code is 0, also when changedon.com does not answer: a warning goes to the standard error. A wrong option, or a folder that is not a git repository, gives 2.
+
+A tracked file over 1 MB is not read.
+
+Nothing is written in the repository and no code hosting platform is called. What leaves your machine is a list of requests to `https://changedon.com/api/v1/`: the names of public lists, among them one per product found (`fin-support-django` when a manifest names Django), and the references you wrote in your marks. Never a file, a path, a line, the value you hold or the name of the repository. As with any request, the server sees your IP address.
+
+How to mark a value: https://github.com/changedon/changedon#mark-a-fact
+
+In a GitLab CI/CD job, `changedon gitlab` does the same reading, writes a Code Quality report with `--report <file>`, and opens issues (`--issues`) and merge requests (`--merge-requests`) with the token in `CHANGEDON_GITLAB_TOKEN`: `npx changedon gitlab --help`.
+
 ## Library
 
 ```js
