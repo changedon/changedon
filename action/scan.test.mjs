@@ -46,11 +46,11 @@ const SCHEDULED = [
 ];
 
 /** changedon.com and GitHub answered from memory; `issues` is the state of the tracker, `asked` every address called. */
-function world({ scheduled = SCHEDULED, issues = [], precisions = {} } = {}) {
+function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [] } = {}) {
 	const asked = [];
 	const json = (value) => ({ ok: true, status: 200, json: async () => value });
 	const changedon = (url) => {
-		if (url.pathname.endsWith('/list_scheduled_changes')) return json({ result: { scheduled, sources_not_read: [], next_offset: null } });
+		if (url.pathname.endsWith('/list_scheduled_changes')) return json({ result: { scheduled, sources_not_read: unread.map((source) => ({ source, reason: 'not_read_row_by_row' })), next_offset: null } });
 		if (url.pathname.endsWith('/search_changes')) return json({ result: { rows: [], next_offset: null } });
 		const [columns, rows] = LISTS[url.searchParams.get('source')];
 		const offset = Number(url.searchParams.get('offset'));
@@ -105,6 +105,14 @@ test('a retired model opens one issue, with the line, the day, the replacement a
 	assert.match(body, /\| `gpt-4-turbo` \| `gpt-5\.6-sol` \|/);
 	assert.match(body, /The new one is named by the publisher/);
 	assert.match(body, /https:\/\/changedon\.com\/proof\/abc\//);
+});
+
+test('an unread list stops the reading only when the action uses it', async (t) => {
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n" });
+	assert.deepEqual(names(await run(root, world({ unread: ['ia-google-gemini-retraits'] }))), ['gpt-4o']);
+	const blind = await run(root, world({ unread: ['ia-retraits-modeles-openai'] }));
+	assert.deepEqual(names(blind), []);
+	assert.match(blind.unread.join(), /ia-retraits-modeles-openai: its dates cannot be read today/);
 });
 
 test('a second run opens nothing, and a closed issue stays closed', async (t) => {

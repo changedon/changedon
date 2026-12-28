@@ -89,7 +89,8 @@ export async function modelDates(today, options) {
 	let offset = 0;
 	while (offset !== null) {
 		const page = await ask('list_scheduled_changes', { topic: 'ai-models', kind: 'model_retirement', from: today, limit: 100, offset }, options);
-		if (page.sources_not_read?.length) throw new Error('ai-models: a retirement list cannot be read today');
+		const unread = page.sources_not_read?.find(({ source }) => HOSTS[source]);
+		if (unread) throw new Error(`${unread.source}: its dates cannot be read today`);
 		scheduled.push(...page.scheduled);
 		offset = page.next_offset ?? null;
 	}
