@@ -25,6 +25,8 @@ test('a model written in a trace, an answer, a text, a list or a token count is 
 	assert.deepEqual(used('write.py', 'result = write("Hello", deployment_name="gpt-4o")\n'), []);
 	assert.deepEqual(used('agent.rs', 'let m = "gpt-4o";\n#[cfg(test)]\nmod tests {\n  let c = p.for_model("gpt-4", w);\n}\n'), ['gpt-4o:1']);
 	assert.deepEqual(used('ticket.py', 'metadata = {\n    "title": title,\n    "model": "gpt-4",\n}\n'), []);
+	assert.deepEqual(used('Model.php', "enum Model: string\n{\n    case GPT4o = 'gpt-4o';\n}\n"), []);
+	assert.deepEqual(used('model.py', 'class Model(str, Enum):\n    GPT_4O = "gpt-4o"\n'), []);
 	assert.deepEqual(used('voice.py', '_OPENROUTER_MODEL = "openai/whisper-1"\n'), []);
 });
 

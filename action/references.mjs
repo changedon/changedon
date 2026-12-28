@@ -184,13 +184,12 @@ export function modelsIn(path, text, models) {
 	const lines = linesOf(path, text);
 	const countsTokens = (index) => TOKEN_COUNT.test(lines.slice(Math.max(0, index - 5), index + 1).join('\n'));
 	const exemplifies = (index) => EXAMPLES.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
-	const recorded = (index) => {
-		const opening = lines.slice(0, index).findLast((line) => line.trim() && indentOf(line) < indentOf(lines[index]));
-		return opening !== undefined && /[{(]\s*$/.test(opening) && RECORD.test(opening);
-	};
+	const openingOf = (index) => lines.slice(0, index).findLast((line) => line.trim() && line.trim() !== '{' && indentOf(line) < indentOf(lines[index])) ?? '';
+	const recorded = (index) => /[{(]\s*$/.test(openingOf(index)) && RECORD.test(openingOf(index));
+	const enumerated = (index) => /\benum\b/i.test(openingOf(index)) || /^\s*case\s+\w+\s*=/.test(lines[index]);
 	const traced = (index) => recorded(index) || TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
 	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
-	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call']];
+	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models']];
 	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];
