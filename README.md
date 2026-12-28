@@ -5,28 +5,35 @@
   </picture>
 </h1>
 
-This GitHub action reads your repository and opens one issue for each AI model, runtime, system image, database or framework it uses whose end date is past or less than 180 days away, and one when an AI model it calls costs more. The issue gives the file and line, the day, the replacement or the new price, and the page it was read on.
+This GitHub action keeps the public facts written in your repository true.
+
+A public fact is anything your code copied from a publisher who can change it: the name of an AI model, its price, the version of a runtime, a system, a database or a framework, a rate, an amount, a date, a list. When the publisher changes one, or gives the day it will, the action tells you the file and line, the old, the new, the day, the publisher and a proof page.
 
 ```yaml
-# .github/workflows/end-dates.yml
+# .github/workflows/public-facts.yml
 on:
   schedule:
     - cron: "40 9 * * 1"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   issues: write
+  pull-requests: write
 jobs:
-  end-dates:
+  public-facts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: changedon/changedon@v1.0.1
+      - uses: changedon/changedon@v1.0.2
 ```
 
-[What it reads, and what it leaves aside](#github-action)
+- **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
+- **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request.
+- **Nothing to tell, nothing opened.** What is not certain is left as it is, and the job summary says why.
 
-The dates come from ChangedOn, which keeps every version of the public registers it reads and tells which row changed, and on which day.
+[What it reads, how to mark, and its limits](#github-action)
+
+The facts come from ChangedOn, which keeps every version of the public registers it reads and tells which row changed, and on which day.
 
 [![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
 [![PyPI](https://img.shields.io/pypi/v/changedon)](https://pypi.org/project/changedon/)
@@ -81,13 +88,13 @@ The retirement dates of OpenAI, Claude and Gemini models, soonest first:
 npx -y changedon list_scheduled_changes topic=ai-models
 ```
 
-An issue in your repository for each model it calls that has a retirement day: the workflow at the top of this page.
+To have an issue in your repository for each model it calls that has a retirement day: the workflow at the top of this page.
 
 Template: [model-retirement-alert](https://github.com/changedon/model-retirement-alert), the same workflow in a repository to copy.
 
 ### A vulnerability enters the CISA list of exploited ones
 
-The [action](#github-action) with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
+The [action](#follow-a-whole-register) with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
 
 ```sh
 npx -y changedon check_value_presence source=us-cisa-vulnerabilites-exploitees value=CVE-2021-44228
@@ -108,7 +115,7 @@ Template: [runtime-end-of-life-alert](https://github.com/changedon/runtime-end-o
 
 ### An official value is written in your code
 
-A minimum wage, a policy rate or an index copied into a constant goes stale without a sign. This step fails the build the day the value in force is no longer yours (here the French gross hourly minimum wage):
+A minimum wage, a policy rate or an index copied into a constant goes stale without a sign. [Mark it](#mark-a-fact), and the action opens the pull request that corrects it. To fail the build instead, this step fails the build the day the value in force is no longer yours (here the French gross hourly minimum wage):
 
 ```yaml
 - name: The minimum wage in the code is still the one in force
@@ -258,11 +265,11 @@ Client in [python/changedon](python/changedon), tools for LangChain in [python/l
 
 ## GitHub action
 
-On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch). The workflow is at the top of this page.
+On the GitHub Marketplace: [ChangedOn public facts](https://github.com/marketplace/actions/changedon-public-facts). The workflow is at the top of this page.
 
-### What it reads
+### Facts known by their name
 
-| In your repository | Dates from |
+| In your repository | Read from |
 | --- | --- |
 | OpenAI and Claude model identifiers in code and configuration | [OpenAI](https://changedon.com/ia-retraits-modeles-openai/), [Claude](https://changedon.com/ia-retraits-modeles-claude/) |
 | Gemini, Veo and embedding identifiers in files that call Vertex AI | [Google Cloud](https://changedon.com/ia-google-cloud-retraits/) |
@@ -272,24 +279,14 @@ On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketp
 | Alpine, Debian and Ubuntu, by the image or the end of its tag (`python:3.11-slim-bullseye` is Debian 11) | the same |
 | PostgreSQL, MySQL, MariaDB, Redis and MongoDB images in Dockerfiles, compose files and workflows | the same |
 | Django, Rails, Angular, Laravel, Spring Boot and .NET in their manifests | the same |
-| Prices of the OpenAI, Claude and Gemini models called | [models.dev](https://changedon.com/ia-modeles-models-dev/), when [LiteLLM](https://changedon.com/ia-prix-modeles-litellm/) gives the same new price |
 | AWS Lambda runtimes, by the day AWS deprecates them | [AWS Lambda](https://changedon.com/fin-support-aws-lambda/) |
+| Prices of the OpenAI, Claude and Gemini models called | [models.dev](https://changedon.com/ia-modeles-models-dev/), when [LiteLLM](https://changedon.com/ia-prix-modeles-litellm/) gives the same new price |
 
-One issue per model, version or price rise, whatever the number of files, and never a second one. A price that falls, or that rises on one side and falls on the other, is not told. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
+For an end, the issue opens 180 days before. For a price, it opens when the model costs more since one of the last 30 days; a price that falls, or that rises on one side and falls on the other, is not told. There is one issue per fact, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days.
 
-The files are read on the runner. The requests to changedon.com carry the names of the lists above and the references you marked, never your values.
+### Mark a fact
 
-### Marked values
-
-A minimum wage, a rate or a date copied into the code says nothing of what it is. A comment does:
-
-```js
-const SMIC = 12.31; // changedon: fr-smic-hourly-gross
-```
-
-The day the value in force is another one, the action opens a pull request that writes it, with the old value, the new one, the day it runs from, the publisher and the proof page. It never writes on your default branch. A pull request you close is not opened again for the same change.
-
-The mark goes in a comment on the line of the value, or alone in a comment on the line before:
+The mark goes in a comment, on the line of the value or alone on the line before:
 
 | File | Mark |
 | --- | --- |
@@ -311,38 +308,29 @@ The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32`
 
 - the reference is unknown, or its value could not be read at the publisher
 - the line holds several numbers or several dates
+- the value is rounded, in another unit, or more than twice or less than half the one in force (cents, a rate written 0.025)
 - the number is not the whole value: an argument, a factor, an index, a version, part of an address
 - the line names another currency or a scale, such as thousands
-- the value is rounded, in another unit, or more than twice or less than half the one in force (cents, a rate written 0.025)
 - the file holds a whole number and does not show how it writes decimals
 - the mark is in a workflow file, which the token of a workflow cannot change
 
-This needs more permissions, the last commit of the default branch, and "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General, of the organization too when there is one:
-
-```yaml
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-```
+Pull requests need the permissions of the workflow above, the last commit of the default branch, and "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General, of the organization too when there is one.
 
 Workflows do not start by themselves on a pull request opened with the default token. To have your checks run on it, give `token` a token of your own.
 
-[Renovate](https://docs.renovatebot.com/modules/manager/regex/) and [updatecli](https://www.updatecli.io/) can also change a value in a file from a JSON address, with a rule you write for each value.
-
-Marked values need a version later than `v1.0.1`.
+It never writes on your default branch, and touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
 
-### Marked lists
+### Mark a list
 
-A list copied into the code is kept the same way, between two comments:
+A list takes the same mark, and a second one where it ends:
 
 ```
-# changedon-list: ai-robots
+# changedon: ai-robots
 User-agent: CCBot
 User-agent: GPTBot
-# changedon-end
+# changedon: end
 ```
 
 The pull request adds the missing items and takes out those that are gone, written as the lines already there. It names them.
@@ -356,13 +344,13 @@ The pull request adds the missing items and takes out those that are gone, writt
 | `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |
 | `eu-standard-vat-rates` | [Standard VAT rates of the EU](https://changedon.com/ue-taux-tva-27-pays/), one country code and one rate per line: only a rate is corrected |
 
-Lists are not read in Markdown files. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, when it has a single item, when items without quotes are followed by a word, or when more than half of its items are not in the list of the publisher.
+A list is not read in a Markdown file. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, when it has a single item, when items without quotes are followed by a word, or when more than half of its items are not in the list of the publisher.
 
 The IP ranges of OpenAI, Anthropic and Perplexity are not offered: their terms do not let ChangedOn hand them out.
 
-### What it leaves aside
+### What is left as it is
 
-The job summary lists the retired models it saw and did not report, with the reason, among them:
+The job summary lists the retired models it saw and did not tell, with the reason:
 
 - the date holds for another platform: Azure, Bedrock, OpenRouter, or the Gemini API when only Google Cloud gives a date
 - the date holds for one version of the model and the code names another
@@ -370,45 +358,39 @@ The job summary lists the retired models it saw and did not report, with the rea
 - the identifier is in a price table, a menu, a type, a comparison, a token counter, a trace or an example
 - in code, the line does not say that it is a model called
 
-Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not reported. A version that covers several releases, such as `mongo:6`, is reported once all of them have ended. Mistral models are not covered: no list kept here dates them.
+Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
 
-Measured on 28 December 2026 on six public repositories the rules had not been tuned on (Roo-Code, goose, Langchain-Chatchat, firecrawl, graphrag and Perplexica): it reported 24 models and versions, 22 were in use, 2 were not. It took several rounds of corrections on other repositories to get there, and mistakes were most frequent in Rust and Go. No price of these three publishers has changed since ChangedOn started to keep them on 19 December 2026: the price issue has only been tried on made-up rises.
+Measured on 28 December 2026 on three public repositories the rules had not been tuned on (FastGPT, LibreChat and postiz-app): 11 facts told, 10 right, 1 wrong. The four rounds before, on other repositories, gave 7 of 16, 9 of 9, 12 of 14 and 6 of 6, and most of the causes found were corrected. No price of these three publishers has changed since ChangedOn started keeping them, on 19 December 2026: the price issue was tried on made-up rises only.
 
-For AI models alone, [Sunset](https://github.com/AppliedBenchmark/sunset) covers more platforms, Azure, Bedrock and Mistral among them, and comments on pull requests.
+The files are read on the runner. The requests to changedon.com carry the names of public lists and the references you marked, never your values.
 
-### Versions
+### Other tools
 
-Reading the repository needs `v1.0.1` or later. The tag `v1` still points to `v1.0.0`, which only watches registers.
+- AI models alone: [model-eol](https://github.com/thossullivan/model-eol) opens issues and pull requests, and [Sunset](https://github.com/AppliedBenchmark/sunset) covers more platforms, Azure, Bedrock and Mistral among them.
+- Versions of packages and images: [Renovate](https://docs.renovatebot.com/) and [Dependabot](https://docs.github.com/en/code-security/dependabot) raise them.
+- Values: Renovate can read changedon.com through a [custom datasource](https://docs.renovatebot.com/modules/datasource/custom/) and a [regex manager](https://docs.renovatebot.com/modules/manager/regex/) that you write, and so can [updatecli](https://www.updatecli.io/). Renovate compares versions: tried with 45.57.0 on 28 December 2026, it proposed a rate that rose, stayed silent on one that fell, and wrote `12.51` in place of `12,31`.
 
 ### Inputs
 
+None is required.
+
 | Input | Default | |
 | --- | --- | --- |
-| `within` | `180` | Days before the end date, 0 to 730. |
+| `within` | `180` | Days before the end of a fact known by its name, 0 to 730. |
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
 | `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
-| `fail-on-change` | `false` | Fails the job when there is something to report. |
-| `source` | | Watches public registers instead of reading the repository. |
+| `fail-on-change` | `false` | Fails the job when there is something to tell. |
 
-Outputs: `changed` (`true` or `false`) and `changes` (JSON).
+Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).
 
-### Watch a register
+### Follow a whole register
 
-With `source`, the action opens an issue the day a register changes, with the counts and the proof page.
+With `source`, the action opens an issue the day a register changes, whatever your repository holds:
 
 ```yaml
-on:
-  schedule:
-    - cron: "40 9 * * *"
-permissions:
-  issues: write
-jobs:
-  watch:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: changedon/changedon@v1
-        with:
-          source: amf-psan
+- uses: changedon/changedon@v1.0.2
+  with:
+    source: amf-psan
 ```
 
 ## Files for machines

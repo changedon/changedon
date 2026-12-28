@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { told } from './finding.mjs';
 import { marksIn, placesInJson } from './marks.mjs';
 import { branchOf, edited } from './update.mjs';
 import { isRounded, judgeDate, judgeNumber, numbersIn } from './values.mjs';
@@ -106,7 +107,7 @@ async function becomes(t, name, text, options) {
 	const root = repository(t, { [name]: text });
 	const there = world(root, options);
 	const result = await run(root, there);
-	return there.trees[0]?.tree[0].content ?? result.aside.map((a) => a.reason).join(' / ');
+	return there.trees[0]?.tree[0].content ?? result.warnings.map((a) => a.reason).join(' / ');
 }
 
 test('an outdated value opens one pull request, with the old, the new, the day, the publisher and the proof', async (t) => {
@@ -119,7 +120,7 @@ test('an outdated value opens one pull request, with the old, the new, the day, 
 	assert.equal(pull.head, 'changedon/fr-smic-hourly-gross/12.51');
 	assert.equal(pull.base, 'main');
 	assert.equal(pull.draft, false);
-	for (const part of ['(Publisher)', '`src/pay.js:2`', '`12.31`', '`12.51`', 'from 2026-12-01', 'https://changedon.com/fr-smic-hourly-gross/', 'https://changedon.com/proof/v/']) assert.ok(pull.body.includes(part), part);
+	for (const part of ['(Publisher)', '`src/pay.js:2`', '`12.31`', '`12.51`', 'since 2026-12-01', 'https://changedon.com/fr-smic-hourly-gross/', 'https://changedon.com/proof/v/']) assert.ok(pull.body.includes(part), part);
 	assert.equal(there.trees[0].tree[0].content, `const HOURS = 35;\nconst SMIC = 12.51; // ${MARK} fr-smic-hourly-gross\n`);
 	assert.equal(there.trees[0].tree[0].mode, '100644');
 	assert.equal(result.changed, true);
@@ -145,14 +146,27 @@ test('without a mark nothing moves, and nothing is asked', async (t) => {
 	const result = await run(root, there);
 	assert.deepEqual([result.changed, there.pulls], [false, []]);
 	assert.ok(there.asked.every((url) => url.hostname === 'changedon.com' && !url.pathname.endsWith('check_reference_value')));
-	assert.match(result.summary, /^Nothing to report/);
+	assert.match(result.summary, /^Nothing to tell/);
+});
+
+test('an issue and a pull request have the same shape, and so do their findings', async (t) => {
+	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
+	const [marked] = (await run(root, world(root))).changes;
+	const named = { ...marked, fact: 'l/gpt-4o', name: 'gpt-4o', ends: true, old: 'gpt-4o', new: null, from: '2027-01-14', announced: true, days: 17, gesture: 'issue', places: [{ path: 'b.js', line: 3 }] };
+	const shape = (finding) => told(finding, '2026-12-28').body.split('\n').map((line) => line.replace(/`[^`]*`|yours to choose/g, '_'));
+	assert.deepEqual(shape(marked).slice(1, 8), shape(named).slice(1, 8));
+	assert.equal(told(marked, '2026-12-28').title, 'fr-smic-hourly-gross: 12.31 to 12.51, since 2026-12-01');
+	assert.equal(told(named, '2026-12-28').title, 'gpt-4o ends on 2027-01-14');
+	assert.match(told(named, '2026-12-28').body, /\| `b\.js:3` \| `gpt-4o` \| yours to choose \|/);
+	assert.equal(marked.gesture, 'pull request');
+	assert.deepEqual([marked.old, marked.new, marked.from, marked.publisher, marked.places], ['12.31', '12.51', '2026-12-01', 'Publisher', [{ path: 'a.js', line: 1, old: '12.31', new: '12.51' }]]);
 });
 
 test('a value in force gives a green summary', async (t) => {
 	const root = repository(t, { 'a.yml': `# ${MARK} fr-smic-hourly-gross\nsmic: 12.51\n` });
 	const there = world(root);
 	const result = await run(root, there, { INPUT_FAIL_ON_CHANGE: 'true' });
-	assert.match(result.summary, /^Marked values up to date: 1\./);
+	assert.match(result.summary, /^Nothing to tell[^\n]*\n\nMarked and up to date: 1\./);
 	assert.deepEqual([result.failed, there.pulls.length], [false, 0]);
 });
 
@@ -218,7 +232,7 @@ test('a JSON file is marked by a map next to it, and keeps its layout', async (t
 	assert.equal(there.pulls.length, 2);
 	assert.equal(there.trees[0].tree[0].content, json.replace('1 033,32', '1 041,59').replace('2025-04-01', '2026-04-01'));
 	assert.equal(there.trees[1].tree[0].content, json.replace('[ 12.31 ]', '[ 12.51 ]'));
-	assert.deepEqual(result.aside.map((a) => a.reason), ['/none is not one value of the file']);
+	assert.deepEqual(result.warnings.map((a) => a.reason), ['/none is not one value of the file']);
 	assert.equal(placesInJson('{"a":1,"a":2}').get('/a'), null);
 	assert.deepEqual([...placesInJson('{"a/b":[{"c":"x"}]}').keys()], ['/a~1b', '/a~1b/0', '/a~1b/0/c']);
 });
@@ -238,7 +252,7 @@ test('an announced value waits in a draft, taken out of draft on its day', async
 	assert.equal(pull.draft, true);
 	assert.equal(pull.title, 'gb-minimum-wage: 12.71 to 13.21, in force from 2027-04-01');
 	assert.match(pull.body, /draft until 2027-04-01\. Do not merge it before/);
-	assert.match(result.summary, /2027-04-01 \(announced\)/);
+	assert.match(result.summary, /\| 13\.21 \| 2027-04-01 \|/);
 	await run(root, there, {}, new Date('2027-03-31T10:00:00Z'));
 	assert.equal(pull.draft, true);
 	const inForce = { ...VALUES, 'gb-minimum-wage': { unit: 'GBP per hour', value: '13.21', since: '2027-04-01', previous: { value: '12.71' } } };
@@ -290,7 +304,7 @@ test('nothing is written from another commit than the last one of the default br
 	const behind = world(root, { moved: true });
 	assert.match((await run(root, behind)).summary, /not on the last commit of main/);
 	const dry = world(root);
-	assert.equal((await run(root, dry, { INPUT_ISSUE: 'false' })).changes[0].value, '12.51');
+	assert.equal((await run(root, dry, { INPUT_ISSUE: 'false' })).changes[0].new, '12.51');
 	assert.deepEqual([behind.trees, dry.trees], [[], []]);
 	assert.ok(dry.asked.every((url) => url.hostname === 'changedon.com'));
 });
@@ -299,8 +313,8 @@ test('when changedon.com does not answer, the marked values stay and the summary
 	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
 	for (const fetch of [async () => ({ ok: false, status: 429, json: async () => ({}) }), async () => Promise.reject(new Error('down'))]) {
 		const result = await run(root, { fetch });
-		assert.match(result.summary, /changedon\.com could not be read: (HTTP 429|down)/);
-		assert.match(result.summary, /Models and runtimes not read/);
+		assert.match(result.summary, /changedon\.com could not be read: (check_reference_value: )?(HTTP 429|down)/);
+		assert.match(result.summary, /models and runtimes not read/);
 		assert.deepEqual([result.changes, result.pulls, result.failed], [[], [], true]);
 	}
 });
@@ -407,7 +421,7 @@ test('one change is one pull request, even when the publisher dates it otherwise
 });
 
 test('two references never share a branch', () => {
-	const names = ['s-x/m@1', 's-x/m-1', 's-x/m_1'].map((reference) => branchOf({ reference, value: '2027-01-14' }));
+	const names = ['s-x/m@1', 's-x/m-1', 's-x/m_1'].map((reference) => branchOf({ fact: reference, new: '2027-01-14' }));
 	assert.equal(new Set(names).size, 3);
 	assert.equal(names[1], 'changedon/s-x/m-1/2027-01-14');
 });
@@ -491,8 +505,8 @@ test('a setting, an operand, a rank, a year or a word next to the number keeps t
 	for (const [name, text] of cases) {
 		const root = repository(t, { [name]: text });
 		const there = world(root, { values });
-		const { aside } = await run(root, there);
-		assert.deepEqual([there.trees, aside.length > 0], [[], true], text);
+		const { warnings } = await run(root, there);
+		assert.deepEqual([there.trees, warnings.length > 0], [[], true], text);
 	}
 });
 

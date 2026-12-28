@@ -95,11 +95,12 @@ test('a retired model opens one issue, with the line, the day, the replacement a
 	assert.deepEqual(names(result), ['gpt-4-turbo']);
 	assert.equal(there.issues.length, 1);
 	const { title, body, labels } = there.issues[0];
-	assert.equal(title, 'gpt-4-turbo was retired on 2026-10-23');
+	assert.equal(title, 'gpt-4-turbo ended on 2026-10-23');
 	assert.deepEqual(labels, ['changedon']);
 	assert.match(body, /\[src\/chat\.py:2\]\(https:\/\/github\.com\/o\/r\/blob\/abc\/src\/chat\.py#L2\)/);
-	assert.match(body, /on the OpenAI API \(66 days ago, counted on 2026-12-28\)/);
-	assert.match(body, /Replacement named by the publisher: gpt-5\.6-sol/);
+	assert.match(body, /\(OpenAI, read on endoflife\.date\) ended on 2026-10-23 \(66 days ago\)/);
+	assert.match(body, /\| `gpt-4-turbo` \| `gpt-5\.6-sol` \|/);
+	assert.match(body, /The new one is named by the publisher/);
 	assert.match(body, /https:\/\/changedon\.com\/proof\/abc\//);
 });
 
@@ -129,7 +130,7 @@ test('when the publisher moves the day, the open issue is corrected and says so'
 	const moved = world({ issues: there.issues, scheduled: [{ ...SCHEDULED[0], date: '2027-02-14' }] });
 	await run(root, moved);
 	assert.equal(there.issues.length, 1);
-	assert.equal(there.issues[0].title, 'gpt-4o is retired on 2027-02-14');
+	assert.equal(there.issues[0].title, 'gpt-4o ends on 2027-02-14');
 	assert.deepEqual(there.issues[0].comments, ['The day moved from 2027-01-14 to 2027-02-14.']);
 });
 
@@ -140,7 +141,7 @@ test('a healthy model and a maintained runtime open nothing and give a green sum
 	assert.equal(result.changed, false);
 	assert.equal(result.failed, false);
 	assert.deepEqual(there.issues, []);
-	assert.match(result.summary, /^Nothing to report: in 3 files read/);
+	assert.match(result.summary, /^Nothing to tell: 3 files read/);
 });
 
 test('an unsupported Node.js is one issue for all the places that declare it', async (t) => {
@@ -154,12 +155,12 @@ test('an unsupported Node.js is one issue for all the places that declare it', a
 	const result = await run(root, there);
 	assert.deepEqual(names(result), ['Node.js 20']);
 	assert.deepEqual(result.changes[0].places.map((p) => `${p.path}:${p.line}`).sort(), ['.github/workflows/ci.yml:6', '.nvmrc:1', 'Dockerfile:1', 'package.json:3']);
-	assert.equal(there.issues[0].title, 'Node.js 20 reached its end of life on 2026-04-30');
+	assert.equal(there.issues[0].title, 'Node.js 20 ended on 2026-04-30');
 });
 
 test('an AWS Lambda runtime is told by the day AWS deprecates it', async (t) => {
 	const result = await run(repository(t, { 'template.yaml': 'Runtime: nodejs20.x\n', 'main.tf': 'runtime = "nodejs24.x"\n' }), world());
-	assert.deepEqual(result.changes.map((c) => [c.name, c.date]), [['AWS Lambda runtime nodejs20.x', '2026-04-30']]);
+	assert.deepEqual(result.changes.map((c) => [c.name, c.from]), [['AWS Lambda runtime nodejs20.x', '2026-04-30']]);
 });
 
 test('false friends stay silent', async (t) => {
@@ -185,14 +186,14 @@ test('false friends stay silent', async (t) => {
 	}), there);
 	assert.deepEqual(result.changes, []);
 	assert.deepEqual(there.issues, []);
-	assert.match(result.summary, /Left aside, no issue opened/);
+	assert.match(result.summary, /Left as they are, nothing opened/);
 	assert.match(result.summary, /azure\.py:2: the file also names another platform/);
 	assert.match(result.summary, /gemini_api\.py:2: the date holds for Google Cloud/);
 });
 
 test('the version a date holds for is told, under its own name', async (t) => {
 	const result = await run(repository(t, { 'a.py': 'model = "gpt-4o-mini-transcribe-2025-03-20"\n' }), world());
-	assert.deepEqual(result.changes.map((c) => [c.name, c.replacement]), [['gpt-4o-mini-transcribe-2025-03-20', 'gpt-4o-mini-transcribe-2025-12-15']]);
+	assert.deepEqual(result.changes.map((c) => [c.name, c.new]), [['gpt-4o-mini-transcribe-2025-03-20', 'gpt-4o-mini-transcribe-2025-12-15']]);
 });
 
 test('the model of a configuration file, a prefix, a default and a Vertex call are read', async (t) => {

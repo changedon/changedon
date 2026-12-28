@@ -2,7 +2,8 @@
 // Whatever is not certain is left as it is, and told in the summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { changesOfLists } from './lists.mjs';
+import { PULL, told } from './finding.mjs';
+import { changesOfLists, isListMark } from './lists.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
 import { officialReader, readReference } from './official.mjs';
 import { editOf, judgeDate, judgeNumber, namesOther, numbersIn } from './values.mjs';
@@ -113,24 +114,23 @@ function judge(mark, official) {
 
 const placeOf = ({ mark, edit }) => ({ path: mark.path, line: mark.line, old: mark.text.slice(edit.start, edit.end), new: edit.text, isSince: Boolean(mark.asked.since), edit });
 
-/** The change of one reference, from what its marks call for; null when every place is right. */
+const oldOf = (places) => [...new Set(places.filter((p) => !p.isSince).map((p) => p.old))].join(', ');
+
+/** The finding of one reference, from what its marks call for; null when every place is right. */
 function changeOf(reference, official, judged) {
 	const values = judged.filter((j) => !j.mark.asked.since);
 	const outdated = judged.filter((j) => j.edit);
-	const common = { reference, name: official.name, publisher: official.publisher, page: official.page, proof: official.proof };
-	if (outdated.length) {
-		const value = official.day ?? official.value;
-		return { kind: official.day ? 'date' : 'value', ...common, value, from: official.day || official.sinceIsMinimum ? null : official.since, announced: false, places: outdated.map(placeOf) };
-	}
+	const finding = (value, from, announced, places) => ({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: oldOf(places), new: value, from, announced, days: null, page: official.page, proof: official.proof, gesture: PULL, places });
+	if (outdated.length) return finding(official.day ?? official.value, official.day || official.sinceIsMinimum ? null : official.since, false, outdated.map(placeOf));
 	const isSettled = values.length > 0 && judged.every((j) => j.same);
 	if (!official.next || !isSettled || values.some((j) => !j.later)) return null;
-	return { kind: 'value', ...common, value: official.next.value, from: official.next.from, announced: true, places: judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later })) };
+	return finding(official.next.value, official.next.from, true, judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later })));
 }
 
 /** What the marks call for: the changes, and the places left as they are with the reason. */
 export async function changesOfMarks(marks, reader) {
 	const aside = [];
-	const leave = (mark, reason) => aside.push({ reference: mark.reference, path: mark.path, line: mark.line, reason });
+	const leave = (mark, reason) => aside.push({ fact: mark.reference, path: mark.path, line: mark.line, reason });
 	const groups = new Map();
 	for (const mark of marks) {
 		const asked = mark.reason ? null : readReference(mark.reference);
@@ -172,37 +172,15 @@ function homeOf(reference) {
 	const name = reference.split('/').map(slug).filter(Boolean).join('/');
 	return `${PREFIX}${name === reference ? name : `${name}-${createHash('sha256').update(reference).digest('hex').slice(0, 8)}`}/`;
 }
-/** One branch per reference and value. */
-export const branchOf = ({ reference, value }) => `${homeOf(reference)}${value}`;
-
-const code = (text) => `\`${text.replaceAll('`', "'").replace(/[\r\n]+/g, ' ')}\``;
+/** One branch per reference and value; a list has the digest of its version for a value. */
+export const branchOf = ({ fact, new: value, version }) => `${homeOf(fact)}${version ?? value}`;
 
 const waits = (from) => `Announced, not in force yet: this stays a draft until ${from}. Do not merge it before that day.`;
 const dayMark = (from) => `<!-- from ${from} -->`;
-const placeCode = (p) => code(`${p.path}:${p.line}`).replaceAll('|', '\\|');
 
-/** The pull request of one change. */
+/** The pull request of one change; an announced one says that it waits, and the day stays readable for the next run. */
 export function pullOf(change, today) {
-	const { kind, reference, name, publisher, from, page, proof, announced, places } = change;
-	const value = change.told ?? change.value;
-	const mark = `${kind === 'list' ? 'changedon-list' : 'changedon'}: ${reference}`;
-	const olds = [...new Set(places.filter((p) => !p.isSince).map((p) => p.old))];
-	const lines = [
-		`**${name}** (${publisher}): **${value}**${from ? `, from ${from}` : ''}.`,
-		'',
-		...(announced ? [waits(from), ''] : []),
-		'| Place | Before | After |',
-		'| --- | --- | --- |',
-		...places.map((p) => `| ${placeCode(p)} | ${code(p.old)} | ${code(p.new)} |`),
-		'',
-		`Read on ${today}: ${page}`,
-		...(proof ? [`Proof of the version read: ${proof}`] : []),
-		'',
-		`Only the places marked \`${mark}\` are changed. Closing this pull request keeps your value: the same change is not proposed again.`,
-		...(from ? [dayMark(from)] : [])
-	];
-	const before = kind === 'list' || olds.length !== 1 ? '' : `${olds[0].replace(/[\r\n]+/g, ' ')} to `;
-	return { title: `${reference}: ${before}${value}${from ? `, ${announced ? 'in force from' : 'since'} ${from}` : ''}`, body: lines.join('\n') };
+	return told(change, today, { after: [...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] });
 }
 
 /** The text with every edit written. */
@@ -277,7 +255,7 @@ async function followOpen(pull, change, github) {
 /** Whether an open pull request tells another day than the publisher does now. */
 const hasMoved = (pull, { from }) => Boolean(from && toldDay(pull) && toldDay(pull) !== from);
 
-const messageOf = (change) => (change.told ? `chore: update ${change.reference} (${change.told})` : `chore: set ${change.reference} to ${change.value}`);
+const messageOf = (change) => (change.version ? `chore: update ${change.fact} (${change.new})` : `chore: set ${change.fact} to ${change.new}`);
 
 async function commitOf(change, { github, head, files, git }) {
 	const tree = await github('/git/trees', { base_tree: head.tree, tree: entriesOf(change, files, git) });
@@ -314,7 +292,7 @@ async function propose(change, { github, branches, owner, base, head, files, git
 		return { said: `opened: #${opened.number} ${pull.title}` };
 	} catch (error) {
 		await github(`/git/refs/heads/${branch}`, null, 'DELETE');
-		if (change.announced && error.status === 422) return { aside: `${change.value} is announced for ${change.from}; no draft pull request in this repository, it will be proposed that day` };
+		if (change.announced && error.status === 422) return { aside: `${change.new} is announced for ${change.from}; no draft pull request in this repository, it will be proposed that day` };
 		throw error;
 	}
 }
@@ -324,65 +302,48 @@ const explained = (error) => (error.status === 403 || error.status === 404 ? `${
 /** Brings the pull requests in line with the changes; returns what was done and what could not be. */
 async function tellChanges({ changes, read }, context) {
 	const { github, git, inputs } = context;
-	const told = [];
+	const said = [];
 	const aside = [];
 	const errors = [];
-	const refuse = (change, reason) => aside.push({ reference: change.reference, path: change.places[0].path, line: change.places[0].line, reason });
+	const refuse = (change, reason) => aside.push({ fact: change.fact, path: change.places[0].path, line: change.places[0].line, reason });
 	const { default_branch: base } = await github('');
 	const head = { sha: git('rev-parse', 'HEAD').trim(), tree: git('rev-parse', 'HEAD^{tree}').trim() };
 	const last = await github(`/git/ref/heads/${base}`);
 	if (last.object.sha !== head.sha) {
 		for (const change of changes) refuse(change, `not proposed: this run is not on the last commit of ${base}`);
-		return { told, aside, errors };
+		return { told: said, aside, errors };
 	}
 	const branches = (await github(`/git/matching-refs/heads/${PREFIX}?per_page=100`)).map((ref) => ref.ref.replace('refs/heads/', ''));
 	const owner = inputs.repository.split('/')[0];
 	for (const reference of read) {
-		const change = changes.find((c) => c.reference === reference);
+		const change = changes.find((c) => c.fact === reference);
 		try {
 			if (change?.places.some((p) => WORKFLOWS.test(p.path))) {
-				refuse(change, `${change.value} is to be written by hand: the token of a workflow cannot change a workflow file`);
+				refuse(change, `${change.new} is to be written by hand: the token of a workflow cannot change a workflow file`);
 				continue;
 			}
-			told.push(...(await closeOutdated(homeOf(reference), change ? branchOf(change) : null, branches, { github, owner })));
+			said.push(...(await closeOutdated(homeOf(reference), change ? branchOf(change) : null, branches, { github, owner })));
 			if (!change) continue;
 			const done = await propose(change, { ...context, branches, owner, base, head });
-			if (done.said) told.push(done.said);
+			if (done.said) said.push(done.said);
 			if (done.aside) refuse(change, done.aside);
 		} catch (error) {
 			errors.push(`${reference}: ${explained(error)}`);
 		}
 	}
-	return { told, aside, errors };
-}
-
-const cell = (text) => String(text).replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ');
-
-/** The part of the job summary about the marks; empty when the repository has none. */
-export function summaryOfMarks({ changes, aside, right }) {
-	if (!changes.length && !aside.length && !right) return '';
-	const lines = [`Marked values up to date: ${right}.`];
-	if (changes.length) {
-		lines.push('', '| Marked | Where | Before | After | From |', '| --- | --- | --- | --- | --- |');
-		for (const c of changes) for (const p of c.places) lines.push(`| [${cell(c.reference)}](${c.page}) | ${cell(`${p.path}:${p.line}`)} | ${cell(p.old)} | ${cell(p.new)} | ${c.from ?? ''}${c.announced ? ' (announced)' : ''} |`);
-	}
-	if (aside.length) {
-		lines.push('', `Marked and left as they are (${aside.length}):`, '');
-		for (const a of aside) lines.push(`- ${cell(a.reference)}, ${cell(a.path)}:${a.line}: ${cell(a.reason)}`);
-	}
-	return `${lines.join('\n')}\n`;
+	return { told: said, aside, errors };
 }
 
 /** One pass over the marks of the repository. */
 export async function update(files, root, inputs, { fetch: send, now, userAgent }) {
 	const today = now.toISOString().slice(0, 10);
-	const values = await changesOfMarks(marksOf(files), officialReader({ fetch: send, userAgent, today }));
+	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), officialReader({ fetch: send, userAgent, today }));
 	const lists = await changesOfLists(files, { fetch: send, userAgent });
 	const found = { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right };
 	const done = inputs.issue && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today }) : { told: [], aside: [], errors: [] };
 	const aside = [...found.aside, ...done.aside];
-	const changes = found.changes.map(({ places, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
-	return { changes, aside, told: done.told, errors: done.errors, summary: summaryOfMarks({ ...found, aside }) };
+	const findings = found.changes.map(({ places, version, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));
+	return { findings, aside, right: found.right, told: done.told, errors: done.errors };
 }
 
 /** With nothing to change, a token that cannot read the pull requests is no failure: there is nothing to tell. */
