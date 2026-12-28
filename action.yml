@@ -1,19 +1,28 @@
 name: ChangedOn register watch
-description: Tells you when a public register changed, with the counts, the day and the proof page, as kept by changedon.com.
+description: Reads your repository and opens one issue per AI model or runtime it uses that is about to be retired or unsupported.
 author: ChangedOn
 branding:
   icon: bell
   color: red
 inputs:
   source:
-    description: Register identifiers of changedon.com, e.g. amf-psan, separated by commas or new lines (10 at most).
-    required: true
+    description: Leave empty to read your repository. Or watch public registers instead, by identifier of changedon.com, e.g. amf-psan, separated by commas or new lines (10 at most).
+    required: false
+    default: ""
+  within:
+    description: Without a source, how many days before the end date the issue opens, 0 to 730.
+    required: false
+    default: "180"
+  ignore:
+    description: Without a source, paths not to read, separated by commas or new lines. A folder, a file, or a pattern with * and **.
+    required: false
+    default: ""
   days:
-    description: How many days back to look, 1 to 30. Give the interval of your schedule.
+    description: With a source, how many days back to look, 1 to 30. Give the interval of your schedule.
     required: false
     default: "1"
   issue:
-    description: 'Open an issue in this repository for each change day (needs "issues: write"). One issue per register and day, never twice.'
+    description: 'Open the issues in this repository (needs "issues: write"). One per model, runtime or register change day, never twice.'
     required: false
     default: "true"
   token:
@@ -21,15 +30,15 @@ inputs:
     required: false
     default: ${{ github.token }}
   fail-on-change:
-    description: Fail the job when a register changed.
+    description: Fail the job when there is something to report.
     required: false
     default: "false"
 outputs:
   changed:
-    description: '"true" when at least one register changed in the days looked at.'
+    description: '"true" when there is something to report.'
     value: ${{ steps.watch.outputs.changed }}
   changes:
-    description: "JSON list of the change days, each with source, name, publisher, date, added, modified, removed, page, proof."
+    description: "JSON list. Without a source: kind, name, date, days, replacement, page, proof, places. With one: source, name, publisher, date, added, modified, removed, page, proof."
     value: ${{ steps.watch.outputs.changes }}
 runs:
   using: composite
@@ -38,6 +47,8 @@ runs:
       shell: bash
       env:
         INPUT_SOURCE: ${{ inputs.source }}
+        INPUT_WITHIN: ${{ inputs.within }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_DAYS: ${{ inputs.days }}
         INPUT_ISSUE: ${{ inputs.issue }}
         INPUT_TOKEN: ${{ inputs.token }}

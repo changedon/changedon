@@ -13,7 +13,7 @@ Issues are read in English and French.
 ## Before a pull request
 
 ```sh
-node --test scripts/sync-release.test.mjs
+node --test scripts/sync-release.test.mjs action/scan.test.mjs
 node scripts/sync-release.mjs --check
 ```
 

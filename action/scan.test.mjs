@@ -1,0 +1,261 @@
+// Trial repositories written by hand, and answers of changedon.com and GitHub written by hand: nothing leaves the machine.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { dayOf } from './calendar.mjs';
+import { cycleOf, isRead, modelsIn, onlyMajor, runtimesIn } from './references.mjs';
+import { ignored } from './scan.mjs';
+import { watch } from './watch.mjs';
+
+const NOW = new Date('2026-12-28T10:00:00Z');
+const MODEL_COLUMNS = ['name', 'isEol', 'eolFrom', 'custom.aliases', 'custom.recommendedReplacement'];
+const LISTS = {
+	'ia-retraits-modeles-openai': [MODEL_COLUMNS, [
+		['gpt-6-luna', 'false', '', 'gpt-6-luna', 'N/A'],
+		['gpt-4o', 'false', '2027-01-14', 'gpt-4o-2024-11-20, gpt-4o-2024-05-13', 'gpt-6-luna'],
+		['gpt-4.1', 'false', '2027-01-14', 'gpt-4.1-2025-04-14', 'gpt-6-luna'],
+		['gpt-4o-mini-transcribe', 'false', '2027-01-20', 'gpt-4o-mini-transcribe-2025-03-20, gpt-4o-mini-transcribe-2025-12-15', 'gpt-4o-mini-transcribe-2025-12-15'],
+		['gpt-4-turbo', 'true', '2026-10-23', 'gpt-4-turbo-2024-04-09', 'gpt-5.6-sol'],
+		['sora-2', 'true', '2026-09-24', 'sora-2-2025-12-08, sora-2', '—'],
+		['o3', 'true', '2026-12-11', 'o3-2025-04-16', 'gpt-6.2-sol']
+	]],
+	'ia-retraits-modeles-claude': [['name', 'isEol', 'eolFrom', 'custom.recommendedReplacement'], [
+		['claude-opus-5-6', 'false', '2027-12-21', 'N/A'],
+		['claude-haiku-4-5-20251001', 'true', '2026-10-15', 'N/A'],
+		['claude-sonnet-4-5-20250929', 'true', '2026-11-30', 'claude-sonnet-5-6'],
+		['claude-3-5-sonnet-20241022', 'true', '2025-10-28', 'claude-sonnet-5-5'],
+		['claude-3-5-sonnet-20240620', 'true', '2025-10-28', 'claude-sonnet-5-5']
+	]],
+	'ia-google-cloud-retraits': [['Model ID', 'Retirement date', 'Replacement model ID'], [
+		['gemini-3.8-flash', 'September 2, 2027 or later', ''],
+		['gemini-2.5-flash-lite', 'October 20, 2026', 'gemini-3.8-flash']
+	]],
+	'fin-support-nodejs': [['name', 'eolFrom'], [['26', '2029-04-30'], ['24', '2028-04-30'], ['22', '2027-04-30'], ['20', '2026-04-30']]],
+	'fin-support-python': [['cycle', 'eol'], [['3.14', '2030-10-31'], ['3.9', '2025-10-31']]],
+	'fin-support-go': [['name', 'eolFrom'], [['1.27', ''], ['1.25', '2026-08-19']]],
+	'fin-support-aws-lambda': [['cycle', 'eol', 'support'], [['nodejs20.x', '2027-08-31', '2026-04-30'], ['nodejs24.x', '2028-07-01', '2028-04-30']]]
+};
+const SCHEDULED = [
+	{ source: 'ia-retraits-modeles-openai', id: 'gpt-4o', date: '2027-01-14' },
+	{ source: 'ia-retraits-modeles-openai', id: 'gpt-4.1', date: '2027-01-14' },
+	{ source: 'ia-retraits-modeles-openai', id: 'gpt-4o-mini-transcribe-2025-03-20', date: '2027-01-20' }
+];
+
+/** changedon.com and GitHub answered from memory; `issues` is the state of the tracker, `asked` every address called. */
+function world({ scheduled = SCHEDULED, issues = [] } = {}) {
+	const asked = [];
+	const json = (value) => ({ ok: true, status: 200, json: async () => value });
+	const changedon = (url) => {
+		if (url.pathname.endsWith('/list_scheduled_changes')) return json({ result: { scheduled, sources_not_read: [], next_offset: null } });
+		const [columns, rows] = LISTS[url.searchParams.get('source')];
+		const offset = Number(url.searchParams.get('offset'));
+		const page = rows.slice(offset, offset + 4);
+		return json({ result: { readable: true, columns, rows: page, proof: { page: 'https://changedon.com/proof/abc/' }, next_offset: offset + 4 < rows.length ? offset + 4 : null } });
+	};
+	const github = (url, { method = 'GET', body } = {}) => {
+		if (method === 'GET') return json(issues.slice((url.searchParams.get('page') - 1) * 100, url.searchParams.get('page') * 100));
+		const sent = JSON.parse(body);
+		const number = Number(url.pathname.split('/')[5]);
+		if (url.pathname.endsWith('/comments')) issues.find((i) => i.number === number).comments.push(sent.body);
+		else if (method === 'PATCH') Object.assign(issues.find((i) => i.number === number), sent);
+		else issues.push({ number: issues.length + 1, state: 'open', comments: [], ...sent });
+		return json({});
+	};
+	const fetch = async (address, options) => {
+		const url = new URL(address);
+		asked.push(url);
+		return url.hostname === 'changedon.com' ? changedon(url) : github(url, options);
+	};
+	return { fetch, issues, asked };
+}
+
+function repository(t, files) {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'changedon-'));
+	t.after(() => fs.rmSync(root, { recursive: true }));
+	for (const [name, text] of Object.entries(files)) {
+		fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+		fs.writeFileSync(path.join(root, name), text);
+	}
+	execFileSync('git', ['init', '-q'], { cwd: root });
+	execFileSync('git', ['add', '-A'], { cwd: root });
+	return root;
+}
+
+const run = (root, there, vars = {}) => watch({ INPUT_ISSUE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc', GITHUB_WORKSPACE: root, ...vars }, { fetch: there.fetch, now: NOW, wait: async () => {} });
+const names = (result) => result.changes.map((c) => c.name);
+
+test('a retired model opens one issue, with the line, the day, the replacement and the proof', async (t) => {
+	const there = world();
+	const root = repository(t, { 'src/chat.py': 'import openai\nreply = client.responses.create(model="gpt-4-turbo", input=q)\n' });
+	const result = await run(root, there);
+	assert.deepEqual(names(result), ['gpt-4-turbo']);
+	assert.equal(there.issues.length, 1);
+	const { title, body, labels } = there.issues[0];
+	assert.equal(title, 'gpt-4-turbo was retired on 2026-10-23');
+	assert.deepEqual(labels, ['changedon']);
+	assert.match(body, /\[src\/chat\.py:2\]\(https:\/\/github\.com\/o\/r\/blob\/abc\/src\/chat\.py#L2\)/);
+	assert.match(body, /on the OpenAI API \(66 days ago, counted on 2026-12-28\)/);
+	assert.match(body, /Replacement named by the publisher: gpt-5\.6-sol/);
+	assert.match(body, /https:\/\/changedon\.com\/proof\/abc\//);
+});
+
+test('a second run opens nothing, and a closed issue stays closed', async (t) => {
+	const there = world();
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n" });
+	await run(root, there);
+	assert.deepEqual((await run(root, there)).opened, []);
+	there.issues[0].state = 'closed';
+	there.issues[0].title = 'gpt-4o is retired on 2027-01-01';
+	assert.deepEqual((await run(root, there)).opened, []);
+	assert.equal(there.issues.length, 1);
+});
+
+test('an issue past the first page of the tracker is still found', async (t) => {
+	const issues = Array.from({ length: 100 }, (_, i) => ({ number: i + 1, state: 'closed', title: 'x', body: null, comments: [] }));
+	issues.push({ number: 101, state: 'open', title: 'gpt-4o is retired on 2027-01-14', body: '<!-- changedon:ia-retraits-modeles-openai/gpt-4o -->', comments: [] });
+	const there = world({ issues });
+	await run(repository(t, { 'a.js': "const model = 'gpt-4o';\n" }), there);
+	assert.equal(issues.length, 101);
+});
+
+test('when the publisher moves the day, the open issue is corrected and says so', async (t) => {
+	const there = world();
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n" });
+	await run(root, there);
+	const moved = world({ issues: there.issues, scheduled: [{ ...SCHEDULED[0], date: '2027-02-14' }] });
+	await run(root, moved);
+	assert.equal(there.issues.length, 1);
+	assert.equal(there.issues[0].title, 'gpt-4o is retired on 2027-02-14');
+	assert.deepEqual(there.issues[0].comments, ['The day moved from 2027-01-14 to 2027-02-14.']);
+});
+
+test('a healthy model and a maintained runtime open nothing and give a green summary', async (t) => {
+	const there = world();
+	const root = repository(t, { 'a.ts': "const a = 'claude-opus-5-6';\nconst b = 'gpt-6-luna';\n", '.nvmrc': 'v24.1.0\n', Dockerfile: 'FROM python:3.14-slim\n' });
+	const result = await run(root, there, { INPUT_FAIL_ON_CHANGE: 'true' });
+	assert.equal(result.changed, false);
+	assert.equal(result.failed, false);
+	assert.deepEqual(there.issues, []);
+	assert.match(result.summary, /^Nothing to report: in 3 files read/);
+});
+
+test('an unsupported Node.js is one issue for all the places that declare it', async (t) => {
+	const there = world();
+	const root = repository(t, {
+		'.nvmrc': '20\n',
+		'package.json': '{\n  "engines": {\n    "node": "20.x"\n  }\n}\n',
+		'.github/workflows/ci.yml': "jobs:\n  a:\n    steps:\n      - uses: actions/setup-node@v4\n        with:\n          node-version: '20'\n",
+		Dockerfile: 'FROM --platform=linux/amd64 node:20.11-alpine AS build\n'
+	});
+	const result = await run(root, there);
+	assert.deepEqual(names(result), ['Node.js 20']);
+	assert.deepEqual(result.changes[0].places.map((p) => `${p.path}:${p.line}`).sort(), ['.github/workflows/ci.yml:6', '.nvmrc:1', 'Dockerfile:1', 'package.json:3']);
+	assert.equal(there.issues[0].title, 'Node.js 20 reached its end of life on 2026-04-30');
+});
+
+test('an AWS Lambda runtime is told by the day AWS deprecates it', async (t) => {
+	const result = await run(repository(t, { 'template.yaml': 'Runtime: nodejs20.x\n', 'main.tf': 'runtime = "nodejs24.x"\n' }), world());
+	assert.deepEqual(result.changes.map((c) => [c.name, c.date]), [['AWS Lambda runtime nodejs20.x', '2026-04-30']]);
+});
+
+test('false friends stay silent', async (t) => {
+	const there = world();
+	const result = await run(repository(t, {
+		'variant.py': 'model = "gpt-4o-mini-transcribe"\nother = "gpt-4o-2024-05-13"\n',
+		'announced_no_day.py': 'model = "claude-haiku-4-5-20251001"\nalias = "claude-haiku-4-5"\ntwo = "claude-3-5-sonnet"\n',
+		'gemini_api.py': 'import google.generativeai as genai\nmodel = "gemini-2.5-flash-lite"\n',
+		'azure.py': 'client = AzureOpenAI()\nmodel = "gpt-4o"\n',
+		'bedrock.py': 'model = "bedrock/claude-sonnet-4-5-20250929"\n',
+		'prices.ts': "const prices = {\n  'gpt-4o': 5,\n};\nif (model === 'gpt-4o') cap();\ntype M = 'gpt-4o' | 'gpt-4.1';\n",
+		'menu.ts': "const menu = ['gpt-4o', 'gpt-4.1'];\nconst item = { id: 'gpt-4o' };\n",
+		'words.c.json': '{ "level": "o3", "text": "try `gpt-4o` or \'gpt-4o\'" }\n',
+		'comment.js': "// model: 'gpt-4o'\ncall(); // was 'gpt-4o'\n",
+		'docstring.py': '    - A string with the name (e.g., "gpt-4o")\n',
+		'documented.py': 'def f():\n    """Example:\n\n    client = Client(model="gpt-4o")\n    """\n    return "gpt-4o" in name\n',
+		'split.py': 'splitter = Splitter.from_tiktoken_encoder(\n    chunk_size=9,\n    model_name="gpt-4o",\n)\n',
+		'README.md': 'model = "gpt-4o"\n',
+		'tests/a.py': 'model = "gpt-4o"\n',
+		'package.json': '{ "engines": { "node": ">=20" } }\n',
+		'.github/workflows/ci.yml': 'node-version: ${{ matrix.node }}\nnode: [20, 24]\n',
+		Dockerfile: 'FROM someone/node:20\nFROM node:lts\nFROM build20\n'
+	}), there);
+	assert.deepEqual(result.changes, []);
+	assert.deepEqual(there.issues, []);
+	assert.match(result.summary, /Left aside, no issue opened/);
+	assert.match(result.summary, /azure\.py:2: the file also names another platform/);
+	assert.match(result.summary, /gemini_api\.py:2: the date holds for Google Cloud/);
+});
+
+test('the version a date holds for is told, under its own name', async (t) => {
+	const result = await run(repository(t, { 'a.py': 'model = "gpt-4o-mini-transcribe-2025-03-20"\n' }), world());
+	assert.deepEqual(result.changes.map((c) => [c.name, c.replacement]), [['gpt-4o-mini-transcribe-2025-03-20', 'gpt-4o-mini-transcribe-2025-12-15']]);
+});
+
+test('the model of a configuration file, a prefix, a default and a Vertex call are read', async (t) => {
+	const result = await run(repository(t, {
+		'config.yaml': 'model: gpt-4o # main\n',
+		'.env.example': 'MODEL=anthropic/claude-sonnet-4-5\n',
+		'run.sh': 'M=${MODEL:-gpt-4-turbo}\n',
+		'reason.js': "const model = process.env.MODEL || 'o3';\n",
+		'vertex.py': 'vertexai.init()\nm = GenerativeModel("gemini-2.5-flash-lite")\n'
+	}), world());
+	assert.deepEqual(names(result).sort(), ['claude-sonnet-4-5-20250929', 'gemini-2.5-flash-lite', 'gpt-4-turbo', 'gpt-4o', 'o3']);
+});
+
+test('only names of public lists leave, never what the repository holds', async (t) => {
+	const there = world();
+	await run(repository(t, { 'secret-name.py': 'model = "gpt-4o"\n', '.nvmrc': '20' }), there, { INPUT_ISSUE: 'false' });
+	assert.ok(there.asked.every((url) => url.hostname === 'changedon.com'));
+	assert.doesNotMatch(there.asked.join('\n'), /gpt-4o|secret-name|=20(&|$)/);
+});
+
+test('within and ignore narrow what is told', async (t) => {
+	const files = { 'app/a.py': 'model = "gpt-4o"\n', 'old/b.py': 'model = "gpt-4-turbo"\n' };
+	assert.deepEqual(names(await run(repository(t, files), world(), { INPUT_WITHIN: '10' })), ['gpt-4-turbo']);
+	assert.deepEqual(names(await run(repository(t, files), world(), { INPUT_IGNORE: 'old/, **/*.md' })), ['gpt-4o']);
+	await assert.rejects(run(repository(t, files), world(), { INPUT_WITHIN: 'soon' }), /within must be a whole number/);
+});
+
+test('a list that cannot be read, or no checkout, fails the step instead of a false green', async (t) => {
+	const root = repository(t, { 'a.py': 'model = "gpt-4o"\n' });
+	const down = async () => ({ ok: false, status: 503, json: async () => ({}) });
+	await assert.rejects(watch({ GITHUB_WORKSPACE: root }, { fetch: down, now: NOW }), /HTTP 503/);
+	const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'changedon-'));
+	t.after(() => fs.rmSync(empty, { recursive: true }));
+	await assert.rejects(watch({ GITHUB_WORKSPACE: empty }, { fetch: down, now: NOW }), /actions\/checkout/);
+});
+
+test('with a source, the watch of registers answers as before', async () => {
+	const change = { name: 'PSAN', publisher: 'AMF', date: '2026-12-27', added: 1, modified: 0, removed: 2, page: 'https://changedon.com/p', proof: { page: 'https://changedon.com/q' } };
+	const sent = [];
+	const fetch = async (url, options = {}) => {
+		if (options.method === 'POST') sent.push(JSON.parse(options.body));
+		return { ok: true, status: 200, json: async () => (String(url).includes('changedon.com') ? { result: { registers: [change] } } : []) };
+	};
+	const result = await watch({ INPUT_SOURCE: 'amf-psan', INPUT_DAYS: '2', INPUT_ISSUE: 'true', GITHUB_REPOSITORY: 'o/r' }, { fetch, now: NOW });
+	assert.deepEqual(result.changes, [{ source: 'amf-psan', ...change, proof: 'https://changedon.com/q' }]);
+	assert.equal(sent[0].title, 'amf-psan changed on 2026-12-27');
+	assert.equal(result.summary, '- [PSAN](https://changedon.com/p), 2026-12-27: 1 added, 0 modified, 2 removed\n');
+});
+
+test('versions, ranges, days and paths', () => {
+	assert.equal(cycleOf('nodejs', 'v20.11.1'), '20');
+	assert.equal(cycleOf('python', '3.9.7'), '3.9');
+	assert.equal(cycleOf('python', '3'), null);
+	assert.equal(cycleOf('nodejs', 'lts/iron'), null);
+	assert.equal(onlyMajor('^20.1.0'), '20');
+	assert.equal(onlyMajor('>=20.0.0 <21'), '20');
+	assert.equal(onlyMajor('>=20 <23'), null);
+	assert.equal(onlyMajor('^18 || ^20'), null);
+	assert.equal(dayOf('October 20, 2026'), '2026-10-20');
+	assert.equal(dayOf('September 2, 2027 or later'), null);
+	assert.equal(ignored('src/**/*.py')('src/a/b.py'), true);
+	assert.equal(ignored('src')('srcs/a.py'), false);
+	assert.equal(isRead('src/app.test.ts'), false);
+	assert.equal(isRead('src/latest.ts'), true);
+	assert.deepEqual(runtimesIn('Dockerfile', 'FROM golang:1.25 AS b\n').map((r) => r.cycle), ['1.25']);
+	assert.equal(modelsIn('a.py', 'x = "gpt-9"', new Map()).used.length, 0);
+});

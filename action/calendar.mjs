@@ -1,0 +1,106 @@
+// Reads on changedon.com the dates of AI models and runtimes. A request names a public list, never something found in the repository.
+
+const API = 'https://changedon.com/api/v1';
+const OPENAI = 'ia-retraits-modeles-openai';
+const CLAUDE = 'ia-retraits-modeles-claude';
+const GOOGLE = 'ia-google-cloud-retraits';
+const HOSTS = { [OPENAI]: 'openai', [CLAUDE]: 'claude', [GOOGLE]: 'google-cloud' };
+const SELLERS = { openai: 'the OpenAI API', claude: 'the Claude API', 'google-cloud': 'Google Cloud' };
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+async function ask(path, params, { fetch: send, userAgent }) {
+	const response = await send(`${API}/${path}?${new URLSearchParams(params)}`, { headers: { accept: 'application/json', 'user-agent': userAgent } });
+	const answer = await response.json();
+	if (!response.ok || answer.error) throw new Error(`${params.source ?? params.topic}: ${answer.error ?? `HTTP ${response.status}`}`);
+	return answer.result;
+}
+
+/** Every row of a list, as objects, with the proof page of the version read. */
+export async function rowsOf(source, options) {
+	const rows = [];
+	let offset = 0;
+	let proof = null;
+	while (offset !== null) {
+		const page = await ask('get_source_rows', { source, limit: 100, offset }, options);
+		if (!page.readable || !page.columns?.length) throw new Error(`${source}: its rows cannot be read today`);
+		rows.push(...page.rows.map((row) => Object.fromEntries(page.columns.map((column, i) => [column, row[i] ?? '']))));
+		proof = page.proof?.page ?? null;
+		offset = page.next_offset ?? null;
+	}
+	return { rows, proof };
+}
+
+const named = (replacement) => (/^(n\/a|—|-|)$/i.test((replacement ?? '').trim()) ? null : replacement.trim());
+
+/** The day written in English by Google Cloud ("October 20, 2026"); null for "or later", "No sooner than" and no date. */
+export function dayOf(text) {
+	if (!/^[A-Z][a-z]+ \d{1,2}, \d{4}$/.test(text)) return null;
+	const time = Date.parse(`${text} UTC`);
+	return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
+}
+
+const aliasesOf = (row) => (row['custom.aliases'] ?? '').split(',').map((a) => a.trim()).filter(Boolean);
+
+/** The retirements already past. A date without an announcement (no replacement written) is an earliest day, not a retirement. */
+function pastOf(source, rows, today) {
+	if (source === GOOGLE) return rows.map((r) => ({ id: r['Model ID'], date: dayOf(r['Retirement date']) })).filter((r) => r.date && r.date <= today);
+	const announced = rows.filter((r) => r.isEol === 'true' && DAY.test(r.eolFrom) && r.eolFrom <= today && !/^(n\/a|)$/i.test(r['custom.recommendedReplacement'].trim()));
+	return announced.filter((r) => !aliasesOf(r).includes(named(r['custom.recommendedReplacement']))).map((r) => ({ id: r.name, date: r.eolFrom }));
+}
+
+const DATED = /-(\d{8}|\d{4}-\d{2}-\d{2})$/;
+
+/** The other spellings of the same version: its one dated version, or its name without the day when no other version shares it. */
+function spellingsOf(source, id, rows) {
+	if (source === OPENAI) {
+		const versions = aliasesOf(rows.find((r) => r.name === id) ?? {}).filter((a) => a !== id);
+		return versions.length === 1 && versions[0].replace(DATED, '') === id ? versions : [];
+	}
+	if (source !== CLAUDE || !DATED.test(id)) return [];
+	const stem = id.replace(DATED, '');
+	return rows.filter((r) => r.name === stem || r.name.replace(DATED, '') === stem).length === 1 ? [stem] : [];
+}
+
+function replacementOf(source, id, rows) {
+	if (source === GOOGLE) return named(rows.find((r) => r['Model ID'] === id)?.['Replacement model ID']);
+	return named(rows.find((r) => r.name === id || aliasesOf(r).includes(id))?.['custom.recommendedReplacement']);
+}
+
+/** Every model with a retirement day, by identifier: { key, name, date, replacement, page, proof, host }. */
+export async function modelDates(today, options) {
+	const scheduled = [];
+	let offset = 0;
+	while (offset !== null) {
+		const page = await ask('list_scheduled_changes', { topic: 'ai-models', kind: 'model_retirement', from: today, limit: 100, offset }, options);
+		if (page.sources_not_read?.length) throw new Error('ai-models: a retirement list cannot be read today');
+		scheduled.push(...page.scheduled);
+		offset = page.next_offset ?? null;
+	}
+	const models = new Map();
+	for (const [source, host] of Object.entries(HOSTS)) {
+		const { rows, proof } = await rowsOf(source, options);
+		const ahead = scheduled.filter((s) => s.source === source && s.id).map(({ id, date }) => ({ id, date }));
+		const dated = [...pastOf(source, rows, today), ...ahead];
+		for (const { id, date } of dated) {
+			const element = { key: `${source}/${id}`, kind: 'model', name: id, where: SELLERS[host], date, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${source}/`, proof, host };
+			for (const spelling of [id, ...spellingsOf(source, id, rows)]) models.set(spelling, element);
+		}
+	}
+	return models;
+}
+
+const PRODUCTS = { nodejs: 'Node.js', python: 'Python', debian: 'Debian', ubuntu: 'Ubuntu', 'alpine-linux': 'Alpine Linux', go: 'Go', ruby: 'Ruby', dotnet: '.NET', 'aws-lambda': 'AWS Lambda runtime' };
+
+/** The end of support of each cycle of a product. For AWS Lambda, the day AWS deprecates the runtime, not the day it blocks updates. */
+export async function runtimeDates(product, options) {
+	const source = `fin-support-${product}`;
+	const { rows, proof } = await rowsOf(source, options);
+	const dates = new Map();
+	for (const row of rows) {
+		const cycle = row.name ?? row.cycle;
+		const date = product === 'aws-lambda' ? row.support : (row.eolFrom ?? row.eol);
+		if (!cycle || !DAY.test(date ?? '')) continue;
+		dates.set(cycle, { key: `${source}/${cycle}`, kind: product === 'aws-lambda' ? 'deprecation' : 'runtime', name: `${PRODUCTS[product]} ${cycle}`, date, replacement: null, page: `https://changedon.com/${source}/`, proof });
+	}
+	return dates;
+}

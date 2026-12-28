@@ -1,9 +1,10 @@
-// Asks changedon.com whether registers changed in the last days, and opens one issue per register and change day.
-// Reads counts, dates and proof pages only: no row and no file is fetched, nothing is written outside the issue.
+// Without a source, reads the repository and tells what it uses that has an end date (scan.mjs).
+// With a source, asks changedon.com whether registers changed in the last days, and opens one issue per register and change day.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { scan } from './scan.mjs';
 
-export const VERSION = '0.1.0';
+export const VERSION = '1.0.1';
 export const USER_AGENT = `changedon-action/${VERSION}`;
 export const SOURCES_MAX = 10;
 export const DAYS_MAX = 30;
@@ -16,7 +17,6 @@ const isTrue = (value) => String(value ?? '').trim().toLowerCase() === 'true';
 /** The inputs of the action, read from the variables of the step; throws on a value the watch cannot use. */
 export function readInputs(vars) {
 	const sources = String(vars.INPUT_SOURCE ?? '').split(/[\s,]+/).filter(Boolean);
-	if (!sources.length) throw new Error('source is empty: give a register identifier, e.g. amf-psan');
 	if (sources.length > SOURCES_MAX) throw new Error(`${sources.length} sources: ${SOURCES_MAX} at most in one step`);
 	const days = Number(vars.INPUT_DAYS || 1);
 	if (!Number.isInteger(days) || days < 1 || days > DAYS_MAX) throw new Error(`days must be a whole number from 1 to ${DAYS_MAX}`);
@@ -69,7 +69,7 @@ export async function openIssues(inputs, changes, { fetch: send = fetch } = {}) 
 	const opened = [];
 	for (const issue of changes.map(issueOf).filter((i) => !existing.has(i.title))) {
 		await github(inputs, '/issues', { fetch: send, method: 'POST', body: JSON.stringify(issue) });
-		opened.push(issue.title);
+		opened.push(`opened: ${issue.title}`);
 	}
 	return opened;
 }
@@ -82,9 +82,13 @@ export function summaryOf(inputs, changes, from) {
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** One pass: ask for each register, open the issues, return what the step outputs. */
+/** One pass, over the repository or over the registers given; returns what the step outputs. */
 export async function watch(vars, { fetch: send = fetch, now = new Date(), wait = pause } = {}) {
 	const inputs = readInputs(vars);
+	if (!inputs.sources.length) {
+		const ask = (path, options) => github(inputs, path, { fetch: send, ...options });
+		return scan(inputs, vars, { fetch: send, github: ask, label: LABEL, now, wait: () => wait(PAUSE_MS), userAgent: USER_AGENT });
+	}
 	const from = since(inputs.days, now);
 	const changes = [];
 	for (const [index, source] of inputs.sources.entries()) {
@@ -101,7 +105,7 @@ async function main(vars) {
 		if (vars.GITHUB_OUTPUT) fs.appendFileSync(vars.GITHUB_OUTPUT, `changed=${result.changed}\nchanges=${JSON.stringify(result.changes)}\n`);
 		if (vars.GITHUB_STEP_SUMMARY) fs.appendFileSync(vars.GITHUB_STEP_SUMMARY, result.summary);
 		process.stdout.write(result.summary);
-		for (const title of result.opened) console.log(`issue opened: ${title}`);
+		for (const title of result.opened) console.log(`issue ${title}`);
 		if (result.failed) process.exitCode = 1;
 	} catch (error) {
 		console.error(`::error::${error.message}`);
