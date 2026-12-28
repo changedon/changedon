@@ -30,22 +30,24 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Write a retired model, a maintained one and an unsupported Node.js
+      - name: Write what has ended, and what has not
         run: |
           mkdir trial
           echo 'model = "gpt-4-turbo"' > trial/retired.py
           echo 'model = "claude-opus-5-6"' > trial/maintained.py
-          echo 'FROM node:20-alpine' > trial/Dockerfile
+          echo 'FROM node:20-alpine3.18' > trial/Dockerfile
+          printf 'services:\n  db:\n    image: postgres:13\n  cache:\n    image: redis:latest\n' > trial/docker-compose.yml
+          echo 'Django==3.2.25' > trial/requirements.txt
           git add trial
       - id: scan
         uses: ./
         with:
           within: "0"
           issue: "false"
-      - name: The action found the two that ended, and only them
+      - name: The action found the five that ended, and only them
         env:
           CHANGES: ${{ steps.scan.outputs.changes }}
-        run: node -e 'const c = JSON.parse(process.env.CHANGES).filter((x) => x.places.some((p) => p.path.startsWith("trial/"))).map((x) => x.name).sort(); require("node:assert").deepStrictEqual(c, ["Node.js 20", "gpt-4-turbo"]); console.log(c.join(", "))'
+        run: node -e 'const c = JSON.parse(process.env.CHANGES).filter((x) => x.places.some((p) => p.path.startsWith("trial/"))).map((x) => x.name).sort(); require("node:assert").deepStrictEqual(c, ["Alpine Linux 3.18", "Django 3.2", "Node.js 20", "PostgreSQL 13", "gpt-4-turbo"]); console.log(c.join(", "))'
   marks:
     runs-on: ubuntu-latest
     timeout-minutes: 5
