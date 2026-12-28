@@ -5,8 +5,28 @@
   </picture>
 </h1>
 
-Public registers are overwritten in place: when a row goes, nothing says it was there.
-ChangedOn keeps every version it reads and tells you which row changed, and on which day.
+This GitHub action reads your repository and opens one issue for each AI model or runtime it uses whose end date is past or less than 180 days away. The issue gives the file and line, the day, the days left, the replacement when the publisher names one, and the page the date was read on.
+
+```yaml
+# .github/workflows/end-dates.yml
+on:
+  schedule:
+    - cron: "40 9 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  end-dates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: changedon/changedon@v1
+```
+
+[What it reads, and what it leaves aside](#github-action)
+
+The dates come from ChangedOn, which keeps every version of the public registers it reads and tells which row changed, and on which day.
 
 [![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
 [![PyPI](https://img.shields.io/pypi/v/changedon)](https://pypi.org/project/changedon/)
@@ -17,7 +37,7 @@ ChangedOn keeps every version it reads and tells you which row changed, and on w
 
 OpenAI, Claude and Gemini API prices, with their changes over 30 days: https://changedon.com/ai-api-prices/
 
-GPT-4o leaves the OpenAI API on 14 January 2027 and Claude Opus 4.5 leaves the Claude API on 22 January 2027 (read on 28 December 2026). [Get an issue in your repository](#a-model-you-call-is-about-to-be-retired) the day such a date is published or moved.
+GPT-4o leaves the OpenAI API on 14 January 2027 and Claude Opus 4.5 leaves the Claude API on 22 January 2027 (read on 28 December 2026).
 
 ## Try it
 
@@ -61,28 +81,13 @@ The retirement dates of OpenAI, Claude and Gemini models, soonest first:
 npx -y changedon list_scheduled_changes topic=ai-models
 ```
 
-An issue in your repository the day one of these lists changes (`.github/workflows/model-retirements.yml`):
+An issue in your repository for each model it calls that has a retirement day: the workflow at the top of this page.
 
-```yaml
-on:
-  schedule:
-    - cron: "40 9 * * *"
-permissions:
-  issues: write
-jobs:
-  watch:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: changedon/changedon@v1
-        with:
-          source: ia-retraits-modeles-openai, ia-retraits-modeles-claude, ia-google-cloud-retraits
-```
-
-Template: [model-retirement-alert](https://github.com/changedon/model-retirement-alert), an issue when one of the three lists changes.
+Template: [model-retirement-alert](https://github.com/changedon/model-retirement-alert), the same workflow in a repository to copy.
 
 ### A vulnerability enters the CISA list of exploited ones
 
-The same workflow with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
+The [action](#github-action) with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
 
 ```sh
 npx -y changedon check_value_presence source=us-cisa-vulnerabilites-exploitees value=CVE-2021-44228
@@ -243,7 +248,53 @@ Client in [python/changedon](python/changedon), tools for LangChain in [python/l
 
 ## GitHub action
 
-Opens an issue the day a register changes, with the counts and the proof page. On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch).
+On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch). The workflow is at the top of this page.
+
+### What it reads
+
+| In your repository | Dates from |
+| --- | --- |
+| OpenAI and Claude model identifiers in code and configuration | [OpenAI](https://changedon.com/ia-retraits-modeles-openai/), [Claude](https://changedon.com/ia-retraits-modeles-claude/) |
+| Gemini, Veo and embedding identifiers in files that call Vertex AI | [Google Cloud](https://changedon.com/ia-google-cloud-retraits/) |
+| Node.js: `engines`, `.nvmrc`, `.node-version`, `node-version` in workflows | [Node.js](https://changedon.com/fin-support-nodejs/) |
+| Python: `.python-version`, `python-version` in workflows | [Python](https://changedon.com/fin-support-python/) |
+| `FROM` in Dockerfiles: node, python, debian, ubuntu, alpine, golang, ruby, dotnet | [end of life dates](https://changedon.com/topics/software-end-of-life/) |
+| AWS Lambda runtimes, by the day AWS deprecates them | [AWS Lambda](https://changedon.com/fin-support-aws-lambda/) |
+
+One issue per model or version, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
+
+The files are read on the runner. The requests to changedon.com carry the names of the lists above, and nothing found in your repository.
+
+### What it leaves aside
+
+The job summary lists the retired models it saw and did not report, with the reason:
+
+- the date holds for another platform: Azure, Bedrock, OpenRouter, or the Gemini API when only Google Cloud gives a date
+- the date holds for one version of the model and the code names another
+- the publisher gives an earliest day ("not sooner than") and has announced no retirement
+- the identifier is in a price table, a menu, a type, a comparison or a token counter
+
+Tests, documentation and lock files are not read. An open range such as `>=20` and a matrix of versions are not reported. Mistral models are not covered: no list kept here dates them.
+
+On three public repositories the rules had not been tuned on (storm, kotaemon and OpenHands, 28 December 2026), it reported 10 models and versions: 7 were in use, 3 were not. The two causes were then corrected.
+
+For AI models alone, [Sunset](https://github.com/AppliedBenchmark/sunset) covers more platforms, Azure, Bedrock and Mistral among them, and comments on pull requests.
+
+### Inputs
+
+| Input | Default | |
+| --- | --- | --- |
+| `within` | `180` | Days before the end date, 0 to 730. |
+| `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
+| `issue` | `true` | `false` writes the job summary only. |
+| `fail-on-change` | `false` | Fails the job when there is something to report. |
+| `source` | | Watches public registers instead of reading the repository. |
+
+Outputs: `changed` (`true` or `false`) and `changes` (JSON).
+
+### Watch a register
+
+With `source`, the action opens an issue the day a register changes, with the counts and the proof page.
 
 ```yaml
 on:
