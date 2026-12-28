@@ -243,7 +243,7 @@ Client in [python/changedon](python/changedon), tools for LangChain in [python/l
 
 ## GitHub action
 
-Opens an issue the day a register changes, with the counts and the proof page.
+Opens an issue the day a register changes, with the counts and the proof page. On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketplace/actions/changedon-register-watch).
 
 ```yaml
 on:
