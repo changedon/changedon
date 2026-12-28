@@ -18,9 +18,9 @@ model_with_tools = model.bind_tools(tools)               # any chat model that c
 With an agent:
 
 ```python
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 
-agent = create_react_agent(model, get_tools())
+agent = create_agent(model, get_tools())
 agent.invoke({"messages": [("user", "Is Coinbase in the French crypto licence register today?")]})
 ```
 

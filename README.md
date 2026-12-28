@@ -49,7 +49,7 @@ npx -y changedon compare_source_days source=us-cisa-vulnerabilites-exploitees fr
 
 ## Use cases
 
-Each recipe runs as written: no key, no account.
+Each recipe runs as written: no key, no account. In the agent example, `model` is the chat model you already use.
 
 ### A model you call is about to be retired
 
@@ -86,7 +86,7 @@ npx -y changedon check_value_presence source=us-cisa-vulnerabilites-exploitees v
 
 ### Your runtime reaches its end of support
 
-Node.js, Python, AWS Lambda runtimes, Linux distributions and 90 other products:
+86 products, among them Node.js, Python, the AWS Lambda runtimes and the Linux distributions:
 
 ```sh
 npx -y changedon list_scheduled_changes source=fin-support-nodejs
@@ -120,9 +120,9 @@ Give it the tools: the [MCP server](#mcp-server) below, or in Python
 
 ```python
 from langchain_changedon import get_tools
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 
-agent = create_react_agent(model, get_tools(["check_reference_value", "list_scheduled_changes", "check_entity_status"]))
+agent = create_agent(model, get_tools(["check_reference_value", "list_scheduled_changes", "check_entity_status"]))
 agent.invoke({"messages": [("user", "Is GPT-4o still served by the OpenAI API next month?")]})
 ```
 
