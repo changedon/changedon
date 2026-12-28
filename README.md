@@ -131,6 +131,16 @@ Topics: `crypto-licences`, `banks`, `financial-firms`, `investment-funds`, `insu
 
 Template: [licensed-firm-check](https://github.com/changedon/licensed-firm-check), a daily run that fails when a firm of `firms.json` leaves its register.
 
+### An open data set changes its columns
+
+The columns a data set has today:
+
+```sh
+curl -s "https://changedon.com/api/v1/get_source?source=amf-psan" | jq .result.columns
+```
+
+Template: [dataset-columns-check](https://github.com/changedon/dataset-columns-check), an issue that names the columns added and removed.
+
 ### An agent answers with a value it learned months ago
 
 Give it the tools: the [MCP server](#mcp-server) below, or in Python
@@ -265,7 +275,7 @@ On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketp
 | Prices of the OpenAI, Claude and Gemini models called | [models.dev](https://changedon.com/ia-modeles-models-dev/), when [LiteLLM](https://changedon.com/ia-prix-modeles-litellm/) gives the same new price |
 | AWS Lambda runtimes, by the day AWS deprecates them | [AWS Lambda](https://changedon.com/fin-support-aws-lambda/) |
 
-One issue per model, version or price rise, whatever the number of files, and never a second one. A price that falls is not told. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
+One issue per model, version or price rise, whatever the number of files, and never a second one. A price that falls, or that rises on one side and falls on the other, is not told. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
 
 The files are read on the runner. The requests to changedon.com carry the names of the lists above and the references you marked, never your values.
 
@@ -293,6 +303,7 @@ The mark goes in a comment on the line of the value, or alone in a comment on th
 | `gb-minimum-wage` | the value in force; `npx -y changedon check_reference_value reference="minimum wage"` finds the code |
 | `gb-minimum-wage:since` | the day it runs from |
 | `ia-retraits-modeles-openai/gpt-4o` | the day to come of a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?topic=ai-models), as `source/id` |
+| `eu-jo-entrees-en-vigueur/32026R2694` | the day a published EU act enters into force, by its CELEX number |
 
 A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch.
 
@@ -322,6 +333,32 @@ Workflows do not start by themselves on a pull request opened with the default t
 Marked values need a version later than `v1.0.1`.
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
+
+### Marked lists
+
+A list copied into the code is kept the same way, between two comments:
+
+```
+# changedon-list: ai-robots
+User-agent: CCBot
+User-agent: GPTBot
+# changedon-end
+```
+
+The pull request adds the missing items and takes out those that are gone, written as the lines already there. It names them.
+
+| Name | List |
+| --- | --- |
+| `ai-robots` | [AI crawlers and agents](https://changedon.com/ia-robots-liste/), over 200 names |
+| `googlebot-ip-ranges` | [Googlebot IP ranges](https://changedon.com/google-googlebot-plages-ip/) |
+| `top-level-domains` | [Top-level domains](https://changedon.com/iana-domaines-premier-niveau/) |
+| `public-holidays-fr/2027` | [Public holidays in metropolitan France](https://changedon.com/fr-jours-feries/), for the year given |
+| `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |
+| `eu-standard-vat-rates` | [Standard VAT rates of the EU](https://changedon.com/ue-taux-tva-27-pays/), one country code and one rate per line: only a rate is corrected |
+
+Lists are not read in Markdown files. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, when it has a single item, when items without quotes are followed by a word, or when more than half of its items are not in the list of the publisher.
+
+The IP ranges of OpenAI, Anthropic and Perplexity are not offered: their terms do not let ChangedOn hand them out.
 
 ### What it leaves aside
 

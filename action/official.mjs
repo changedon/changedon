@@ -1,8 +1,8 @@
 // Reads on changedon.com the value in force of a reference, the one announced next, and the days dated ahead.
 // A request names a public reference or a public list, never the value the repository holds.
+import { ask as askApi } from './calendar.mjs';
 import { canonical } from './values.mjs';
 
-const API = 'https://changedon.com/api/v1';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const VALUE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(:since)?$/;
 const DATED = /^([A-Za-z0-9][A-Za-z0-9._-]{1,80})\/(\S+)$/;
@@ -21,10 +21,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 	const asked = new Map();
 	async function ask(path, params) {
 		try {
-			const response = await send(`${API}/${path}?${new URLSearchParams(params)}`, { headers: { accept: 'application/json', 'user-agent': userAgent } });
-			const answer = await response.json().catch(() => ({}));
-			if (!response.ok || answer.error || !answer.result) return { reason: `changedon.com could not be read: ${answer.error ?? `HTTP ${response.status}`}` };
-			return answer.result;
+			return await askApi(path, params, { fetch: send, userAgent });
 		} catch (error) {
 			return { reason: `changedon.com could not be read: ${error.message}` };
 		}

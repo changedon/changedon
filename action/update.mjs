@@ -2,6 +2,7 @@
 // Whatever is not certain is left as it is, and told in the summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { changesOfLists } from './lists.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
 import { officialReader, readReference } from './official.mjs';
 import { editOf, judgeDate, judgeNumber, namesOther, numbersIn } from './values.mjs';
@@ -182,7 +183,9 @@ const placeCode = (p) => code(`${p.path}:${p.line}`).replaceAll('|', '\\|');
 
 /** The pull request of one change. */
 export function pullOf(change, today) {
-	const { reference, name, publisher, value, from, page, proof, announced, places } = change;
+	const { kind, reference, name, publisher, from, page, proof, announced, places } = change;
+	const value = change.told ?? change.value;
+	const mark = `${kind === 'list' ? 'changedon-list' : 'changedon'}: ${reference}`;
 	const olds = [...new Set(places.filter((p) => !p.isSince).map((p) => p.old))];
 	const lines = [
 		`**${name}** (${publisher}): **${value}**${from ? `, from ${from}` : ''}.`,
@@ -195,10 +198,10 @@ export function pullOf(change, today) {
 		`Read on ${today}: ${page}`,
 		...(proof ? [`Proof of the version read: ${proof}`] : []),
 		'',
-		`Only the places marked \`changedon: ${reference}\` are changed. Closing this pull request keeps your value: the same change is not proposed again.`,
+		`Only the places marked \`${mark}\` are changed. Closing this pull request keeps your value: the same change is not proposed again.`,
 		...(from ? [dayMark(from)] : [])
 	];
-	const before = olds.length !== 1 ? '' : `${olds[0].replace(/[\r\n]+/g, ' ')} to `;
+	const before = kind === 'list' || olds.length !== 1 ? '' : `${olds[0].replace(/[\r\n]+/g, ' ')} to `;
 	return { title: `${reference}: ${before}${value}${from ? `, ${announced ? 'in force from' : 'since'} ${from}` : ''}`, body: lines.join('\n') };
 }
 
@@ -274,7 +277,7 @@ async function followOpen(pull, change, github) {
 /** Whether an open pull request tells another day than the publisher does now. */
 const hasMoved = (pull, { from }) => Boolean(from && toldDay(pull) && toldDay(pull) !== from);
 
-const messageOf = (change) => `chore: set ${change.reference} to ${change.value}`;
+const messageOf = (change) => (change.told ? `chore: update ${change.reference} (${change.told})` : `chore: set ${change.reference} to ${change.value}`);
 
 async function commitOf(change, { github, head, files, git }) {
 	const tree = await github('/git/trees', { base_tree: head.tree, tree: entriesOf(change, files, git) });
@@ -373,7 +376,9 @@ export function summaryOfMarks({ changes, aside, right }) {
 /** One pass over the marks of the repository. */
 export async function update(files, root, inputs, { fetch: send, now, userAgent }) {
 	const today = now.toISOString().slice(0, 10);
-	const found = await changesOfMarks(marksOf(files), officialReader({ fetch: send, userAgent, today }));
+	const values = await changesOfMarks(marksOf(files), officialReader({ fetch: send, userAgent, today }));
+	const lists = await changesOfLists(files, { fetch: send, userAgent });
+	const found = { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right };
 	const done = inputs.issue && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), inputs, today }) : { told: [], aside: [], errors: [] };
 	const aside = [...found.aside, ...done.aside];
 	const changes = found.changes.map(({ places, ...change }) => ({ ...change, places: places.map(({ edit, isSince, ...place }) => place) }));

@@ -9,6 +9,8 @@ const PUBLISHERS = {
 	google: { host: 'gemini-api', seller: 'the Gemini API' }
 };
 const RECENT_DAYS = 30;
+/** Looked at to tell a rise from a price that comes back. */
+const KNOWN_DAYS = 90;
 const DAY_MS = 86_400_000;
 const SIDES = { input: ['cost.input', 'input_cost_per_token'], output: ['cost.output', 'output_cost_per_token'] };
 
@@ -40,21 +42,38 @@ function confirmed(moves, row) {
 	});
 }
 
-const elementOf = ({ id, date, page, moves }, provider, { host, seller }) => ({ key: `price/${provider}/${id}/${date}`, kind: 'price', name: id, where: seller, date, moves, replacement: null, page, proof: null, host });
+/** The last move of each side, when the price rose since the first day looked at; null when a side fell, or none rose lately. */
+function riseOf(changes, recent) {
+	const moves = [];
+	let date = '';
+	for (const side of Object.keys(SIDES)) {
+		const own = changes.flatMap((c) => c.moves.filter((m) => m.side === side).map((m) => ({ ...m, date: c.date })));
+		if (!own.length) continue;
+		const last = own.at(-1);
+		if (last.after < own[0].before || last.after < last.before) return null;
+		if (last.after === own[0].before || last.after === last.before) continue;
+		moves.push({ side, before: last.before, after: last.after });
+		if (last.date > date) date = last.date;
+	}
+	return moves.length && date >= recent ? { moves, date, page: changes.at(-1).page } : null;
+}
+
+const dayBefore = (today, days) => new Date(Date.parse(today) - days * DAY_MS).toISOString().slice(0, 10);
 
 /** The models that cost more since one of the last days, by identifier, when a second list gives the same new price. */
 export async function priceRises(today, options) {
-	const from = new Date(Date.parse(today) - RECENT_DAYS * DAY_MS).toISOString().slice(0, 10);
-	const latest = new Map();
-	for (const [provider, publisher] of Object.entries(PUBLISHERS)) {
-		const changes = await changedPrices(provider, from, options);
-		for (const change of changes.sort((a, b) => a.date.localeCompare(b.date))) latest.set(change.id, elementOf(change, provider, publisher));
-	}
 	const rises = new Map();
-	for (const [id, element] of latest) {
-		if (!element.moves.some((m) => m.after > m.before)) continue;
-		const { rows } = await rowsOf(SECOND_LIST, options, { column: 'key', value: id });
-		if (confirmed(element.moves, rows.find((r) => r.key === id))) rises.set(id, element);
+	for (const [provider, { host, seller }] of Object.entries(PUBLISHERS)) {
+		const byModel = new Map();
+		for (const change of await changedPrices(provider, dayBefore(today, KNOWN_DAYS), options)) byModel.set(change.id, [...(byModel.get(change.id) ?? []), change]);
+		for (const [id, changes] of byModel) {
+			const rise = riseOf(changes.sort((a, b) => a.date.localeCompare(b.date)), dayBefore(today, RECENT_DAYS));
+			if (!rise) continue;
+			const { rows } = await rowsOf(SECOND_LIST, options, { column: 'key', value: id });
+			if (!confirmed(rise.moves, rows.find((r) => r.key === id))) continue;
+			const values = rise.moves.map((m) => `${m.side}:${m.before}-${m.after}`).join(',');
+			rises.set(id, { key: `price/${provider}/${id}/${values}`, kind: 'price', name: id, where: seller, ...rise, replacement: null, proof: null, host });
+		}
 	}
 	return rises;
 }

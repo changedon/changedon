@@ -50,6 +50,8 @@ const products = (reference) => productsOf(reference).map(({ product, range }) =
 
 test('an official image tells its database and its system', () => {
 	assert.deepEqual(products('postgres:14-alpine3.18'), ['postgresql 14', 'alpine-linux 3.18']);
+	assert.deepEqual(products('public.ecr.aws/docker/library/postgres:13'), ['postgresql 13']);
+	assert.deepEqual(products('mirror.gcr.io/library/postgres:13'), ['postgresql 13']);
 	assert.deepEqual(products('docker.io/library/mysql:8.0.33'), ['mysql 8.0.33']);
 	assert.deepEqual(products('python:3.10-slim-bullseye'), ['debian 11']);
 	assert.deepEqual(products('ubuntu:focal'), ['ubuntu 20.4']);
@@ -77,8 +79,19 @@ test('a framework is read in its manifest', () => {
 	assert.deepEqual(declared('package.json', '{\n  "dependencies": {\n    "@angular/core": "^17.1.0"\n  }\n}\n'), ['angular 17.1.0..18 :3']);
 	assert.deepEqual(declared('composer.json', '{\n  "require": {\n    "laravel/framework": "^10.10"\n  }\n}\n'), ['laravel 10.10..11 :3']);
 	assert.deepEqual(declared('pom.xml', '<parent>\n<artifactId>spring-boot-starter-parent</artifactId>\n<version>2.7.18</version>\n</parent>\n'), ['spring-boot 2.7.18..2.7.19 :3']);
+	assert.deepEqual(declared('pom.xml', '<version>2.1.0</version>\n<parent>\n<artifactId>spring-boot-starter-parent</artifactId>\n<version>3.5.0</version>\n</parent>\n'), ['spring-boot 3.5.0..3.5.1 :4']);
+	assert.deepEqual(declared('src/B.csproj', '<!--\n<TargetFramework>net6.0</TargetFramework>\n-->\n<TargetFramework>net8.0</TargetFramework>\n'), ['dotnet 8..9 :4']);
 	assert.deepEqual(declared('build.gradle.kts', 'id("org.springframework.boot") version "3.1.0"\n'), ['spring-boot 3.1.0..3.1.1 :1']);
 	assert.deepEqual(declared('src/A.csproj', '<TargetFramework>net6.0</TargetFramework>\n'), ['dotnet 6..7 :1']);
+});
+
+test('a very long line costs nothing', () => {
+	const start = Date.now();
+	const line = ' '.repeat(200_000);
+	for (const path of ['requirements.txt', 'pyproject.toml', 'build.gradle', 'pom.xml', 'a.csproj']) frameworksIn(path, line);
+	imagesIn('Dockerfile', `FROM ${line}`);
+	imagesIn('a.yml', line);
+	assert.ok(Date.now() - start < 500);
 });
 
 test('an open, several or unreadable version says nothing', () => {
@@ -97,6 +110,7 @@ test('several cycles are told only when the last of them has ended', () => {
 	assert.deepEqual(end('4.4.1'), { cycles: ['4.4'], date: '2024-02-29' });
 	assert.deepEqual(end('7.0'), { cycles: ['7.0'], date: '2027-08-31' });
 	assert.equal(end('7'), null);
+	assert.equal(endOf(prefixRange('12'), new Map([['12.0', '2027-02-01']]), '2026-12-28'), null);
 	assert.equal(end('26.10'), null);
 	assert.equal(end('99'), null);
 });

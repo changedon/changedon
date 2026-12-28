@@ -7,7 +7,8 @@ const CODENAMES = {
 	debian: { stretch: '9', buster: '10', bullseye: '11', bookworm: '12', trixie: '13' },
 	ubuntu: { bionic: '18.04', focal: '20.04', jammy: '22.04', noble: '24.04', resolute: '26.04' }
 };
-const REGISTRY = /^(docker\.io\/)?(library\/)?|^public\.ecr\.aws\/docker\/library\/|^mirror\.gcr\.io\/(library\/)?/;
+const REGISTRY = /^(public\.ecr\.aws\/docker\/library\/|mirror\.gcr\.io\/(library\/)?|(docker\.io\/)?(library\/)?)/;
+const LINE_MAX = 500;
 const DOCKERFILE = /(^|\/)(Dockerfile|Containerfile)(\.[^/]+)?$|\.dockerfile$/i;
 const YAML = /\.ya?ml$/i;
 
@@ -40,5 +41,5 @@ const IMAGE = /^\s*(?:-\s+)?image\s*:\s*['"]?([^\s'"#]+)['"]?\s*(?:#.*)?$/;
 export function imagesIn(path, text) {
 	const pattern = DOCKERFILE.test(path) ? FROM : YAML.test(path) ? IMAGE : null;
 	if (!pattern) return [];
-	return text.split('\n').flatMap((line, index) => productsOf(pattern.exec(line)?.[1] ?? '').map((found) => ({ ...found, path, line: index + 1 })));
+	return text.split('\n').flatMap((line, index) => productsOf((line.length <= LINE_MAX && pattern.exec(line)?.[1]) || '').map((found) => ({ ...found, path, line: index + 1 })));
 }
