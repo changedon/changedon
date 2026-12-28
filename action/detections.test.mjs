@@ -127,7 +127,9 @@ test('recorded exchanges, seeds, samples and a runtime without its version say n
 	assert.equal(used('a.json', '{ "model": "gpt-4o" }\n'), 1);
 	assert.equal(used('a.json', '{ "model": "gpt-4o",\n\n\n\n\n\n\n "messages": [{ "role": "user" }] }\n'), 0);
 	for (const name of ['db/seeders/a.ts', 'data/framework-traces/a.json', 'src/a.clienttest.tsx', 'samples/a.py']) assert.equal(isRead(name), false, name);
-	assert.equal(isRead('src/latest.ts'), true);
+	for (const name of ['src/latest.ts', 'config.latest.json', 'src/model.contest.ts']) assert.equal(isRead(name), true, name);
+	assert.equal(used('a.json', '{ "model": "gpt-4o", "max_output_tokens": 5 }\n'), 1);
+	assert.equal(used('a.cs', 'static string M = "gpt-4o";\n'.repeat(20000)), 0);
 	assert.equal(used('a.cs', ['A', 'B', 'C'].map((n) => `static string Model${n} = "gpt-4o";\n`).join('')), 0);
 	assert.equal(used('a.cs', 'static string Model = "gpt-4o";\n'), 1);
 	assert.deepEqual(runtimesIn('Pulumi.yaml', 'runtime: nodejs\n'), []);
