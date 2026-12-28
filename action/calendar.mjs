@@ -1,4 +1,5 @@
 // Reads on changedon.com the dates of AI models and runtimes. A request names a public list, never something found in the repository.
+import { dateOf } from './period.mjs';
 import { endOf } from './versions.mjs';
 
 const API = 'https://changedon.com/api/v1';
@@ -24,6 +25,10 @@ export async function ask(path, params, { fetch: send, userAgent, wait = pause }
 	}
 }
 
+const PERIODS = Symbol('periods');
+/** The period the publisher gives for a cell when it gives no day, or undefined. */
+const periodOf = (row, column) => row[PERIODS]?.[column];
+
 /** Every row of a list, as objects, with the proof page of the version read. */
 export async function rowsOf(source, options, filter = {}) {
 	const rows = [];
@@ -32,7 +37,9 @@ export async function rowsOf(source, options, filter = {}) {
 	while (offset !== null) {
 		const page = await ask('get_source_rows', { source, limit: 100, offset, ...filter }, options);
 		if (!page.readable || !page.columns?.length) throw new Error(`${source}: its rows cannot be read today`);
-		rows.push(...page.rows.map((row) => Object.fromEntries(page.columns.map((column, i) => [column, row[i] ?? '']))));
+		const read = page.rows.map((row) => Object.fromEntries(page.columns.map((column, i) => [column, row[i] ?? ''])));
+		for (const { row, column, ...period } of page.date_precisions ?? []) if (read[row]) read[row][PERIODS] = { ...read[row][PERIODS], [column]: period };
+		rows.push(...read);
 		proof = page.proof?.page ?? null;
 		offset = page.next_offset ?? null;
 	}
@@ -88,10 +95,10 @@ export async function modelDates(today, options) {
 	const models = new Map();
 	for (const [source, host] of Object.entries(HOSTS)) {
 		const { rows, proof } = await rowsOf(source, options);
-		const ahead = scheduled.filter((s) => s.source === source && s.id).map(({ id, date }) => ({ id, date }));
+		const ahead = scheduled.filter((s) => s.source === source && s.id).map(({ id, date, precision, last_day }) => ({ id, ...dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null) }));
 		const dated = [...pastOf(source, rows, today), ...ahead];
-		for (const { id, date } of dated) {
-			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: PUBLISHERS[host], date, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${source}/`, proof, host };
+		for (const { id, date, period = null } of dated) {
+			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: PUBLISHERS[host], date, period, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${source}/`, proof, host };
 			for (const spelling of [id, ...spellingsOf(source, id, rows)]) models.set(spelling, element);
 		}
 	}
@@ -100,17 +107,24 @@ export async function modelDates(today, options) {
 
 const PRODUCTS = { nodejs: 'Node.js', python: 'Python', debian: 'Debian', ubuntu: 'Ubuntu', 'alpine-linux': 'Alpine Linux', go: 'Go', ruby: 'Ruby', dotnet: '.NET', postgresql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', redis: 'Redis', mongodb: 'MongoDB', django: 'Django', rails: 'Ruby on Rails', angular: 'Angular', laravel: 'Laravel', 'spring-boot': 'Spring Boot', 'aws-lambda': 'AWS Lambda runtime' };
 
+/** The end written in one of these columns of a row, or null without a date. */
+function endOfRow(row, columns = ['eolFrom', 'eol']) {
+	const column = columns.find((c) => row[c] !== undefined);
+	return DAY.test(row[column] ?? '') ? dateOf(row[column], periodOf(row, column)) : null;
+}
+
 /** The dated element of the versions a range allows, or null when their end is open, unknown or not certain. */
 export async function rangeDates(product, options) {
 	const source = `fin-support-${product}`;
 	const { rows, proof } = await rowsOf(source, options);
-	const cycles = new Map(rows.map((row) => [row.name ?? row.cycle, [row.eolFrom ?? row.eol].find((day) => DAY.test(day ?? '')) ?? null]));
+	const ends = new Map(rows.map((row) => [row.name ?? row.cycle, endOfRow(row)]));
+	const cycles = new Map([...ends].map(([cycle, end]) => [cycle, end?.date ?? null]));
 	return (range, today) => {
 		const end = endOf(range, cycles, today);
 		if (!end) return null;
 		const [first, last] = [end.cycles[0], end.cycles.at(-1)];
 		const versions = first === last ? first : `${first} to ${last}`;
-		return { key: `${source}/${first === last ? first : `${first}-${last}`}`, kind: 'runtime', name: `${PRODUCTS[product]} ${versions}`, publisher: 'endoflife.date', date: end.date, replacement: null, page: `https://changedon.com/${source}/`, proof };
+		return { key: `${source}/${first === last ? first : `${first}-${last}`}`, kind: 'runtime', name: `${PRODUCTS[product]} ${versions}`, publisher: 'endoflife.date', date: end.date, period: end.cycles.map((cycle) => ends.get(cycle)).find(({ date }) => date === end.date).period, replacement: null, page: `https://changedon.com/${source}/`, proof };
 	};
 }
 
@@ -121,9 +135,9 @@ export async function runtimeDates(product, options) {
 	const dates = new Map();
 	for (const row of rows) {
 		const cycle = row.name ?? row.cycle;
-		const date = product === 'aws-lambda' ? row.support : (row.eolFrom ?? row.eol);
-		if (!cycle || !DAY.test(date ?? '')) continue;
-		dates.set(cycle, { key: `${source}/${cycle}`, kind: product === 'aws-lambda' ? 'deprecation' : 'runtime', name: `${PRODUCTS[product]} ${cycle}`, publisher: 'endoflife.date', date, replacement: null, page: `https://changedon.com/${source}/`, proof });
+		const end = endOfRow(row, product === 'aws-lambda' ? ['support'] : undefined);
+		if (!cycle || !end) continue;
+		dates.set(cycle, { key: `${source}/${cycle}`, kind: product === 'aws-lambda' ? 'deprecation' : 'runtime', name: `${PRODUCTS[product]} ${cycle}`, publisher: 'endoflife.date', ...end, replacement: null, page: `https://changedon.com/${source}/`, proof });
 	}
 	return dates;
 }

@@ -1,6 +1,7 @@
 // Reads on changedon.com the value in force of a reference, the one announced next, and the days dated ahead.
 // A request names a public reference or a public list, never the value the repository holds.
 import { ask as askApi } from './calendar.mjs';
+import { inWords } from './period.mjs';
 import { canonical } from './values.mjs';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -70,7 +71,10 @@ export function officialReader({ fetch: send, userAgent, today }) {
 	async function readDay(source, id) {
 		const list = await once(`list ${source}`, () => readScheduled(source));
 		if (list.reason) return list;
-		const rows = list.rows.filter((row) => row.source === source && row.id === id && isDay(row.date) && row.date >= today);
+		const named = list.rows.filter((row) => row.source === source && row.id === id);
+		const vague = named.find((row) => row.precision && row.precision !== 'day');
+		if (vague) return { reason: `the publisher gives no day: ${inWords(vague.date)}` };
+		const rows = named.filter((row) => isDay(row.date) && row.date >= today);
 		const days = new Set(rows.map((row) => row.date));
 		if (!days.size) return { reason: 'no day to come under this reference' };
 		if (days.size > 1) return { reason: `several days to come: ${[...days].join(', ')}` };

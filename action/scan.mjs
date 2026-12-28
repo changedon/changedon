@@ -6,6 +6,7 @@ import { modelDates, rangeDates, runtimeDates } from './calendar.mjs';
 import { ISSUE, told } from './finding.mjs';
 import { frameworksIn } from './frameworks.mjs';
 import { imagesIn } from './images.mjs';
+import { whenOf } from './period.mjs';
 import { priceRises, sidesOf } from './prices.mjs';
 import { isRead, modelsIn, runtimesIn } from './references.mjs';
 
@@ -92,9 +93,9 @@ export async function datedUses(files, today, options) {
 const markOf = (fact) => `<!-- changedon:${fact} -->`;
 
 /** The finding of one use: what the code names ends that day, or costs more since. Someone has to choose. */
-function findingOf({ key, name, publisher, date, days, moves, replacement, page, proof, places }) {
+function findingOf({ key, name, publisher, date, period, days, moves, replacement, page, proof, places }) {
 	const change = moves ? { ends: false, old: sidesOf(moves, 'before'), new: sidesOf(moves, 'after') } : { ends: true, old: name, new: replacement };
-	return { fact: key, name, publisher, ...change, from: date, announced: days > 0, days, page, proof, gesture: ISSUE, places };
+	return { fact: key, name, publisher, ...change, from: date, ...(period && { ...period, until: date }), announced: days > 0, days, page, proof, gesture: ISSUE, places };
 }
 
 /** The issue of a finding, with links to the lines and the mark that recognises it on the next run. */
@@ -120,13 +121,14 @@ export async function tellUses(findings, today, context, { github, label, wait }
 	for (const finding of findings) {
 		const issue = issueOf(finding, today, context);
 		const known = existing.find((e) => e.body?.includes(markOf(finding.fact)));
-		const moved = known && known.state === 'open' && finding.ends && !known.title.endsWith(` on ${finding.from}`);
+		const moved = known && known.state === 'open' && finding.ends && !known.title.endsWith(` ${whenOf(finding)}`);
 		if (known && !moved) continue;
 		if (done.length) await wait();
 		if (moved) {
-			const before = known.title.slice(-10);
+			const before = / (?:on|in) (.+)$/.exec(known.title)?.[1] ?? 'the one told';
+			const now = whenOf(finding).slice(3);
 			await github(`/issues/${known.number}`, { method: 'PATCH', body: JSON.stringify(issue) });
-			await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `The day moved from ${before} to ${finding.from}.` }) });
+			await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: finding.precision ? `The publisher gives no day: ${before} becomes ${now}.` : `The day moved from ${before} to ${now}.` }) });
 		} else {
 			await github('/issues', { method: 'POST', body: JSON.stringify({ ...issue, labels: [label] }) });
 		}
