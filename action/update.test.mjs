@@ -124,6 +124,7 @@ test('an outdated value opens one pull request, with the old, the new, the day, 
 	assert.equal(pull.draft, false);
 	for (const part of ['(Publisher)', '`src/pay.js:2`', '`12.31`', '`12.51`', 'since 2026-12-01', 'https://changedon.com/fr-smic-hourly-gross/', 'https://changedon.com/proof/v/']) assert.ok(pull.body.includes(part), part);
 	assert.equal(there.trees[0].tree[0].content, `const HOURS = 35;\nconst SMIC = 12.51; // ${MARK} fr-smic-hourly-gross\n`);
+	assert.match(pull.body, /Is this value wrong\? \[Report it\]\(https:\/\/github\.com\/changedon\/changedon\/issues\/new\?title=Wrong%20value%3A%20fr-smic-hourly-gross%2C%2012\.51\)/);
 	assert.equal(there.trees[0].tree[0].mode, '100644');
 	assert.equal(result.changed, true);
 	assert.equal(result.failed, false);

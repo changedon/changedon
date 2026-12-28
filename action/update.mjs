@@ -16,9 +16,12 @@ const SETTING = 'Settings > Actions > General > "Allow GitHub Actions to create 
 const waits = (from) => `Announced, not in force yet: this stays a draft until ${from}. Do not merge it before that day.`;
 const dayMark = (from) => `<!-- from ${from} -->`;
 
+/** A new issue at ChangedOn that names the public reference and the value told, never the repository. */
+const reportOf = (change) => `https://github.com/changedon/changedon/issues/new?title=${encodeURIComponent(`Wrong value: ${change.fact}, ${change.new}`)}`;
+
 /** The pull request of one change; an announced one says that it waits, and the day stays readable for the next run. */
 export function pullOf(change, today) {
-	return told(change, today, { after: [...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] });
+	return told(change, today, { after: ['', `Is this value wrong? [Report it](${reportOf(change)}).`, ...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] });
 }
 
 const gitIn = (root) => (...args) => execFileSync('git', [...safeGit(root), ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
