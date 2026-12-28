@@ -3,6 +3,7 @@
 import { isManifest } from './frameworks.mjs';
 
 const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
 const DOCKERFILE = /(^|\/)(Dockerfile|Containerfile)(\.[^/]+)?$|\.dockerfile$/i;
@@ -10,10 +11,10 @@ const PLAIN_VALUES = /\.(ya?ml|toml|ini|cfg|conf|properties|sh|bash)$/i;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 
 /** Tells whether a path is read: tests, documentation, vendored and lock files, recorded results, migrations and token counters are not. */
-export const isRead = (path) => !NOT_READ.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
+export const isRead = (path) => !NOT_READ.test(path) && !TEST_CLASSES.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
 const OWN_PREFIX = { openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
-const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter/i;
+const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot/i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
@@ -21,14 +22,15 @@ const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|di
 const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
 const MODEL_WORD = /model/i;
-const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)_?tokens|token_?model/i;
+const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)\w*tokens?|tokens?_?(size|count|len)|token_?model/i;
 const RECORD = /metadata|log(ger|ging)?\b|tracking|analytics|posthog/i;
 const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
 const EXAMPLES = /examples?['"]?\s*[:=(]/i;
-const PREFIX_TEST = /\b\w*(prefix|matches)\w*\([^()]*$/i;
+const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|startsWith|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
 const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
 const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
 const CATALOGUE_FROM = 9;
+const CATALOGUE_IN_CODE_FROM = 6;
 const LISTED_FROM = 5;
 
 const isComment = (before) => /^\s*(\/\/|#|\*|\/\*|--|<!--|;)/.test(before) || /(^|[^:])\/\/|\s#\s/.test(before);
@@ -64,7 +66,7 @@ function listedOnly(before, after) {
 	if (/^\s*:/.test(after) && !/\?\s*$/.test(before)) return 'key of a table';
 	if (LISTING_KEY.test(before)) return 'entry of a list of models';
 	if (amongOthers(before, after)) return 'entry of a list of models';
-	if (!before.trim()) return 'entry of a list of models';
+	if (/^\s*(['"`][^'"`]*['"`]\s*,\s*)*$/.test(before)) return 'entry of a list of models';
 	return null;
 }
 
@@ -195,7 +197,8 @@ export function modelsIn(path, text, models) {
 		if (line.length > 2000) return [];
 		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? whyNot(index) }));
 	});
-	const catalogue = new Set(all.map((f) => f.id)).size >= CATALOGUE_FROM || (!plain && !/\.json$/.test(path) && listsModels(lines));
+	const settings = plain || /\.json$/.test(path);
+	const catalogue = new Set(all.map((f) => f.id)).size >= (settings ? CATALOGUE_FROM : CATALOGUE_IN_CODE_FROM) || (!settings && listsModels(lines));
 	const judged = catalogue ? all.map((f) => ({ ...f, reason: f.reason ?? 'the file is a catalogue of models' })) : all;
 	return { used: judged.filter((f) => !f.reason), aside: judged.filter((f) => f.reason) };
 }

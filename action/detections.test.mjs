@@ -27,6 +27,8 @@ test('a model written in a trace, an answer, a text, a list or a token count is 
 	assert.deepEqual(used('ticket.py', 'metadata = {\n    "title": title,\n    "model": "gpt-4",\n}\n'), []);
 	assert.deepEqual(used('Model.php', "enum Model: string\n{\n    case GPT4o = 'gpt-4o';\n}\n"), []);
 	assert.deepEqual(used('model.py', 'class Model(str, Enum):\n    GPT_4O = "gpt-4o"\n'), []);
+	assert.deepEqual(used('util.go', 'if strings.Contains(p.subType, "gpt-4") || strings.HasPrefix(m, "gpt-4o") {\n  n, err = GetTokenSize("gpt-4", prompt)\n'), []);
+	assert.deepEqual(used('images.go', 'names := []string{\n  "a", "gpt-4o", "gpt-4",\n}\n'), []);
 	assert.deepEqual(used('voice.py', '_OPENROUTER_MODEL = "openai/whisper-1"\n'), []);
 });
 
@@ -36,8 +38,8 @@ test('a model passed to a call is still read', () => {
 });
 
 test('test files are not read under any of their usual names', () => {
-	for (const path of ['src/Form.browser.tsx', 'examples/library_e2e/e2e_ingest.py', 'scripts/smoke_server.py', 'src/testUtils.ts', 'sdk/testing.py', 'scripts/mock_openai_server.py', 'releasenotes/notes/a.yaml', 'test.py', 'scripts/telemetry-smoke.ts']) assert.equal(isRead(path), false, path);
-	for (const path of ['src/browser.ts', 'Gemfile', 'web/requirements.txt', 'src/App.csproj']) assert.equal(isRead(path), true, path);
+	for (const path of ['src/Form.browser.tsx', 'examples/library_e2e/e2e_ingest.py', 'scripts/smoke_server.py', 'src/testUtils.ts', 'sdk/testing.py', 'scripts/mock_openai_server.py', 'releasenotes/notes/a.yaml', 'test.py', 'dotnet/Connectors.OpenAI.UnitTests/Chat.cs', 'src/main/java/ChatModelTest.java', 'scripts/telemetry-smoke.ts']) assert.equal(isRead(path), false, path);
+	for (const path of ['src/browser.ts', 'Gemfile', 'web/requirements.txt', 'releases/latest/run.py', 'src/App.csproj']) assert.equal(isRead(path), true, path);
 });
 
 const products = (reference) => productsOf(reference).map(({ product, range }) => `${product} ${range.from.join('.')}`);
