@@ -2,7 +2,7 @@
 
 export const BASE = "https://changedon.com";
 export const MCP_ENDPOINT = `${BASE}/mcp`;
-export const VERSION = "0.1.13";
+export const VERSION = "0.1.14";
 export const USER_AGENT = `changedon-npm/${VERSION}`;
 export const TOOLS = [
   "list_sources",
