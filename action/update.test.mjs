@@ -24,7 +24,8 @@ const VALUES = {
 const DAYS = [
 	{ source: 'ia-retraits-modeles-openai', id: 'gpt-4o', date: '2027-01-14', label: 'GPT-4o', name: 'OpenAI models', page: 'https://changedon.com/m/' },
 	{ source: 'ia-retraits-modeles-openai', id: 'twice', date: '2027-01-14', name: 'n', page: 'p' },
-	{ source: 'ia-retraits-modeles-openai', id: 'twice', date: '2027-02-14', name: 'n', page: 'p' }
+	{ source: 'ia-retraits-modeles-openai', id: 'twice', date: '2027-02-14', name: 'n', page: 'p' },
+	{ source: 'ia-retraits-modeles-openai', id: 'vague', date: '2027-Q1', precision: 'quarter', first_day: '2027-01-01', last_day: '2027-03-31', name: 'n', page: 'p' }
 ];
 
 /** changedon.com and one GitHub repository; `pulls` and `branches` are its state, `asked` every address called. */
@@ -323,6 +324,7 @@ test('a day to come follows its list, in each way of writing a date', async (t) 
 	const mark = `${MARK} ia-retraits-modeles-openai/gpt-4o`;
 	assert.equal(await becomes(t, 'a.js', `const end = '2027-01-10'; // gpt-4o, ${mark}\n`), `const end = '2027-01-14'; // gpt-4o, ${mark}\n`);
 	assert.match(await becomes(t, 'a.js', `const end = '2027-01-10'; // ${MARK} ia-retraits-modeles-openai/twice\n`), /several days to come/);
+	assert.match(await becomes(t, 'a.js', `const end = '2027-01-10'; // ${MARK} ia-retraits-modeles-openai/vague\n`), /the publisher gives no day: Q1 2027/);
 	assert.match(await becomes(t, 'a.js', `const end = '2027-01-10'; // ${MARK} ia-retraits-modeles-openai/other\n`), /no day to come/);
 	const written = (text, day) => {
 		const judged = judgeDate(text, day);

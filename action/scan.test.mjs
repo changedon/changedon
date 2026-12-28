@@ -45,7 +45,7 @@ const SCHEDULED = [
 ];
 
 /** changedon.com and GitHub answered from memory; `issues` is the state of the tracker, `asked` every address called. */
-function world({ scheduled = SCHEDULED, issues = [] } = {}) {
+function world({ scheduled = SCHEDULED, issues = [], precisions = {} } = {}) {
 	const asked = [];
 	const json = (value) => ({ ok: true, status: 200, json: async () => value });
 	const changedon = (url) => {
@@ -54,7 +54,9 @@ function world({ scheduled = SCHEDULED, issues = [] } = {}) {
 		const [columns, rows] = LISTS[url.searchParams.get('source')];
 		const offset = Number(url.searchParams.get('offset'));
 		const page = rows.slice(offset, offset + 4);
-		return json({ result: { readable: true, columns, rows: page, proof: { page: 'https://changedon.com/proof/abc/' }, next_offset: offset + 4 < rows.length ? offset + 4 : null } });
+		const vague = precisions[url.searchParams.get('source')] ?? [];
+		const date_precisions = vague.filter((p) => p.row >= offset && p.row < offset + 4).map((p) => ({ ...p, row: p.row - offset }));
+		return json({ result: { readable: true, columns, rows: page, ...(date_precisions.length && { date_precisions }), proof: { page: 'https://changedon.com/proof/abc/' }, next_offset: offset + 4 < rows.length ? offset + 4 : null } });
 	};
 	const github = (url, { method = 'GET', body } = {}) => {
 		if (method === 'GET') return json(issues.slice((url.searchParams.get('page') - 1) * 100, url.searchParams.get('page') * 100));
@@ -260,4 +262,32 @@ test('versions, ranges, days and paths', () => {
 	assert.equal(isRead('src/latest.ts'), true);
 	assert.deepEqual(runtimesIn('Dockerfile', 'FROM golang:1.25 AS b\n').map((r) => r.cycle), ['1.25']);
 	assert.equal(modelsIn('a.py', 'x = "gpt-9"', new Map()).used.length, 0);
+});
+
+const NODE_22 = { row: 2, id: '22', column: 'eolFrom', precision: 'quarter', period: '2027-Q2', first_day: '2027-04-01', last_day: '2027-06-30', publisher_text: 'Q2 2027' };
+
+test('an end the publisher gives without a day is told as its period, and counted to the last day of it', async (t) => {
+	const there = world({ precisions: { 'fin-support-nodejs': [NODE_22] } });
+	const root = repository(t, { '.nvmrc': '22\n' });
+	const result = await run(root, there, { INPUT_WITHIN: '200' });
+	const [change] = result.changes;
+	assert.deepEqual([change.from, change.precision, change.until, change.days], ['2027-Q2', 'quarter', '2027-06-30', 184]);
+	const [{ title, body }] = there.issues;
+	assert.equal(title, 'Node.js 22 ends in Q2 2027');
+	assert.match(body, /ends in Q2 2027 \(no day given by the publisher; the period ends on 2027-06-30, 184 days left\)/);
+	assert.ok(!`${title}${body}${result.summary}`.includes('2027-04-30'), 'the day added by the relaying list is never told');
+	assert.match(result.summary, /\| Q2 2027 \|/);
+	assert.deepEqual((await run(root, there, { INPUT_WITHIN: '200' })).opened, [], 'a second run opens nothing');
+	assert.deepEqual((await run(root, world({ precisions: { 'fin-support-nodejs': [NODE_22] } }), { INPUT_WITHIN: '183' })).changes, []);
+});
+
+test('an open issue that told an invented day is corrected to the period', async (t) => {
+	const root = repository(t, { '.nvmrc': '22\n' });
+	const before = world();
+	await run(root, before);
+	assert.equal(before.issues[0].title, 'Node.js 22 ends on 2027-04-30');
+	const now = world({ issues: before.issues, precisions: { 'fin-support-nodejs': [NODE_22] } });
+	await run(root, now, { INPUT_WITHIN: '200' });
+	assert.equal(now.issues[0].title, 'Node.js 22 ends in Q2 2027');
+	assert.deepEqual(now.issues[0].comments, ['The publisher gives no day: 2027-04-30 becomes Q2 2027.']);
 });

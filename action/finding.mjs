@@ -1,7 +1,10 @@
 // The one shape of what the action tells: a fact written in the repository that its publisher changed, or will.
-// { fact, name, publisher, ends, old, new, from, announced, days, page, proof, gesture, places: [{ path, line, old, new }] }
+// When the publisher gives no day, from is its period (2027-10, 2027-Q1), precision names it, and days counts to until, its last day.
+// { fact, name, publisher, ends, old, new, from, precision, until, announced, days, page, proof, gesture, places: [{ path, line, old, new }] }
 // A list has a version, the digest of its items, and new says how many were added, removed or changed.
 // gesture is "pull request" when the correction is certain, "issue" when someone has to choose.
+
+import { inWords, whenOf } from './period.mjs';
 
 export const PULL = 'pull request';
 export const ISSUE = 'issue';
@@ -14,7 +17,9 @@ const cell = (text) => oneLine(text).replaceAll('|', '\\|');
 
 const when = (days) => (days > 0 ? `${plural(days, 'day')} left` : days === 0 ? 'today' : `${plural(-days, 'day')} ago`);
 const isPast = ({ days }) => days !== null && days < 0;
-const endOf = (finding) => `${isPast(finding) ? 'ended' : 'ends'} on ${finding.from}`;
+const endOf = (finding) => `${isPast(finding) ? 'ended' : 'ends'} ${whenOf(finding)}`;
+/** Days are exact for a day, and said to be a count to the end of the period otherwise. */
+const countOf = (finding) => (finding.precision ? `no day given by the publisher; the period ends on ${finding.until}, ${when(finding.days)}` : when(finding.days));
 
 const only = (values) => ([...new Set(values)].length === 1 ? oneLine(values[0]) : null);
 
@@ -33,9 +38,9 @@ const written = (value) => (value ? code(value) : 'yours to choose');
 
 /** The title and the text of an issue or of a pull request: the same table, the same lines, whatever the fact. */
 export function told(finding, today, { link = (place) => code(`${place.path}:${place.line}`), after = [] } = {}) {
-	const { fact, name, publisher, ends, from, announced, days, page, proof, gesture, places } = finding;
+	const { fact, name, publisher, ends, from, announced, page, proof, gesture, places } = finding;
 	const change = finding.version ? `changed: ${finding.new}` : null;
-	const head = change ?? (ends ? `${endOf(finding)} (${when(days)})` : `${announced ? 'becomes' : 'is'} ${code(finding.new)}${from ? ` ${announced ? 'from' : 'since'} ${from}` : ''}`);
+	const head = change ?? (ends ? `${endOf(finding)} (${countOf(finding)})` : `${announced ? 'becomes' : 'is'} ${code(finding.new)}${from ? ` ${announced ? 'from' : 'since'} ${from}` : ''}`);
 	const lines = [
 		`**${name}** (${publisher}) ${head}.`,
 		'',
@@ -60,7 +65,7 @@ export function summaryOf({ findings, aside, right, filesRead, within }) {
 		lines.push('| Fact | Where | Old | New | From | Publisher | Told by |', '| --- | --- | --- | --- | --- | --- | --- |');
 		for (const f of findings) {
 			const news = f.places.map((p) => newOf(f, p)).filter(Boolean);
-			lines.push(`| [${cell(f.name)}](${f.page}) | ${cell(placesOf(f))} | ${cell(same(f.places.map((p) => p.old ?? f.old)))} | ${cell(news.length ? same(news) : 'yours to choose')} | ${f.from ?? ''} | ${cell(f.publisher)} | ${f.gesture} |`);
+			lines.push(`| [${cell(f.name)}](${f.page}) | ${cell(placesOf(f))} | ${cell(same(f.places.map((p) => p.old ?? f.old)))} | ${cell(news.length ? same(news) : 'yours to choose')} | ${f.from ? inWords(f.from) : ''} | ${cell(f.publisher)} | ${f.gesture} |`);
 		}
 	} else {
 		lines.push(`Nothing to tell: ${plural(filesRead, 'file')} read, no fact found that changed or ends in the next ${plural(within, 'day')}.`);

@@ -231,7 +231,7 @@ Listed on Glama: [glama.ai/mcp/servers/changedon/changedon](https://glama.ai/mcp
 | `get_source_rows` | The rows of the version kept on a day, filtered by a word, or by one column with `column` and `value` (`match=contains` for a part of it); 20 rows by default, `limit` up to 100, `offset` with the `next_offset` given pages the rest |
 | `check_entity_status` | Whether a firm is in the licence registers of a sector and on the warning lists kept: listed, warned about, a possible match, removed or absent, per register, with the level of proof of each match |
 | `check_reference_value` | A reference value (minimum wage, policy rate, index) on a day, and whether the value you hold still matches |
-| `list_scheduled_changes` | What registers date ahead: published rules that take effect later, ends of software support, AI model retirements, public holidays, soonest first |
+| `list_scheduled_changes` | What registers date ahead: published rules that take effect later, ends of software support, AI model retirements, public holidays, soonest first. When the publisher gives a month or a quarter and no day, `date` is that period (`2027-Q1`) and `precision` says so |
 | `list_fact_changes` | The dated facts of a register whose licence lets only facts out; without `source`, the list of these registers |
 | `get_publication_lag` | The days between a date written in a row and the day the row appeared |
 | `list_document_changes` | The public documents whose text changed between two kept versions, and the passages added, removed and modified, before and after |
@@ -282,7 +282,7 @@ On the GitHub Marketplace: [ChangedOn public facts](https://github.com/marketpla
 | AWS Lambda runtimes, by the day AWS deprecates them | [AWS Lambda](https://changedon.com/fin-support-aws-lambda/) |
 | Prices of the OpenAI, Claude and Gemini models called | [models.dev](https://changedon.com/ia-modeles-models-dev/), when [LiteLLM](https://changedon.com/ia-prix-modeles-litellm/) gives the same new price |
 
-For an end, the issue opens 180 days before. For a price, it opens when the model costs more since one of the last 30 days; a price that falls, or that rises on one side and falls on the other, is not told. There is one issue per fact, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days.
+For an end, the issue opens 180 days before. When the publisher gives a month or a quarter and no day, the issue says that period, and the days count to its last day. For a price, it opens when the model costs more since one of the last 30 days; a price that falls, or that rises on one side and falls on the other, is not told. There is one issue per fact, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days.
 
 ### Mark a fact
 

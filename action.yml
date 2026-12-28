@@ -38,7 +38,7 @@ outputs:
     description: '"true" when there is something to tell.'
     value: ${{ steps.watch.outputs.changed }}
   changes:
-    description: "JSON list, one form for every fact: fact, name, publisher, old, new, from, announced, days, page, proof, gesture (issue or pull request), places. With a source: source, name, publisher, date, added, modified, removed, page, proof."
+    description: "JSON list, one form for every fact: fact, name, publisher, old, new, from, announced, days, page, proof, gesture (issue or pull request), places; when the publisher gives no day, from is a period (2027-10, 2027-Q1), precision names it and days counts to until, its last day. With a source: source, name, publisher, date, added, modified, removed, page, proof."
     value: ${{ steps.watch.outputs.changes }}
 runs:
   using: composite
