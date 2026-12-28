@@ -43,14 +43,21 @@ function lineOf({ text, pieces }) {
 
 const VALUE_AFTER = /(?:^|(?<![=!<>+\-*/%&|^?])=|=>|:|=\{|\breturn)\s*$/;
 const VALUE_BEFORE = /^\s*(?:$|[,;}]|as const\b|\/?>\s*$)/;
-const NUMBER_CALL = /\b(?:Decimal|Number|Big|BigNumber|parseFloat|float)\(\s*$/;
+const NUMBER_CALL = /(?:\bnew\s+)?(?:\b\w+\.)?\b(?:Decimal|Number|Big|BigNumber|parseFloat|float)\(\s*$/;
+const TERNARY = /\?(?![?.:])/;
+/** Names whose number says how to show or repeat something. */
+const SETTING_NAME = /(?:digits|decimals|precision|scale|places|indent|width|height|size|index|count|length|version|step|page|limit|timeout|retries)["']?\s*(?:[:=]|=\{)\s*$/i;
 
 /** In a program, whether a number, or the string that holds it, is the whole value given to something. */
 function isWholeValue({ from, line }, piece, number) {
 	const [start, end] = piece.literal ? [number.start, number.end] : [piece.start - 1, piece.end + 1];
-	const before = line.slice(0, start - from).replace(/(?:""|''|\b[rbfu]{1,2})$/i, '');
+	const lead = line.slice(0, start - from).replace(/(?:""|''|\b[rbfu]{1,2})$/i, '');
 	const after = line.slice(end - from).replace(/^(?:""|'')/, '');
-	return NUMBER_CALL.test(before) ? /^\s*\)\s*(?:$|[,;}])/.test(after) : VALUE_AFTER.test(before) && VALUE_BEFORE.test(after);
+	const isCall = NUMBER_CALL.test(lead);
+	const before = lead.replace(NUMBER_CALL, '');
+	const isInCall = before.split('(').length > before.split(')').length;
+	if (isInCall || TERNARY.test(before) || SETTING_NAME.test(before) || !VALUE_AFTER.test(before)) return false;
+	return isCall ? /^\s*\)\s*(?:$|[,;}])/.test(after) : VALUE_BEFORE.test(after);
 }
 
 function numberOf(mark) {
@@ -209,13 +216,17 @@ function githubFor(inputs, send, userAgent) {
 	};
 }
 
+async function close(pull, why, github) {
+	await github(`/issues/${pull.number}/comments`, { body: why });
+	await github(`/pulls/${pull.number}`, { state: 'closed' }, 'PATCH');
+}
+
 /** Closes the open pull requests of a reference that no longer tell its value. */
 async function closeOutdated(home, wanted, branches, { github, owner }) {
 	const closed = [];
 	for (const branch of branches.filter((b) => b.startsWith(home) && !b.slice(home.length).includes('/') && b !== wanted)) {
 		for (const pull of await github(`/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`)) {
-			await github(`/issues/${pull.number}/comments`, { body: 'Closed: this is no longer the value to write here.' });
-			await github(`/pulls/${pull.number}`, { state: 'closed' }, 'PATCH');
+			await close(pull, 'Closed: this is no longer the value to write here.', github);
 			await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 			closed.push(`closed: #${pull.number} ${pull.title}`);
 		}
@@ -229,14 +240,17 @@ const SAME_CHANGE_DAYS = 31;
 
 /** Whether a closed pull request already told this change: a value that comes back months later is a new one. */
 function isSameChange(pull, { from }) {
-	const told = /<!-- from (\d{4}-\d{2}-\d{2}) -->/.exec(pull.body ?? '')?.[1];
+	const told = toldDay(pull);
 	return !told || !from || Math.abs(Date.parse(from) - Date.parse(told)) <= SAME_CHANGE_DAYS * 86_400_000;
 }
 
-/** An open pull request is never rewritten, someone may have worked on it: its draft ends on the day, and a file it lacks is told. */
+const toldDay = (pull) => /<!-- from (\d{4}-\d{2}-\d{2}) -->/.exec(pull.body ?? '')?.[1];
+const timesIn = (text, part) => text.split(part).length - 1;
+
+/** An open pull request is never rewritten, someone may have worked on it: its draft ends on the day, and what it lacks is told. */
 async function followOpen(pull, change, github) {
-	const missing = change.places.find((p) => !(pull.body ?? '').includes(`\`${p.path}:`));
-	const done = missing ? { aside: `#${pull.number} is open without ${missing.path}: write it there by hand` } : {};
+	const missing = change.places.find(({ path }) => timesIn(pull.body ?? '', `| \`${path}:`) < change.places.filter((p) => p.path === path).length);
+	const done = missing ? { aside: `#${pull.number} is open without every mark of ${missing.path}: write it there by hand` } : {};
 	if (!pull.draft || change.announced) return done;
 	await github('/graphql', { query: READY, variables: { id: pull.node_id } });
 	const title = pull.title.replace(', in force from ', ', since ');
@@ -244,14 +258,21 @@ async function followOpen(pull, change, github) {
 	return { ...done, said: `ready: #${pull.number} ${title}` };
 }
 
+/** Whether an open pull request tells another day than the publisher does now. */
+const hasMoved = (pull, { from }) => Boolean(from && toldDay(pull) && toldDay(pull) !== from);
+
 /** Opens the pull request of a change, once; on the day an announced value takes effect, takes its draft out of draft. */
 async function propose(change, { github, branches, owner, base, head, files, git, today }) {
 	const branch = branchOf(change);
 	const pull = pullOf(change, today);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
-	if (open) return followOpen(open, change, github);
-	const settled = known.find((p) => isSameChange(p, change));
+	if (open && !(open.draft && hasMoved(open, change))) {
+		if (hasMoved(open, change)) return { aside: `#${open.number} is open with another day: the publisher now gives ${change.from}` };
+		return followOpen(open, change, github);
+	}
+	if (open) await close(open, `Closed: the publisher now gives ${change.from}.`, github);
+	const settled = !open && known.find((p) => isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was ${settled.merged_at ? 'merged' : 'closed'}: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 	const tree = await github('/git/trees', { base_tree: head.tree, tree: entriesOf(change, files, git) });

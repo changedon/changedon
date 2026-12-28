@@ -145,6 +145,7 @@ export function marksIn(path, text) {
 				continue;
 			}
 			const target = targetOf(text, pieces, comment);
+			if (language.markup && !target.reason && /<[a-z/][^<>]*$/i.test(text.slice(0, target.bounds[0]))) target.reason = 'the line starts inside a tag';
 			if (target.reason) {
 				marks.push({ reference, line: lineAt(text, comment.start), reason: target.reason });
 				continue;

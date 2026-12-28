@@ -418,7 +418,7 @@ test('an open pull request is not rewritten: a file marked since is told', async
 	assert.equal(there.pulls[0].draft, false);
 	assert.match(there.pulls[0].body, /now in force/);
 	assert.doesNotMatch(there.pulls[0].body, /b\.js/);
-	assert.match(result.summary, /#1 is open without b\.js/);
+	assert.match(result.summary, /#1 is open without every mark of b\.js/);
 });
 
 test('when only the day of effect is outdated, the title tells the day', async (t) => {
@@ -426,4 +426,73 @@ test('when only the day of effect is outdated, the title tells the day', async (
 	const there = world(root);
 	await run(root, there);
 	assert.equal(there.pulls[0].title, 'fr-smic-hourly-gross: 12.51, since 2026-12-01');
+});
+
+test('a draft follows the day when the publisher moves it', async (t) => {
+	const root = repository(t, { 'a.js': `const wage = 12.71; // ${MARK} gb-minimum-wage\nconst from = '2026-04-01'; // ${MARK} gb-minimum-wage:since\n` });
+	const there = world(root);
+	await run(root, there);
+	const values = { ...VALUES, 'gb-minimum-wage': { ...VALUES['gb-minimum-wage'], next: { value: '13.21', from: '2027-07-01' } } };
+	const moved = world(root, { pulls: there.pulls, values });
+	await run(root, moved);
+	assert.deepEqual(there.pulls.map((p) => [p.state, p.draft]), [['closed', true], ['open', true]]);
+	assert.match(moved.trees[0].tree[0].content, /13\.21.*\n.*2027-07-01/);
+	assert.deepEqual((await run(root, moved)).pulls, []);
+});
+
+test('a mark added to a file of an open pull request is told', async (t) => {
+	const line = `const wage = 12.71; // ${MARK} gb-minimum-wage\n`;
+	const one = repository(t, { 'a.js': line });
+	const there = world(one);
+	await run(one, there);
+	const two = repository(t, { 'a.js': line + line });
+	assert.match((await run(two, world(two, { pulls: there.pulls }))).summary, /#1 is open without every mark of a\.js/);
+});
+
+test('a setting, an operand, a rank, a year or a word next to the number keeps the line as it is', async (t) => {
+	const values = { ...VALUES, 'fr-pel-rate': { unit: 'percent per year', value: '2.25', since: '2026-01-01', previous: { value: '2' } }, 'fr-aah-maximum': { unit: 'EUR per month', value: '1800', since: '2026-04-01', previous: { value: '1750' } } };
+	const pel = `${MARK} fr-pel-rate`;
+	const smic = `${MARK} fr-smic-hourly-gross`;
+	const cases = [
+		['a.js', `const o = { maximumFractionDigits: 2 }; // ${pel}\n`],
+		['a.py', `    indent=2,  # ${pel}\n`],
+		['a.jsx', `<Rate digits={2} /> {/* ${pel} */}\n`],
+		['a.js', `for (let i = 12.31; i < n; i++) x(); // ${smic}\n`],
+		['a.js', `const x = isMinor ? base : 12.31; // ${smic}\n`],
+		['a.js', `const x = hours * Number('12.31'); // ${smic}\n`],
+		...['12.31 usd', 'usd 12.31', '12.31 US dollars', '12.31 Swiss francs', 'USD: 12.31', 'Montant ($) : 12,31', 'kr 12.31', '12,31 heures', 'en k€ : 12,31', 'Node 12.31', '| USD | 12.31 |'].map((text) => ['a.md', `${text} <!-- ${smic} -->\n`]),
+		['a.md', `## 2 Taux <!-- ${pel} -->\n`],
+		['a.md', `| 2 | PEL | <!-- ${pel} -->\n`],
+		['a.md', `Année : 2026 <!-- ${MARK} fr-aah-maximum -->\n`],
+		['a.html', `<!-- ${smic} --><img\n height="12.31"> <!-- ${smic} -->\n`]
+	];
+	for (const [name, text] of cases) {
+		const root = repository(t, { [name]: text });
+		const there = world(root, { values });
+		const { aside } = await run(root, there);
+		assert.deepEqual([there.trees, aside.length > 0], [[], true], text);
+	}
+});
+
+test('a day of the week, a range or an address keeps its date', () => {
+	for (const text of ['**lundi** 1 juin 2026', '<b>lundi</b> 1 juin 2026', '2026-06-01 (Monday)', 'du 1er au 3 mars 2026', 'between 14 and 16 March 2026', '?d=2025-01-14', 'rates.2025-01-14.json']) assert.ok(judgeDate(text, '2026-12-01').reason, text);
+	assert.equal(judgeDate('SMIC (1er juin 2026), brut', '2026-12-01').edit.text, '1er décembre 2026');
+});
+
+test('ordinary lines are written', async (t) => {
+	const smic = `${MARK} fr-smic-hourly-gross`;
+	const lines = {
+		'a.ts': ['export const SMIC = 12.31;', 'export const SMIC: number = 12.31;', '\tsmic: 12.31,', "\tlabel: '12,31 € brut',", "const smic = new Decimal('12.31');", 'const t = `Le SMIC est de 12,31 €`;', 'let a = 1, b;'.replace('1, b', '12.31'), 'return 12.31;', '<Pay value={12.31} />'],
+		'a.py': ['SMIC = 12.31', 'SMIC: float = 12.31', 'SMIC = Decimal("12.31")', '    "smic": 12.31,', '    smic=12.31,', 'TEXT = f"12,31 € de l’heure"'],
+		'a.yml': ['smic: 12.31', '- 12.31', 'smic: "12.31"', 'label: 12,31 € par heure', "label: '€12.31/hour'", '    smic: 12.31'],
+		'a.html': ['<p>Le SMIC est de <b>12,31 €</b> brut.</p>', '<td>12,31 €</td>', '<td>12.31</td>', '<li>SMIC : 12,31 euros</li>', '<p>EUR 12.31 per hour</p>'],
+		'a.md': ['| SMIC | 12,31 € |', '| SMIC | 12.31 |', '- SMIC : 12,31 € brut de l’heure', 'The wage is €12.31.', 'SMIC: **12.31**', 'Le SMIC (12,31 €) en France']
+	};
+	const comment = { 'a.ts': `/* ${smic} */`, 'a.py': `# ${smic}`, 'a.yml': `# ${smic}` };
+	for (const [name, written] of Object.entries(lines)) {
+		for (const line of written) {
+			const text = `${line} ${comment[name] ?? `<!-- ${smic} -->`}\n`;
+			assert.equal(await becomes(t, name, text), text.replace(/12([.,])31/, (_, mark) => `12${mark}51`), text);
+		}
+	}
 });
