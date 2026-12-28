@@ -2,7 +2,7 @@
 // Whatever is not certain is left as it is, and told in the summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { code, PLACES_MAX, PULL, told } from './finding.mjs';
+import { code, WRITTEN_MAX, PULL, told } from './finding.mjs';
 import { changesOfLists, isListMark } from './lists.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
 import { officialReader, readReference } from './official.mjs';
@@ -253,7 +253,7 @@ const timesIn = (text, part) => text.split(part).length - 1;
 
 /** An open pull request is never rewritten, someone may have worked on it: its draft ends on the day, and what it lacks is told. */
 async function followOpen(pull, change, github) {
-	const shown = change.places.slice(0, PLACES_MAX);
+	const shown = change.places.slice(0, WRITTEN_MAX);
 	const missing = shown.find(({ path }) => timesIn(pull.body ?? '', `| ${code(`${path}:`).slice(0, -1)}`) < shown.filter((p) => p.path === path).length);
 	const done = missing ? { aside: `#${pull.number} is open without every mark of ${missing.path}: write it there by hand` } : {};
 	if (!pull.draft || change.announced) return done;

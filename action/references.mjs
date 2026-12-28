@@ -2,7 +2,7 @@
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
 import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.\w*tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -33,7 +33,7 @@ const EXAMPLES = /examples?['"]?\s*[:=(]/i;
 const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|(starts|ends)_?with|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
 const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
 const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
-const EXCHANGE_KEY = /"(role|usage|choices|finish_?reason|\w*(input|output|prompt|completion|total)_?tokens|\w*(trace|span|observation)_?id)"\s*:/i;
+const EXCHANGE_KEY = /"(usage|choices|finish_?reason|(?!max_?)\w*(input|output|prompt|completion|total)_?tokens|\w*(trace|span|observation)_?id)"\s*:|"role"\s*:\s*"(user|assistant)"/i;
 const CONSTANTS_FROM = 3;
 const CATALOGUE_FROM = 9;
 const CATALOGUE_IN_CODE_FROM = 6;
@@ -222,8 +222,8 @@ export function modelsIn(path, text, models) {
 		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? whyNot(index) }));
 	});
 	const idAt = new Map(all.map((f) => [f.line, f.id]));
-	const run = (line, step) => (idAt.has(line) ? 1 + run(line + step, step) : 0);
-	const isDeclared = (line) => /=\s*['"`][^'"`]+['"`]\s*;?\s*$/.test(lines[line - 1]) && run(line, 1) + run(line, -1) - 1 >= CONSTANTS_FROM;
+	const isRow = (from) => Array.from({ length: CONSTANTS_FROM }, (_, i) => from + i).every((line) => idAt.has(line));
+	const isDeclared = (line) => /=\s*['"`][^'"`]+['"`]\s*;?\s*$/.test(lines[line - 1]) && Array.from({ length: CONSTANTS_FROM }, (_, i) => line - i).some(isRow);
 	const isJson = /\.json$/.test(path);
 	const settings = plain || isJson;
 	const catalogue = new Set(all.map((f) => f.id)).size >= (settings ? CATALOGUE_FROM : CATALOGUE_IN_CODE_FROM) || (!settings && listsModels(lines));

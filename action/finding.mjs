@@ -9,6 +9,8 @@ import { inWords, whenOf } from './period.mjs';
 export const PULL = 'pull request';
 export const ISSUE = 'issue';
 export const PLACES_MAX = 20;
+/** A pull request shows every place it writes, as far as GitHub takes the text. */
+export const WRITTEN_MAX = 300;
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const oneLine = (text) => String(text).replace(/[\r\n]+/g, ' ');
@@ -42,14 +44,15 @@ export function told(finding, today, { link = (place) => code(`${place.path}:${p
 	const { fact, name, publisher, ends, from, announced, page, proof, gesture, places } = finding;
 	const change = finding.version ? `changed: ${finding.new}` : null;
 	const head = change ?? (ends ? `${endOf(finding)} (${countOf(finding)})` : `${announced ? 'becomes' : 'is'} ${code(finding.new)}${from ? ` ${announced ? 'from' : 'since'} ${from}` : ''}`);
+	const shown = gesture === PULL ? WRITTEN_MAX : PLACES_MAX;
 	const lines = [
 		`**${name}** (${publisher}) ${head}.`,
 		'',
 		'| Where | Old | New |',
 		'| --- | --- | --- |',
-		...places.slice(0, PLACES_MAX).map((p) => `| ${link(p)} | ${code(p.old ?? finding.old)} | ${written(newOf(finding, p))} |`)
+		...places.slice(0, shown).map((p) => `| ${link(p)} | ${code(p.old ?? finding.old)} | ${written(newOf(finding, p))} |`)
 	];
-	if (places.length > PLACES_MAX) lines.push(`| ${plural(places.length - PLACES_MAX, 'more place')} | | |`);
+	if (places.length > shown) lines.push(`| ${plural(places.length - shown, 'more place')} | | |`);
 	lines.push('', `Read on ${today}: ${page}`);
 	if (proof) lines.push(`Proof of the version read: ${proof}`);
 	lines.push('', gesture === PULL ? `Only the places marked \`changedon: ${fact}\` are changed. Closing this pull request keeps your value: the same change is not proposed again.` : `${ends && finding.new ? 'The new one is named by the publisher. ' : ''}Closing this issue keeps your code as it is: the same change is not told again.`, ...after);
