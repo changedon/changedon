@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frameworksIn, isManifest } from './frameworks.mjs';
 import { imagesIn, productsOf } from './images.mjs';
-import { isRead, modelsIn } from './references.mjs';
+import { isRead, modelsIn, runtimesIn } from './references.mjs';
 import { endOf, prefixRange, rangeOf } from './versions.mjs';
 
 const OPENAI = { host: 'openai', name: 'x', date: '2027-01-14' };
@@ -113,4 +113,18 @@ test('several cycles are told only when the last of them has ended', () => {
 	assert.equal(endOf(prefixRange('12'), new Map([['12.0', '2027-02-01']]), '2026-12-28'), null);
 	assert.equal(end('26.10'), null);
 	assert.equal(end('99'), null);
+});
+
+test('recorded exchanges, seeds, samples and a runtime without its version say nothing', () => {
+	const models = new Map([['gpt-4o', { host: 'openai', date: '2027-01-14' }]]);
+	const used = (name, text) => modelsIn(name, text, models).used.length;
+	assert.equal(used('a.json', '{ "model": "gpt-4o" }\n'), 1);
+	assert.equal(used('a.json', '{ "model": "gpt-4o",\n\n\n\n\n\n\n "messages": [{ "role": "user" }] }\n'), 0);
+	for (const name of ['db/seeders/a.ts', 'data/framework-traces/a.json', 'src/a.clienttest.tsx', 'samples/a.py']) assert.equal(isRead(name), false, name);
+	assert.equal(isRead('src/latest.ts'), true);
+	assert.equal(used('a.cs', ['A', 'B', 'C'].map((n) => `static string Model${n} = "gpt-4o";\n`).join('')), 0);
+	assert.equal(used('a.cs', 'static string Model = "gpt-4o";\n'), 1);
+	assert.deepEqual(runtimesIn('Pulumi.yaml', 'runtime: nodejs\n'), []);
+	assert.deepEqual(runtimesIn('a.ts', "const t = {\n  sampleData: {\n    Runtime: 'nodejs20.x',\n  },\n};\n"), []);
+	assert.equal(runtimesIn('a.yaml', 'Runtime: nodejs20.x\n').length, 1);
 });

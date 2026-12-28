@@ -2,7 +2,7 @@
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
 import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)(tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.\w*tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -14,7 +14,7 @@ const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 export const isRead = (path) => !NOT_READ.test(path) && !TEST_CLASSES.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
 const OWN_PREFIX = { 'gemini-api': /^(gemini\/|google_genai:|google\/|models\/)$/, openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
-const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|gateway\./i;
+const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|zenmux|opencode[-_ ]?zen|302\.?ai|new-?api|gateway\./i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
@@ -25,12 +25,14 @@ const MODEL_WORD = /model/i;
 const CALL_WORD = /model|llm|engine|chat|claude|openai|gpt|whisper|tts|speech|voice|image|embed|transcri|complet|generat|judge/i;
 const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)\w*tokens?|tokens?_?(size|count|len)|token_?model|tokenizer/i;
 const RECORD = /(metadata|log(ger|ging)?|tracking|analytics|posthog\w*)\W*[=:(]?\s*[[{(]+\s*$/i;
-const SAMPLE = /(samples?|examples?|fixtures?|mocks?|dry_?run\w*|previews?|placeholders?|demo_?data)\W*[=:(]?\s*[[{(]+\s*$/i;
+const SAMPLE = /(samples?(_?data)?|examples?|fixtures?|mocks?|dry_?run\w*|previews?|placeholders?|demo_?data)\W*[=:(]?\s*[[{(]+\s*$/i;
 const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
 const EXAMPLES = /examples?['"]?\s*[:=(]/i;
 const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|(starts|ends)_?with|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
 const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
 const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
+const EXCHANGE_KEY = /"(role|usage|choices|finish_?reason|\w*(input|output|prompt|completion|total)_?tokens|\w*(trace|span|observation)_?id)"\s*:/i;
+const CONSTANTS_FROM = 3;
 const CATALOGUE_FROM = 9;
 const CATALOGUE_IN_CODE_FROM = 6;
 const LISTED_FROM = 5;
@@ -217,9 +219,14 @@ export function modelsIn(path, text, models) {
 		if (line.length > 2000) return [];
 		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? whyNot(index) }));
 	});
-	const settings = plain || /\.json$/.test(path);
+	const idAt = new Map(all.map((f) => [f.line, f.id]));
+	const run = (line, step) => (idAt.has(line) ? 1 + run(line + step, step) : 0);
+	const isDeclared = (line) => /=\s*['"`][^'"`]+['"`]\s*;?\s*$/.test(lines[line - 1]) && run(line, 1) + run(line, -1) - 1 >= CONSTANTS_FROM;
+	const isJson = /\.json$/.test(path);
+	const settings = plain || isJson;
 	const catalogue = new Set(all.map((f) => f.id)).size >= (settings ? CATALOGUE_FROM : CATALOGUE_IN_CODE_FROM) || (!settings && listsModels(lines));
-	const judged = catalogue ? all.map((f) => ({ ...f, reason: f.reason ?? 'the file is a catalogue of models' })) : all;
+	const whole = isJson && EXCHANGE_KEY.test(text) ? 'the file records exchanges with a model' : catalogue ? 'the file is a catalogue of models' : null;
+	const judged = all.map((f) => ({ ...f, reason: f.reason ?? (!plain && isDeclared(f.line) ? 'entry of a list of models' : whole) }));
 	return { used: judged.filter((f) => !f.reason), aside: judged.filter((f) => f.reason) };
 }
 
@@ -277,8 +284,8 @@ const baseImages = (text) => eachLine(text, (line, n) => {
 
 const LAMBDA_FILE = /\.(ya?ml|json|tf|ts|js|mjs|py|toml)$/i;
 const lambdaRuntimes = (text) => eachLine(text, (line, n) => {
-	if (/^\s*(#|\/\/|\*)/.test(line)) return [];
-	const [, written] = /\bruntime['"]?\s*[:=]\s*['"]?((?:nodejs|python|ruby|java|dotnet|dotnetcore|go|provided)[\w.]*)['"]?\s*,?\s*(?:[#}].*)?$/i.exec(line) ?? [];
+	if (/^\s*(#|\/\/|\*)/.test(line) || !/runtime/i.test(line) || blocksAround(text.split('\n'), n - 1).some((opening) => SAMPLE.test(opening))) return [];
+	const [, written] = /\bruntime['"]?\s*[:=]\s*['"]?((?:(?:nodejs|python|ruby|java|dotnet|dotnetcore|go)\d|provided)[\w.]*)['"]?\s*,?\s*(?:[#}].*)?$/i.exec(line) ?? [];
 	const [, name, version] = /\bRuntime\.(NODEJS|PYTHON|RUBY)_(\d+(?:_(?:\d+|X))?)\b/.exec(line) ?? [];
 	const cycle = written ?? (name && `${name}${version.replace('_', '.')}`.toLowerCase());
 	return cycle ? [{ product: 'aws-lambda', cycle, line: n }] : [];
