@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: changedon/changedon@v1
+      - uses: changedon/changedon@v1.0.1
 ```
 
 [What it reads, and what it leaves aside](#github-action)
@@ -279,6 +279,10 @@ Tests, documentation and lock files are not read. An open range such as `>=20` a
 On three public repositories the rules had not been tuned on (storm, kotaemon and OpenHands, 28 December 2026), it reported 10 models and versions: 7 were in use, 3 were not. The two causes were then corrected.
 
 For AI models alone, [Sunset](https://github.com/AppliedBenchmark/sunset) covers more platforms, Azure, Bedrock and Mistral among them, and comments on pull requests.
+
+### Versions
+
+Reading the repository needs `v1.0.1` or later. The tag `v1` still points to `v1.0.0`, which only watches registers.
 
 ### Inputs
 
