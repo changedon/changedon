@@ -323,6 +323,32 @@ Marked values need a version later than `v1.0.1`.
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
 
+### Marked lists
+
+A list copied into the code is kept the same way, between two comments:
+
+```
+# changedon-list: ai-robots
+User-agent: CCBot
+User-agent: GPTBot
+# changedon-end
+```
+
+The pull request adds the missing items and takes out those that are gone, written as the lines already there. It names them.
+
+| Name | List |
+| --- | --- |
+| `ai-robots` | [AI crawlers and agents](https://changedon.com/ia-robots-liste/), over 200 names |
+| `googlebot-ip-ranges` | [Googlebot IP ranges](https://changedon.com/google-googlebot-plages-ip/) |
+| `top-level-domains` | [Top-level domains](https://changedon.com/iana-domaines-premier-niveau/) |
+| `public-holidays-fr/2027` | [Public holidays in metropolitan France](https://changedon.com/fr-jours-feries/), for the year given |
+| `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |
+| `eu-standard-vat-rates` | [Standard VAT rates of the EU](https://changedon.com/ue-taux-tva-27-pays/), one country code and one rate per line: only a rate is corrected |
+
+A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, or when more than half of its items are not in the list of the publisher.
+
+The IP ranges of OpenAI, Anthropic and Perplexity are not offered: their terms do not let ChangedOn hand them out.
+
 ### What it leaves aside
 
 The job summary lists the retired models it saw and did not report, with the reason, among them:
