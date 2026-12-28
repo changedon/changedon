@@ -96,3 +96,13 @@ test('a VAT rate is corrected where it stands, and no country comes or goes', ()
 	assert.match(judgeRates(['FR: 20', 'CH: 8.1'], official).reason, /no rate for CH/);
 	assert.match(judgeRates(['FR: 20, EE: 24'], official).reason, /one country code/);
 });
+
+test('a list of one address family stays in it, and one that holds both gets both', async () => {
+	const rows = { 'google-googlebot-plages-ip': [['ipv4Prefix', 'ipv6Prefix'], [['192.0.2.0/27', ''], ['192.0.2.32/27', ''], ['192.0.2.64/27', ''], ['', '2001:db8::/64'], ['', '2001:db8:1::/64']]] };
+	Object.assign(ROWS, rows);
+	const four = await brought('a.txt', '# changedon: googlebot-ip-ranges\n192.0.2.0/27\n192.0.2.32/27\n# changedon: end\n');
+	assert.equal(four.text, '# changedon: googlebot-ip-ranges\n192.0.2.0/27\n192.0.2.32/27\n192.0.2.64/27\n# changedon: end\n');
+	const both = await brought('a.txt', '# changedon: googlebot-ip-ranges\n192.0.2.0/27\n2001:db8::/64\n# changedon: end\n');
+	assert.match(both.text, /2001:db8:1::\/64/);
+	assert.match(both.text, /192\.0\.2\.64/);
+});

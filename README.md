@@ -348,7 +348,7 @@ The pull request adds the missing items and takes out those that are gone, writt
 | Name | List |
 | --- | --- |
 | `ai-robots` | [AI crawlers and agents](https://changedon.com/ia-robots-liste/), over 200 names |
-| `googlebot-ip-ranges` | [Googlebot IP ranges](https://changedon.com/google-googlebot-plages-ip/) |
+| `googlebot-ip-ranges` | [Googlebot IP ranges](https://changedon.com/google-googlebot-plages-ip/), IPv4 or IPv6 alone when your list holds one of them |
 | `top-level-domains` | [Top-level domains](https://changedon.com/iana-domaines-premier-niveau/) |
 | `public-holidays-fr/2027` | [Public holidays in metropolitan France](https://changedon.com/fr-jours-feries/), for the year given |
 | `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |

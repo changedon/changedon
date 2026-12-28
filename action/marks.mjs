@@ -139,7 +139,8 @@ export function marksIn(path, text) {
 	const targeted = new Map();
 	for (const comment of comments) {
 		const found = [...text.slice(...comment.inner).matchAll(MARK)];
-		for (const [, reference] of found) {
+		// The mark that closes a list points to nothing.
+		for (const [, reference] of found.filter(([, name]) => name !== 'end')) {
 			if (text.slice(comment.start, comment.end).includes('\n')) {
 				marks.push({ reference, line: lineAt(text, comment.start), reason: 'the comment of the mark spans several lines' });
 				continue;

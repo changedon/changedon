@@ -8,11 +8,12 @@ import { inWords, whenOf } from './period.mjs';
 
 export const PULL = 'pull request';
 export const ISSUE = 'issue';
-const PLACES_MAX = 20;
+export const PLACES_MAX = 20;
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const oneLine = (text) => String(text).replace(/[\r\n]+/g, ' ');
-const code = (text) => `\`${oneLine(text).replaceAll('`', "'").replaceAll('|', '\\|')}\``;
+/** A text as it is, where Markdown, a mention or a comment has no effect. */
+export const code = (text) => `\`${oneLine(text).replaceAll('`', "'").replaceAll('<!--', '<! --').replaceAll('|', '\\|')}\``;
 const cell = (text) => oneLine(text).replaceAll('|', '\\|');
 
 const when = (days) => (days > 0 ? `${plural(days, 'day')} left` : days === 0 ? 'today' : `${plural(-days, 'day')} ago`);

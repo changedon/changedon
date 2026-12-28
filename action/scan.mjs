@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { modelDates, rangeDates, runtimeDates } from './calendar.mjs';
-import { ISSUE, told } from './finding.mjs';
+import { code, ISSUE, told } from './finding.mjs';
 import { frameworksIn } from './frameworks.mjs';
 import { imagesIn } from './images.mjs';
 import { whenOf } from './period.mjs';
@@ -91,6 +91,9 @@ export async function datedUses(files, today, options) {
 }
 
 const markOf = (fact) => `<!-- changedon:${fact} -->`;
+const whenMark = (finding) => `<!-- ends ${whenOf(finding)} -->`;
+/** When an issue says the end is: read in its mark, or in the title of the older ones; null when it was rewritten. */
+const toldWhen = ({ title, body }) => /<!-- ends ((?:on|in) [^>]+) -->/.exec(body ?? '')?.[1] ?? / ((?:on|in) \d{4}-\d{2}-\d{2})$/.exec(title)?.[1] ?? null;
 
 /** The finding of one use: what the code names ends that day, or costs more since. Someone has to choose. */
 function findingOf({ key, name, publisher, date, period, days, moves, replacement, page, proof, places }) {
@@ -100,11 +103,13 @@ function findingOf({ key, name, publisher, date, period, days, moves, replacemen
 
 /** The issue of a finding, with links to the lines and the mark that recognises it on the next run. */
 export function issueOf(finding, today, { server, repository, sha }) {
-	const link = ({ path: file, line }) => (sha ? `[${file}:${line}](${server}/${repository}/blob/${sha}/${encodeURI(file)}#L${line})` : `${file}:${line}`).replaceAll('|', '\\|');
-	return told(finding, today, { link, after: ['', markOf(finding.fact)] });
+	const address = (file) => file.split('/').map((part) => encodeURIComponent(part).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)).join('/');
+	const link = ({ path: file, line }) => (sha ? `[${code(`${file}:${line}`)}](${server}/${repository}/blob/${sha}/${address(file)}#L${line})` : code(`${file}:${line}`));
+	return told(finding, today, { link, after: ['', markOf(finding.fact), ...(finding.ends ? [whenMark(finding)] : [])] });
 }
 
-async function everyIssue(github, label) {
+/** Every issue of a label, open or closed. */
+export async function everyIssue(github, label) {
 	const issues = [];
 	for (let page = 1; ; page += 1) {
 		const listed = await github(`/issues?state=all&labels=${label}&per_page=100&page=${page}`);
@@ -113,25 +118,34 @@ async function everyIssue(github, label) {
 	}
 }
 
-/** Opens the issue of each finding once. When the publisher moved the day, the open issue is corrected; a closed one stays closed. */
+/** Tells the new day in an open issue: its title, its first line and its mark change, whatever else was written there stays. */
+async function moveIssue(known, finding, issue, github) {
+	const before = toldWhen(known);
+	const now = whenOf(finding);
+	const [first] = issue.body.split('\n');
+	const lines = known.body.split('\n').map((line) => (line === `<!-- ends ${before} -->` ? whenMark(finding) : line.startsWith('**') && line.includes(before) ? first : line));
+	const body = lines.includes(whenMark(finding)) ? lines : [...lines, whenMark(finding)];
+	await github(`/issues/${known.number}`, { method: 'PATCH', body: JSON.stringify({ title: known.title.replace(before, now), body: body.join('\n') }) });
+	await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: finding.precision ? `The publisher gives no day: ${before.slice(3)} becomes ${now.slice(3)}.` : `The day moved from ${before.slice(3)} to ${now.slice(3)}.` }) });
+}
+
+/**
+ * Opens the issue of each finding once. When the publisher moved the day, the open issue is corrected; a closed one stays closed.
+ * A `far` finding opens nothing: it only corrects the issue opened when its day was closer.
+ */
 export async function tellUses(findings, today, context, { github, label, wait }) {
 	if (!findings.length) return [];
 	const existing = await everyIssue(github, label);
 	const done = [];
-	for (const finding of findings) {
+	for (const { far, ...finding } of findings) {
 		const issue = issueOf(finding, today, context);
 		const known = existing.find((e) => e.body?.includes(markOf(finding.fact)));
-		const moved = known && known.state === 'open' && finding.ends && !known.title.endsWith(` ${whenOf(finding)}`);
-		if (known && !moved) continue;
+		const before = known && toldWhen(known);
+		const moved = known?.state === 'open' && finding.ends && before && before !== whenOf(finding);
+		if (known ? !moved : far) continue;
 		if (done.length) await wait();
-		if (moved) {
-			const before = / (?:on|in) (.+)$/.exec(known.title)?.[1] ?? 'the one told';
-			const now = whenOf(finding).slice(3);
-			await github(`/issues/${known.number}`, { method: 'PATCH', body: JSON.stringify(issue) });
-			await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: finding.precision ? `The publisher gives no day: ${before} becomes ${now}.` : `The day moved from ${before} to ${now}.` }) });
-		} else {
-			await github('/issues', { method: 'POST', body: JSON.stringify({ ...issue, labels: [label] }) });
-		}
+		if (moved) await moveIssue(known, finding, issue, github);
+		else await github('/issues', { method: 'POST', body: JSON.stringify({ ...issue, labels: [label] }) });
 		done.push(`${moved ? 'moved' : 'opened'}: ${issue.title}`);
 	}
 	return done;
@@ -144,8 +158,11 @@ export async function scan(inputs, vars, { fetch: send, github, label, now, wait
 	const files = trackedFiles(root, ignore);
 	const { found, aside } = await datedUses(files, today, { fetch: send, userAgent });
 	const findings = found.filter((i) => i.days <= within).map(findingOf);
+	const far = found.filter((i) => i.days > within).map((i) => ({ ...findingOf(i), far: true }));
 	const near = aside.filter((a) => daysTo(a.date, today) <= within).map(({ id, path: file, line, reason }) => ({ fact: id, path: file, line, reason }));
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '' };
-	const opened = inputs.issue ? await tellUses(findings, today, context, { github, label, wait }) : [];
+	const tell = () => tellUses([...findings, ...far], today, context, { github, label, wait });
+	// With nothing near, a token that cannot read the issues is no failure.
+	const opened = inputs.issue ? await (findings.length ? tell() : tell().catch(() => [])) : [];
 	return { findings, aside: near, opened, filesRead: files.length };
 }

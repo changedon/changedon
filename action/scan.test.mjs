@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { dayOf } from './calendar.mjs';
 import { cycleOf, isRead, modelsIn, onlyMajor, runtimesIn } from './references.mjs';
-import { ignored } from './scan.mjs';
+import { ignored, issueOf } from './scan.mjs';
 import { watch } from './watch.mjs';
 
 const NOW = new Date('2026-12-28T10:00:00Z');
@@ -99,7 +99,7 @@ test('a retired model opens one issue, with the line, the day, the replacement a
 	const { title, body, labels } = there.issues[0];
 	assert.equal(title, 'gpt-4-turbo ended on 2026-10-23');
 	assert.deepEqual(labels, ['changedon']);
-	assert.match(body, /\[src\/chat\.py:2\]\(https:\/\/github\.com\/o\/r\/blob\/abc\/src\/chat\.py#L2\)/);
+	assert.match(body, /\[`src\/chat\.py:2`\]\(https:\/\/github\.com\/o\/r\/blob\/abc\/src\/chat\.py#L2\)/);
 	assert.match(body, /\(OpenAI, read on endoflife\.date\) ended on 2026-10-23 \(66 days ago\)/);
 	assert.match(body, /\| `gpt-4-turbo` \| `gpt-5\.6-sol` \|/);
 	assert.match(body, /The new one is named by the publisher/);
@@ -134,6 +134,37 @@ test('when the publisher moves the day, the open issue is corrected and says so'
 	assert.equal(there.issues.length, 1);
 	assert.equal(there.issues[0].title, 'gpt-4o ends on 2027-02-14');
 	assert.deepEqual(there.issues[0].comments, ['The day moved from 2027-01-14 to 2027-02-14.']);
+});
+
+test('a day moved far away still corrects the open issue, and what was written there stays', async (t) => {
+	const there = world();
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n" });
+	await run(root, there);
+	const [issue] = there.issues;
+	issue.title += ' (Bob)';
+	issue.body += '\nMy note.';
+	assert.deepEqual((await run(root, there)).opened, []);
+	await run(root, world({ issues: there.issues, scheduled: [{ ...SCHEDULED[0], date: '2028-01-14' }] }));
+	assert.equal(there.issues.length, 1);
+	assert.equal(issue.title, 'gpt-4o ends on 2028-01-14 (Bob)');
+	assert.match(issue.body, /ends on 2028-01-14 \([\s\S]*<!-- ends on 2028-01-14 -->[\s\S]*My note\./);
+	assert.deepEqual(issue.comments, ['The day moved from 2027-01-14 to 2028-01-14.']);
+});
+
+test('a file name writes no mention, no comment and no broken link', () => {
+	const finding = { fact: 's/x', name: 'x', publisher: 'p', ends: true, old: 'x', new: null, from: '2027-01-14', days: 1, page: 'p', proof: null, gesture: 'issue', places: [{ path: 'a](x) @octocat <!-- changedon:s/other -->.py', line: 1 }, { path: 'src/C#/a.cs', line: 2 }] };
+	const { body } = issueOf(finding, '2026-12-28', { server: 'https://g', repository: 'o/r', sha: 'abc' });
+	assert.doesNotMatch(body, /<!-- changedon:s\/other/);
+	assert.match(body, /\[`src\/C#\/a\.cs:2`\]\(https:\/\/g\/o\/r\/blob\/abc\/src\/C%23\/a\.cs#L2\)/);
+	assert.match(body, /\[`a\]\(x\) @octocat/);
+});
+
+test('with a source, an issue past the first hundred is not opened again', async () => {
+	const change = { name: 'PSAN', publisher: 'AMF', date: '2026-12-27', page: 'p', proof: null };
+	const page = (n) => (n === '1' ? Array.from({ length: 100 }, () => ({ title: 'x' })) : [{ title: 'amf-psan changed on 2026-12-27' }]);
+	const fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url).includes('changedon.com') ? { result: { registers: [change] } } : page(new URL(url).searchParams.get('page'))) });
+	const result = await watch({ INPUT_SOURCE: 'amf-psan', INPUT_ISSUE: 'true', GITHUB_REPOSITORY: 'o/r' }, { fetch, now: NOW });
+	assert.deepEqual(result.opened, []);
 });
 
 test('a healthy model and a maintained runtime open nothing and give a green summary', async (t) => {
