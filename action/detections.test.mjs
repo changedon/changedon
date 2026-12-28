@@ -1,0 +1,89 @@
+// Each detection alone: lines written by hand, with the false alerts met in public repositories.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { frameworksIn, isManifest } from './frameworks.mjs';
+import { imagesIn, productsOf } from './images.mjs';
+import { isRead, modelsIn } from './references.mjs';
+import { endOf, prefixRange, rangeOf } from './versions.mjs';
+
+const OPENAI = { host: 'openai', name: 'x', date: '2027-01-14' };
+const MODELS = new Map([['gpt-4o', OPENAI], ['gpt-4', OPENAI], ['gpt-4-turbo', OPENAI], ['whisper-1', OPENAI]]);
+const used = (path, text) => modelsIn(path, text, MODELS).used.map((f) => `${f.id}:${f.line}`);
+
+test('a model written in a trace, an answer, a text, a list or a token count is not a call', () => {
+	assert.deepEqual(used('server.js', "span.set({\n  'llm.model': 'gpt-4',\n});\n"), []);
+	assert.deepEqual(used('server.js', "res.json({\n  response,\n  model: 'gpt-4',\n  usage: { total: 1 },\n});\n"), []);
+	assert.deepEqual(used('tool.ts', 'const help = `\n  provider: "gpt-4"\n`;\nconst model = "gpt-4o";\n'), ['gpt-4o:4']);
+	assert.deepEqual(used('node.py', 'supported_models = ("gpt-4o", "gpt-4-turbo", "gpt-4")\n'), []);
+	assert.deepEqual(used('memory.py', "text = 'Pass a model: Memory(llm=\"gpt-4o\")'\n"), []);
+	assert.deepEqual(used('field.py', 'examples=[\n  {"model": "gpt-4o"},\n]\n'), []);
+	assert.deepEqual(used('cut.py', 'length = len_tokens(output, "gpt-4")\n'), []);
+	assert.deepEqual(used('routes.ts', "requestExample: example(Schema, {\n  model: 'gpt-4o',\n})\n"), []);
+	assert.deepEqual(used('copilot.go', 'if matchesPrefix(model, "gpt-4", "gpt-4o") {\n'), []);
+	assert.deepEqual(used('voice.py', '_OPENROUTER_MODEL = "openai/whisper-1"\n'), []);
+});
+
+test('a model passed to a call is still read', () => {
+	assert.deepEqual(used('a.py', 'reply = ask(prompt, "gpt-4o")\nllm = Client(model="gpt-4o", n=1)\n'), ['gpt-4o:1', 'gpt-4o:2']);
+	assert.deepEqual(used('promptfooconfig.yaml', 'providers:\n  - openai:gpt-4o\n'), ['gpt-4o:2']);
+});
+
+test('test files are not read under any of their usual names', () => {
+	for (const path of ['src/Form.browser.tsx', 'examples/library_e2e/e2e_ingest.py', 'scripts/smoke_server.py', 'src/testUtils.ts', 'scripts/telemetry-smoke.ts']) assert.equal(isRead(path), false, path);
+	for (const path of ['src/browser.ts', 'Gemfile', 'web/requirements.txt', 'src/App.csproj']) assert.equal(isRead(path), true, path);
+});
+
+const products = (reference) => productsOf(reference).map(({ product, range }) => `${product} ${range.from.join('.')}`);
+
+test('an official image tells its database and its system', () => {
+	assert.deepEqual(products('postgres:14-alpine3.18'), ['postgresql 14', 'alpine-linux 3.18']);
+	assert.deepEqual(products('docker.io/library/mysql:8.0.33'), ['mysql 8.0.33']);
+	assert.deepEqual(products('python:3.10-slim-bullseye'), ['debian 11']);
+	assert.deepEqual(products('ubuntu:focal'), ['ubuntu 20.4']);
+	assert.deepEqual(products('pgvector/pgvector:pg14'), ['postgresql 14']);
+	assert.deepEqual(products('debian:12.5'), ['debian 12.5']);
+});
+
+test('an image whose version is not certain says nothing', () => {
+	for (const reference of ['postgres', 'postgres:latest', 'postgres:16beta1', 'someone/postgres:13', 'ghcr.io/a/redis:6', 'alpine:edge', 'debian:stable-slim', '${IMAGE}', 'postgres:${PG:-13}']) assert.deepEqual(productsOf(reference), [], reference);
+});
+
+test('the line of an image is read in a Dockerfile, a compose file and a workflow, not in a comment', () => {
+	assert.deepEqual(imagesIn('docker-compose.yml', 'services:\n  db:\n    image: "postgres:14" # main\n    # image: mysql:5.7\n').map((f) => [f.product, f.line]), [['postgresql', 3]]);
+	assert.deepEqual(imagesIn('app/Dockerfile', '# FROM debian:10\nFROM --platform=linux/amd64 debian:11 AS b\n').map((f) => [f.product, f.line]), [['debian', 2]]);
+	assert.deepEqual(imagesIn('a.js', "image: 'postgres:14'\n"), []);
+});
+
+const declared = (path, text) => frameworksIn(path, text).map(({ product, range, line }) => `${product} ${range.from.join('.')}..${range.to.join('.')} :${line}`);
+
+test('a framework is read in its manifest', () => {
+	assert.deepEqual(declared('requirements/base.txt', 'django-filter==2.0\nDjango[argon2]==4.2.11 ; python_version > "3.8"\n'), ['django 4.2.11..4.2.12 :2']);
+	assert.deepEqual(declared('pyproject.toml', 'dependencies = [\n  "django~=4.2.0",\n]\n'), ['django 4.2.0..4.3 :2']);
+	assert.deepEqual(declared('pyproject.toml', 'django = "~4.2"\n'), ['django 4.2..4.3 :1']);
+	assert.deepEqual(declared('Gemfile', "gem 'rails', '~> 7.0.4'\n"), ['rails 7.0.4..7.1 :1']);
+	assert.deepEqual(declared('package.json', '{\n  "dependencies": {\n    "@angular/core": "^17.1.0"\n  }\n}\n'), ['angular 17.1.0..18 :3']);
+	assert.deepEqual(declared('composer.json', '{\n  "require": {\n    "laravel/framework": "^10.10"\n  }\n}\n'), ['laravel 10.10..11 :3']);
+	assert.deepEqual(declared('pom.xml', '<parent>\n<artifactId>spring-boot-starter-parent</artifactId>\n<version>2.7.18</version>\n</parent>\n'), ['spring-boot 2.7.18..2.7.19 :3']);
+	assert.deepEqual(declared('build.gradle.kts', 'id("org.springframework.boot") version "3.1.0"\n'), ['spring-boot 3.1.0..3.1.1 :1']);
+	assert.deepEqual(declared('src/A.csproj', '<TargetFramework>net6.0</TargetFramework>\n'), ['dotnet 6..7 :1']);
+});
+
+test('an open, several or unreadable version says nothing', () => {
+	assert.deepEqual(declared('requirements.txt', 'Django>=3.2\nDjango\n# Django==3.2\n'), []);
+	assert.deepEqual(declared('src/A.csproj', '<TargetFrameworks>net6.0;net8.0</TargetFrameworks>\n<TargetFramework>netstandard2.0</TargetFramework>\n<TargetFramework>net48</TargetFramework>\n'), []);
+	assert.deepEqual(declared('package.json', '{ "peerDependencies": { "@angular/core": "^17.0.0" } }'), []);
+	assert.deepEqual(declared('package.json', 'not json'), []);
+	for (const written of ['', '*', 'latest', '^10 || ^11', '>=4.2', '<5', 'workspace:*', '>=5 <4']) assert.equal(rangeOf(written), null, written);
+	assert.equal(isManifest('Gemfile.lock'), false);
+});
+
+test('several cycles are told only when the last of them has ended', () => {
+	const cycles = new Map([['4.4', '2024-02-29'], ['4.2', '2023-04-30'], ['7.0', '2027-08-31'], ['7.3', '2024-10-02'], ['26.10', null]]);
+	const end = (version) => endOf(prefixRange(version), cycles, '2026-12-28');
+	assert.deepEqual(end('4'), { cycles: ['4.2', '4.4'], date: '2024-02-29' });
+	assert.deepEqual(end('4.4.1'), { cycles: ['4.4'], date: '2024-02-29' });
+	assert.deepEqual(end('7.0'), { cycles: ['7.0'], date: '2027-08-31' });
+	assert.equal(end('7'), null);
+	assert.equal(end('26.10'), null);
+	assert.equal(end('99'), null);
+});

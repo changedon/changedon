@@ -2,7 +2,9 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { modelDates, runtimeDates } from './calendar.mjs';
+import { modelDates, rangeDates, runtimeDates } from './calendar.mjs';
+import { frameworksIn } from './frameworks.mjs';
+import { imagesIn } from './images.mjs';
 import { isRead, modelsIn, runtimesIn } from './references.mjs';
 
 export const WITHIN_MAX = 730;
@@ -55,16 +57,25 @@ export async function datedUses(files, today, options) {
 	const uses = [];
 	const aside = [];
 	const runtimes = [];
+	const ranges = [];
 	for (const { path: file, text } of files) {
 		const read = modelsIn(file, text, models);
 		uses.push(...read.used.map(({ element, line }) => ({ element, path: file, line })));
 		aside.push(...read.aside.map(({ id, element, reason, line }) => ({ id, date: element.date, path: file, line, reason })));
 		runtimes.push(...runtimesIn(file, text));
+		ranges.push(...imagesIn(file, text), ...frameworksIn(file, text));
 	}
 	for (const product of new Set(runtimes.map((r) => r.product))) {
 		const dates = await runtimeDates(product, options);
 		for (const { cycle, path: file, line } of runtimes.filter((r) => r.product === product)) {
 			if (dates.has(cycle)) uses.push({ element: dates.get(cycle), path: file, line });
+		}
+	}
+	for (const product of new Set(ranges.map((r) => r.product))) {
+		const elementOf = await rangeDates(product, options);
+		for (const { range, path: file, line } of ranges.filter((r) => r.product === product)) {
+			const element = elementOf(range, today);
+			if (element) uses.push({ element, path: file, line });
 		}
 	}
 	const found = new Map();
@@ -135,7 +146,7 @@ export function summaryOfUses({ items, aside, filesRead, within }) {
 		lines.push('| Date | Days | Used here | Where | Replacement |', '| --- | --- | --- | --- | --- |');
 		for (const i of items) lines.push(`| ${i.date} | ${i.days} | [${cell(i.name)}](${i.page}) | ${cell(i.places.slice(0, 3).map((p) => `${p.path}:${p.line}`).join(', '))}${i.places.length > 3 ? `, ${i.places.length - 3} more` : ''} | ${cell(i.replacement ?? '')} |`);
 	} else {
-		lines.push(`Nothing to report: in ${plural(filesRead, 'file')} read, no model or runtime found with an end date in the next ${plural(within, 'day')}.`);
+		lines.push(`Nothing to report: in ${plural(filesRead, 'file')} read, no model, runtime, system, database or framework found with an end date in the next ${plural(within, 'day')}.`);
 	}
 	if (aside.length) {
 		lines.push('', `Left aside, no issue opened (${aside.length}):`, '');
