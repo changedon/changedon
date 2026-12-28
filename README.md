@@ -275,7 +275,7 @@ On the GitHub Marketplace: [ChangedOn register watch](https://github.com/marketp
 | Prices of the OpenAI, Claude and Gemini models called | [models.dev](https://changedon.com/ia-modeles-models-dev/), when [LiteLLM](https://changedon.com/ia-prix-modeles-litellm/) gives the same new price |
 | AWS Lambda runtimes, by the day AWS deprecates them | [AWS Lambda](https://changedon.com/fin-support-aws-lambda/) |
 
-One issue per model, version or price rise, whatever the number of files, and never a second one. A price that falls is not told. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
+One issue per model, version or price rise, whatever the number of files, and never a second one. A price that falls, or that rises on one side and falls on the other, is not told. When the publisher moves the day, the open issue is corrected and a comment gives both days. An issue you closed stays closed.
 
 The files are read on the runner. The requests to changedon.com carry the names of the lists above and the references you marked, never your values.
 
@@ -356,7 +356,7 @@ The pull request adds the missing items and takes out those that are gone, writt
 | `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |
 | `eu-standard-vat-rates` | [Standard VAT rates of the EU](https://changedon.com/ue-taux-tva-27-pays/), one country code and one rate per line: only a rate is corrected |
 
-Lists are not read in Markdown files. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, or when more than half of its items are not in the list of the publisher.
+Lists are not read in Markdown files. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, when it has a single item, when items without quotes are followed by a word, or when more than half of its items are not in the list of the publisher.
 
 The IP ranges of OpenAI, Anthropic and Perplexity are not offered: their terms do not let ChangedOn hand them out.
 

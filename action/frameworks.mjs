@@ -8,8 +8,12 @@ const REQUIREMENTS = /(^|\/)(requirements[^/]*|requirements\/[^/]+)\.txt$/i;
 /** Tells whether a file is a manifest of a framework. */
 export const isManifest = (path) => REQUIREMENTS.test(path) || /^(Gemfile|pom\.xml|build\.gradle(\.kts)?|[^/]+\.csproj|Directory\.Build\.props)$/i.test(nameOf(path));
 
+const LINE_MAX = 500;
+/** An XML text without its comments, each line kept at its number. */
+const withoutComments = (text) => text.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => comment.replace(/[^\n]/g, ''));
+
 const perLine = (text, product, pattern, range = rangeOf) => text.split('\n').flatMap((line, index) => {
-	const written = /^\s*(#|\/\/|<!--)/.test(line) ? null : pattern.exec(line)?.[1];
+	const written = line.length > LINE_MAX || /^\s*(#|\/\/)/.test(line) ? null : pattern.exec(line)?.[1];
 	const allowed = written && range(written);
 	return allowed ? [{ product, range: allowed, line: index + 1 }] : [];
 });
@@ -29,11 +33,13 @@ function jsonDependency(text, section, name, product) {
 }
 
 function springBoot(text) {
-	const lines = text.split('\n');
-	const at = lines.findIndex((line) => line.includes('<artifactId>spring-boot-starter-parent</artifactId>'));
-	const near = at < 0 ? -1 : lines.findIndex((line, i) => i > at - 3 && i < at + 4 && /<version>/.test(line));
-	const range = near >= 0 && rangeOf((/<version>\s*([\d.]+?)(?:\.RELEASE)?\s*<\/version>/.exec(lines[near]) ?? [])[1] ?? '');
-	return range ? [{ product: 'spring-boot', range, line: near + 1 }] : [];
+	const lines = withoutComments(text).split('\n').map((line) => (line.length > LINE_MAX ? '' : line));
+	const from = lines.findIndex((line) => line.includes('<parent>'));
+	const to = lines.findIndex((line, i) => i >= from && line.includes('</parent>'));
+	if (from < 0 || !lines.slice(from, to + 1).some((line) => line.includes('<artifactId>spring-boot-starter-parent</artifactId>'))) return [];
+	const at = lines.findIndex((line, i) => i >= from && i <= to && line.includes('<version>'));
+	const range = at >= 0 && rangeOf(/<version>\s*([\d.]+?)(?:\.RELEASE)?\s*<\/version>/.exec(lines[at])?.[1] ?? '');
+	return range ? [{ product: 'spring-boot', range, line: at + 1 }] : [];
 }
 
 const DOTNET = /<TargetFramework>\s*net(?:coreapp)?(\d+\.\d+)(?:-[\w.]+)?\s*<\/TargetFramework>/;
@@ -48,7 +54,7 @@ const READERS = [
 	[/(^|\/)composer\.json$/, (text) => jsonDependency(text, 'require', 'laravel/framework', 'laravel')],
 	[/(^|\/)pom\.xml$/, springBoot],
 	[/(^|\/)build\.gradle(\.kts)?$/, (text) => perLine(text, 'spring-boot', /^\s*id\s*\(?\s*['"]org\.springframework\.boot['"]\s*\)?\s*version\s*\(?\s*['"]([\d.]+?)(?:\.RELEASE)?['"]/)],
-	[/\.csproj$|(^|\/)Directory\.Build\.props$/i, (text) => perLine(text, 'dotnet', DOTNET, dotnetRange)]
+	[/\.csproj$|(^|\/)Directory\.Build\.props$/i, (text) => perLine(withoutComments(text), 'dotnet', DOTNET, dotnetRange)]
 ];
 
 /** The frameworks a manifest declares, each with the versions it allows and its line. */

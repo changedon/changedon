@@ -31,13 +31,13 @@ test('a price that rose is told with both values, the share and the day', async 
 	const there = world([row('openai', 'gpt-x', { ...moved('cost.input', '0.2', '0.4'), ...moved('cost.output', '1.2', '1.2') })], { 'gpt-x': ['4e-7', '0.0000012'] });
 	const rises = await priceRises(TODAY, there);
 	const rise = rises.get('gpt-x');
-	assert.equal(rise.key, 'price/openai/gpt-x/2026-12-20');
-	assert.equal(movesInWords(rise.moves), 'input $0.2 to $0.4 per million tokens (+100%), output $1.2 to $1.2 per million tokens (+0%)');
+	assert.equal(rise.key, 'price/openai/gpt-x/input:0.2-0.4');
+	assert.equal(movesInWords(rise.moves), 'input $0.2 to $0.4 per million tokens (+100%)');
 	const issue = issueOfUse({ ...rise, days: -8, places: [{ path: 'a.py', line: 3 }] }, TODAY, { server: 's', repository: 'o/r', sha: '' });
 	assert.match(issue.title, /^gpt-x costs more since 2026-12-20: input \$0\.2 to \$0\.4 per million tokens \(\+100%\)/);
 	assert.match(issue.body, /costs more on the OpenAI API/);
 	assert.match(issue.body, /Price read on: https:\/\/changedon\.com\/p\/#gpt-x/);
-	assert.match(issue.body, /<!-- changedon:price\/openai\/gpt-x\/2026-12-20 -->/);
+	assert.match(issue.body, /<!-- changedon:price\/openai\/gpt-x\/input:0\.2-0\.4 -->/);
 });
 
 test('a lower price, a reseller, a new model and an unreadable price say nothing', async () => {
@@ -56,6 +56,21 @@ test('a price the second list does not give, or gives otherwise, says nothing', 
 test('a price that rose then fell back says nothing, whatever the page it is on', async () => {
 	const rows = [row('google', 'other', undefined), row('google', 'gemini-x', moved('cost.input', '2', '1'), '2026-12-22'), row('google', 'gemini-x', moved('cost.input', '1', '2'), '2026-12-20')];
 	assert.equal((await priceRises(TODAY, world(rows, { 'gemini-x': ['1e-6', '1e-6'] }))).size, 0);
+});
+
+test('a price back where it was, one side that falls and an old rise say nothing', async () => {
+	const second = { m: ['1e-6', '31e-6'], n: ['2e-6', '1e-6'], o: ['2e-6', '1e-6'] };
+	const back = [row('openai', 'n', moved('cost.input', '2', '1'), '2026-12-10'), row('openai', 'n', moved('cost.input', '1', '2'), '2026-12-12')];
+	const mixed = [row('openai', 'm', { ...moved('cost.input', '10', '1'), ...moved('cost.output', '30', '31') })];
+	const old = [row('openai', 'o', moved('cost.input', '1', '2'), '2026-11-01')];
+	assert.equal((await priceRises(TODAY, world([...back, ...mixed, ...old], second))).size, 0);
+});
+
+test('a rise undone then made again keeps its name', async () => {
+	const second = { n: ['2e-6', '1e-6'] };
+	const once = [row('openai', 'n', moved('cost.input', '1', '2'), '2026-12-10')];
+	const again = [...once, row('openai', 'n', moved('cost.input', '2', '1'), '2026-12-12'), row('openai', 'n', moved('cost.input', '1', '2'), '2026-12-16')];
+	assert.equal((await priceRises(TODAY, world(once, second))).get('n').key, (await priceRises(TODAY, world(again, second))).get('n').key);
 });
 
 test('a Gemini price holds for a file that calls the Gemini API, not Vertex AI', () => {

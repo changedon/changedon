@@ -37,12 +37,13 @@ export function rangeOf(written) {
 
 /**
  * The cycles of a product a range allows. `cycles` maps a cycle to its last day, or null when none is published.
- * One cycle gives its day; several give the last of their days only when all have passed, since a later release may join them otherwise.
+ * A cycle that covers the whole range gives its day; otherwise the last day is given only when it has passed, since a later release may join the range.
  */
 export function endOf(range, cycles, today) {
 	const allowed = [...cycles].map(([cycle, date]) => ({ cycle, date, numbers: numbersOf(cycle) })).filter(({ numbers }) => numbers && compare(numbers, range.to) < 0 && compare(after(numbers), range.from) > 0);
 	if (!allowed.length || allowed.some(({ date }) => !date)) return null;
 	const last = allowed.reduce((a, b) => (a.date >= b.date ? a : b));
-	if (allowed.length > 1 && last.date >= today) return null;
+	const mayGrow = allowed.length > 1 || compare(after(allowed[0].numbers), range.to) < 0;
+	if (mayGrow && last.date >= today) return null;
 	return { cycles: allowed.map((a) => a.cycle).sort((a, b) => compare(numbersOf(a), numbersOf(b))), date: last.date };
 }

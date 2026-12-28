@@ -10,7 +10,7 @@ const days = (keep = () => true) => (rows, year) => rows.filter((row) => keep(ro
 /** The lists that can be marked: those whose licence lets their items out. A "rates" list gives a number per code. */
 const LISTS = {
 	'ai-robots': { source: 'ia-robots-liste', name: 'AI crawlers and agents', publisher: 'ai.robots.txt', items: (rows) => column('key')(rows).filter((key) => !key.startsWith('__')), shape: '[\\w][\\w ./-]*?' },
-	'googlebot-ip-ranges': { source: 'google-googlebot-plages-ip', name: 'Googlebot IP ranges', publisher: 'Google', items: ranges('ipv4Prefix', 'ipv6Prefix'), shape: '[\\da-fA-F:.]+/\\d+' },
+	'googlebot-ip-ranges': { source: 'google-googlebot-plages-ip', name: 'Googlebot IP ranges', publisher: 'Google', items: ranges('ipv4Prefix', 'ipv6Prefix'), shape: '[\\da-fA-F:.]+/\\d+', isBare: true },
 	'top-level-domains': { source: 'iana-domaines-premier-niveau', name: 'Top-level domains', publisher: 'IANA', items: column('tld'), shape: '[A-Za-z\\d-]+' },
 	'public-holidays-fr': { source: 'fr-jours-feries', name: 'Public holidays in metropolitan France', publisher: 'Etalab', items: days(), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
 	'public-holidays-england-and-wales': { source: 'uk-jours-feries', name: 'Bank holidays in England and Wales', publisher: 'GOV.UK', items: days((row) => row.division === 'england-and-wales'), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
@@ -21,12 +21,16 @@ const SAME_CODE = { GR: 'EL' };
 const START = /^\s*(?:#|\/\/|\/\*|<!--|;|--)\s*changedon-list:\s*(\S+)\s*(?:\*\/|-->)?\s*$/;
 const END = /^\s*(?:#|\/\/|\/\*|<!--|;|--)\s*changedon-end\s*(?:\*\/|-->)?\s*$/;
 const NAMES_SHOWN = 20;
+const LINE_MAX = 500;
+const QUOTED = /['"`]$/;
+/** What may follow an item: its quote and the punctuation that closes it, never a word that would be copied on other lines. */
+const CLOSING = /^['"`]?[ \t]*[;)\]}]*$/;
 const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
 
 /** The marked lists of a file: { reference, line, first, last } with the line numbers of its items, or a reason. */
 export function listsIn(text) {
 	if (!text.includes('changedon-list:')) return [];
-	const lines = text.split('\n');
+	const lines = text.split('\n').map((line) => (line.length > LINE_MAX ? '' : line));
 	const found = [];
 	for (const [index, line] of lines.entries()) {
 		const [, reference] = START.exec(line) ?? [];
@@ -44,8 +48,15 @@ function placeIn(line, item) {
 	return at < 0 || /[\w-]/.test(line[at - 1] ?? '') || /[\w-]/.test(line[at + item.length] ?? '') ? -1 : at;
 }
 
+/** Whether any item can be written there: between quotes, or alone after a label such as "User-agent: " or a dash. */
+function holdsAnyItem(before, after, isBare) {
+	if (!CLOSING.test(after)) return false;
+	const quote = QUOTED.exec(before)?.[0];
+	return quote ? after.startsWith(quote) : isBare || (!after && /(^|:)[ \t-]*$/.test(before));
+}
+
 /** What surrounds the item on every line: read on a line that holds an official item, then required of all the others. */
-function formOf(lines, officials, shape) {
+function formOf(lines, officials, { shape, isBare = false }) {
 	const known = [...officials].sort((a, b) => b.length - a.length);
 	for (const line of lines) {
 		for (const item of known) {
@@ -53,7 +64,7 @@ function formOf(lines, officials, shape) {
 			if (at < 0) continue;
 			const before = line.slice(0, at);
 			const after = line.slice(at + item.length).replace(/,?\s*$/, '');
-			if (known.some((other) => placeIn(before, other) >= 0 || placeIn(after, other) >= 0)) continue;
+			if (!holdsAnyItem(before, after, isBare) || known.some((other) => placeIn(before, other) >= 0 || placeIn(after, other) >= 0)) continue;
 			const pattern = new RegExp(`^${quoted(before)}(${shape})${quoted(after)}(,?)\\s*$`);
 			if (lines.every((l) => pattern.test(l))) return { before, after, pattern };
 		}
@@ -70,8 +81,9 @@ function merged(present, kept, added) {
 }
 
 /** The lines of a list brought up to date: { same }, { lines, added, removed } or { reason }. */
-export function judgeList(lines, officials, shape) {
-	const form = formOf(lines, officials, shape);
+export function judgeList(lines, officials, list) {
+	if (lines.length < 2) return { reason: 'a list needs two items at least, to show how it is written' };
+	const form = formOf(lines, officials, list);
 	if (!form) return { reason: 'the list is not one item per line, all written the same way' };
 	const read = lines.map((line) => form.pattern.exec(line));
 	const present = read.map(([, item]) => item);
@@ -90,6 +102,8 @@ export function judgeList(lines, officials, shape) {
 }
 
 const RATE = /^(\W*)([A-Z]{2})(\W+)(\d+(?:\.\d+)?)(\D*)$/;
+const decimalsOf = (written) => written.split('.')[1]?.length ?? 0;
+const rateLike = (old, rate) => Number(rate).toFixed(Math.max(decimalsOf(old), decimalsOf(rate)));
 
 /** The rates of a list brought up to date: only a number changes, never which codes are there. */
 export function judgeRates(lines, official) {
@@ -101,8 +115,18 @@ export function judgeRates(lines, official) {
 	const differs = read.filter((r) => Number(r[4]) !== Number(rateOf(r)));
 	if (!differs.length) return { same: true };
 	if (differs.length > read.length / 2) return { reason: 'most of its rates differ: another unit, or another rate' };
-	const written = read.map((r) => (differs.includes(r) ? `${r[1]}${r[2]}${r[3]}${rateOf(r)}${r[5]}` : r[0]));
+	const written = read.map((r) => (differs.includes(r) ? `${r[1]}${r[2]}${r[3]}${rateLike(r[4], rateOf(r))}${r[5]}` : r[0]));
 	return { lines: written, changed: differs.map((r) => `${r[2]} ${r[4]} to ${rateOf(r)}`) };
+}
+
+/** The judgement of the lines of one mark, whose line endings are kept. */
+function judge(written, official) {
+	if (written.some((line) => line.length > LINE_MAX)) return { reason: 'one of its lines is too long' };
+	const ending = written.every((line) => line.endsWith('\r')) ? '\r' : '';
+	const lines = written.map((line) => (ending ? line.slice(0, -1) : line));
+	if (lines.some((line) => line.endsWith('\r'))) return { reason: 'its lines do not all end the same way' };
+	const judged = official.rates ? judgeRates(lines, official.items) : judgeList(lines, official.items, official);
+	return judged.lines ? { ...judged, lines: judged.lines.map((line) => line + ending) } : judged;
 }
 
 async function officialList(reference, options) {
@@ -128,6 +152,12 @@ function inWords({ added = [], removed = [], changed = [] }) {
 
 const countsOf = (places) => ['added', 'removed', 'changed'].map((kind) => [kind, Math.max(...places.map((p) => p.judged[kind]?.length ?? 0))]).filter(([, n]) => n).map(([kind, n]) => `${n} ${kind}`).join(', ');
 
+/** A name for what is written, whatever else moves at the publisher: the same change is never proposed twice. */
+function digestOf(outdated) {
+	const written = outdated.map(({ mark, judged }) => [mark.path, ...['added', 'removed', 'changed'].map((kind) => [...(judged[kind] ?? [])].sort())]);
+	return createHash('sha256').update(JSON.stringify(written.sort((a, b) => (a[0] < b[0] ? -1 : 1)))).digest('hex').slice(0, 12);
+}
+
 function placeOf({ mark, judged }) {
 	const lines = mark.text.split('\n');
 	const start = lines.slice(0, mark.first).join('\n').length + 1;
@@ -149,14 +179,14 @@ export async function changesOfLists(files, options) {
 		const outdated = [];
 		for (const mark of marks) {
 			const lines = mark.text.split('\n').slice(mark.first, mark.last);
-			const reason = mark.reason ?? official.reason ?? (lines.length ? null : 'the list is empty: write one item to show its form');
-			const judged = reason ? { reason } : official.rates ? judgeRates(lines, official.items) : judgeList(lines, official.items, official.shape);
+			const reason = mark.reason ?? official.reason ?? (lines.length ? null : 'the list is empty: write two items to show how it is written');
+			const judged = reason ? { reason } : judge(lines, official);
 			if (judged.reason) leave(mark, judged.reason);
 			else if (judged.same) result.right += 1;
 			else outdated.push({ mark, judged });
 		}
 		if (!outdated.length) continue;
-		const value = createHash('sha256').update(JSON.stringify([...official.items])).digest('hex').slice(0, 12);
+		const value = digestOf(outdated);
 		result.changes.push({ kind: 'list', reference, name: official.name, publisher: official.publisher, page: official.page, proof: official.proof, value, told: countsOf(outdated), from: null, announced: false, places: outdated.map(placeOf) });
 	}
 	return result;

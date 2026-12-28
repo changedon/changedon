@@ -19,7 +19,7 @@ export async function ask(path, params, { fetch: send, userAgent, wait = pause }
 		const answer = await response.json().catch(() => ({}));
 		if (response.ok && !answer.error && answer.result) return answer.result;
 		const seconds = Number(/(?:retry|again) in (\d+) seconds?/i.exec(answer.error ?? '')?.[1] ?? Infinity);
-		if (response.status !== 429 || seconds > LONGEST_WAIT_S || tries === TRIES_MAX) throw new Error(`${params.source ?? params.topic ?? params.reference ?? path}: ${answer.error ?? `HTTP ${response.status}`}`);
+		if (response.status !== 429 || seconds > LONGEST_WAIT_S || tries === TRIES_MAX) throw new Error([params.source ?? params.topic, answer.error ?? `HTTP ${response.status}`].filter(Boolean).join(': '));
 		await wait((seconds + tries) * 1000);
 	}
 }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { changesOfLists, judgeList, judgeRates, listsIn } from './lists.mjs';
 import { edited, pullOf } from './update.mjs';
 
-const ROBOTS = '[\\w][\\w ./-]*?';
+const ROBOTS = { shape: '[\\w][\\w ./-]*?' };
 const OFFICIAL = ['CCBot', 'ClaudeBot', 'GPTBot', 'Kangaroo Bot'];
 const ROWS = {
 	'ia-robots-liste': [['key'], [['__usage_ai-training'], ...OFFICIAL.map((o) => [o])]],
@@ -39,13 +39,13 @@ test('a robots.txt gets the new agents at their place and loses the ones gone', 
 
 test('quotes, commas, order and case stay as they are written', () => {
 	assert.deepEqual(judgeList(["  'GPTBot',", "  'CCBot',", "  'ClaudeBot'"], OFFICIAL, ROBOTS).lines, ["  'GPTBot',", "  'CCBot',", "  'ClaudeBot',", "  'Kangaroo Bot'"]);
-	assert.deepEqual(judgeList(['.com', '.net'], ['COM', 'NET', 'ORG'], '[A-Za-z\\d-]+').lines, ['.com', '.net', '.org']);
+	assert.deepEqual(judgeList(['com', 'net'], ['COM', 'NET', 'ORG'], { shape: '[A-Za-z\\d-]+' }).lines, ['com', 'net', 'org']);
 	assert.deepEqual(judgeList(['kangaroo bot', 'gptbot', 'claudebot', 'ccbot'], OFFICIAL, ROBOTS), { same: true });
 });
 
 test('a list that is not certain is left as it is', async () => {
 	assert.match(judgeList(['User-agent: GPTBot', 'Disallow: /'], OFFICIAL, ROBOTS).reason, /one item per line/);
-	assert.match(judgeList(['GPTBot|CCBot'], OFFICIAL, ROBOTS).reason, /one item per line/);
+	assert.match(judgeList(['GPTBot|CCBot', 'ClaudeBot|CCBot'], OFFICIAL, ROBOTS).reason, /one item per line/);
 	assert.match(judgeList(['GPTBot', 'a', 'b', 'c'], OFFICIAL, ROBOTS).reason, /3 of its 4 items/);
 	const reasonOf = async (text) => (await brought('a.txt', text)).aside[0]?.reason;
 	assert.match(await reasonOf('# changedon-list: ai-robots\nGPTBot\n'), /changedon-end/);
@@ -60,10 +60,33 @@ test('a list that is not certain is left as it is', async () => {
 });
 
 test('the public holidays are those of the year asked, in the place asked', async () => {
-	const fr = await brought('days.js', "const off = [\n\t// changedon-list: public-holidays-fr/2027\n\t'2027-01-01',\n\t// changedon-end\n];\n");
+	const fr = await brought('days.js', "const off = [\n\t// changedon-list: public-holidays-fr/2027\n\t'2027-01-01',\n\t'2027-04-01',\n\t// changedon-end\n];\n");
 	assert.equal(fr.text, "const off = [\n\t// changedon-list: public-holidays-fr/2027\n\t'2027-01-01',\n\t'2027-03-29',\n\t// changedon-end\n];\n");
-	const gb = await brought('days.py', '# changedon-list: public-holidays-england-and-wales/2027\n"2027-01-01",\n# changedon-end\n');
+	const gb = await brought('days.py', '# changedon-list: public-holidays-england-and-wales/2027\n"2027-01-01",\n"2027-01-01",\n# changedon-end\n');
 	assert.deepEqual([gb.changes, gb.right], [[], 1]);
+});
+
+test('what one line cannot show, or a word would copy, is left as it is', () => {
+	for (const lines of [["'GPTBot'"], ['GPTBot: true,', 'CCBot: true,'], ['~*GPTBot 1;', '~*CCBot 1;'], ["'GPTBot', // OpenAI", "'CCBot', // OpenAI"]]) assert.ok(judgeList(lines, OFFICIAL, ROBOTS).reason, lines[0]);
+	assert.deepEqual(judgeList(['allow 1.1.1.0/24;', 'allow 1.1.2.0/24;'], ['1.1.1.0/24', '1.1.2.0/24', '1.1.3.0/24'], { shape: '[\\d./]+', isBare: true }).added, ['1.1.3.0/24']);
+	assert.deepEqual(judgeList(['- GPTBot', '- CCBot', '- ClaudeBot'], OFFICIAL, ROBOTS).lines.at(-1), '- Kangaroo Bot');
+});
+
+test('the same change keeps its name when the publisher moves something else, and line endings stay', async () => {
+	const text = '# changedon-list: eu-standard-vat-rates\r\nFR: 20\r\nEE: 22.0\r\nEL: 24\r\n# changedon-end\r\n';
+	const first = await brought('a.yaml', text);
+	assert.equal(first.text, text.replace('22.0', '24.0'));
+	const rates = ROWS['ue-taux-tva-27-pays'];
+	ROWS['ue-taux-tva-27-pays'] = [rates[0], [['FI', '26'], ...rates[1].slice(0, 3).reverse()]];
+	const second = await brought('a.yaml', text);
+	ROWS['ue-taux-tva-27-pays'] = rates;
+	assert.equal(second.changes[0].value, first.changes[0].value);
+});
+
+test('a very long line costs nothing', async () => {
+	const start = Date.now();
+	await brought('a.txt', `#${' '.repeat(200_000)}x\n# changedon-list: ai-robots\n${' '.repeat(200_000)}\nGPTBot\n# changedon-end\n`);
+	assert.ok(Date.now() - start < 500);
 });
 
 test('a VAT rate is corrected where it stands, and no country comes or goes', () => {
