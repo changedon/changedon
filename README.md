@@ -302,7 +302,7 @@ The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32`
 - the file holds a whole number and does not show how it writes decimals
 - the mark is in a workflow file, which the token of a workflow cannot change
 
-This needs more permissions, the last commit of the default branch, and "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General:
+This needs more permissions, the last commit of the default branch, and "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General, of the organization too when there is one:
 
 ```yaml
 permissions:
@@ -316,6 +316,8 @@ Workflows do not start by themselves on a pull request opened with the default t
 [Renovate](https://docs.renovatebot.com/modules/manager/regex/) and [updatecli](https://www.updatecli.io/) can also change a value in a file from a JSON address, with a rule you write for each value.
 
 Marked values need a version later than `v1.0.1`.
+
+Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
 
 ### What it leaves aside
 

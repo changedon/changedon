@@ -316,7 +316,7 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	}
 }
 
-const explained = (error) => (error.status === 403 || error.status === 404 ? `${error.message}. For a pull request ${PERMISSIONS}, and the repository must allow it: ${SETTING}` : error.message);
+const explained = (error) => (error.status === 403 || error.status === 404 ? `${error.message.replace(/\.$/, '')}. For a pull request ${PERMISSIONS}, and the repository, and its organization if any, must allow it: ${SETTING}` : error.message);
 
 /** Brings the pull requests in line with the changes; returns what was done and what could not be. */
 async function tellChanges({ changes, read }, context) {
