@@ -17,6 +17,8 @@ ChangedOn keeps every version it reads and tells you which row changed, and on w
 
 OpenAI, Claude and Gemini API prices, with their changes over 30 days: https://changedon.com/ai-api-prices/
 
+GPT-4o leaves the OpenAI API on 14 January 2027 and Claude Opus 4.5 leaves the Claude API on 22 January 2027 (read on 28 December 2026). [Get an issue in your repository](#a-model-you-call-is-about-to-be-retired) the day such a date is published or moved.
+
 ## Try it
 
 Is the deposit rate of the European Central Bank still 4 %?
@@ -43,6 +45,94 @@ What changed in the CISA list of exploited vulnerabilities between two days:
 
 ```sh
 npx -y changedon compare_source_days source=us-cisa-vulnerabilites-exploitees from=2026-12-18 to=2026-12-19
+```
+
+## Use cases
+
+Each recipe runs as written: no key, no account. In the agent example, `model` is the chat model you already use.
+
+### A model you call is about to be retired
+
+The retirement dates of OpenAI, Claude and Gemini models, soonest first:
+
+```sh
+npx -y changedon list_scheduled_changes topic=ai-models
+```
+
+An issue in your repository the day one of these lists changes (`.github/workflows/model-retirements.yml`):
+
+```yaml
+on:
+  schedule:
+    - cron: "40 9 * * *"
+permissions:
+  issues: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: changedon/changedon@v1
+        with:
+          source: ia-retraits-modeles-openai, ia-retraits-modeles-claude, ia-google-cloud-retraits
+```
+
+### A vulnerability enters the CISA list of exploited ones
+
+The same workflow with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
+
+```sh
+npx -y changedon check_value_presence source=us-cisa-vulnerabilites-exploitees value=CVE-2021-44228
+```
+
+### Your runtime reaches its end of support
+
+86 products, among them Node.js, Python, the AWS Lambda runtimes and the Linux distributions:
+
+```sh
+npx -y changedon list_scheduled_changes source=fin-support-nodejs
+npx -y changedon list_scheduled_changes topic=software-end-of-life query=python
+```
+
+### An official value is written in your code
+
+A minimum wage, a policy rate or an index copied into a constant goes stale without a sign. This step fails the build the day the value in force is no longer yours (here the French gross hourly minimum wage):
+
+```yaml
+- name: The minimum wage in the code is still the one in force
+  run: |
+    curl -s "https://changedon.com/api/v1/check_reference_value?reference=fr-smic-hourly-gross&value=12.51" \
+      | jq -e '.result.believed.matches'
+```
+
+### A firm says it is licensed
+
+Every licence register and warning list of a sector, in one call: listed, ended, warned about, possible match, removed or absent, per register.
+
+```sh
+curl "https://changedon.com/api/v1/check_entity_status?value=Coinbase&topic=crypto-licences"
+```
+
+Topics: `crypto-licences`, `banks`, `financial-firms`, `investment-funds`, `insurers`, `trust-services`.
+
+### An agent answers with a value it learned months ago
+
+Give it the tools: the [MCP server](#mcp-server) below, or in Python
+
+```python
+from langchain_changedon import get_tools
+from langchain.agents import create_agent
+
+agent = create_agent(model, get_tools(["check_reference_value", "list_scheduled_changes", "check_entity_status"]))
+agent.invoke({"messages": [("user", "Is GPT-4o still served by the OpenAI API next month?")]})
+```
+
+### A register changed and you want the rows
+
+In a notebook, one line per row added, modified or removed:
+
+```python
+import changedon
+changedon.changes("amf-psan", "2026-12-08", "2026-12-22")
 ```
 
 ## What is kept
