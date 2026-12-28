@@ -13,7 +13,7 @@ const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 export const isRead = (path) => !NOT_READ.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
 const OWN_PREFIX = { openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
-const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade/i;
+const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter/i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
@@ -22,6 +22,7 @@ const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
 const MODEL_WORD = /model/i;
 const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)_?tokens|token_?model/i;
+const RECORD = /metadata|log(ger|ging)?\b|tracking|analytics|posthog/i;
 const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
 const EXAMPLES = /examples?['"]?\s*[:=(]/i;
 const PREFIX_TEST = /\b\w*(prefix|matches)\w*\([^()]*$/i;
@@ -175,13 +176,19 @@ function listsModels(lines) {
 	return [...values.values()].some((found) => found.size >= LISTED_FROM);
 }
 
+const indentOf = (line) => line.length - line.trimStart().length;
+
 /** The dated models a file calls. `models` maps an identifier to its dated element. */
 export function modelsIn(path, text, models) {
 	const plain = PLAIN_VALUES.test(path) || ENV.test(path) || DOCKERFILE.test(path);
 	const lines = linesOf(path, text);
 	const countsTokens = (index) => TOKEN_COUNT.test(lines.slice(Math.max(0, index - 5), index + 1).join('\n'));
 	const exemplifies = (index) => EXAMPLES.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
-	const traced = (index) => TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
+	const recorded = (index) => {
+		const opening = lines.slice(0, index).findLast((line) => line.trim() && indentOf(line) < indentOf(lines[index]));
+		return opening !== undefined && /[{(]\s*$/.test(opening) && RECORD.test(opening);
+	};
+	const traced = (index) => recorded(index) || TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
 	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
 	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call']];
 	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
