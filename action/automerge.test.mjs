@@ -38,12 +38,13 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, s
 	const graphql = ({ query, variables }) => {
 		if (query.includes('markPullRequestReady')) {
 			there.pulls.at(-1).draft = false;
+			there.pulls.at(-1).ready = there.now.toISOString();
 			return {};
 		}
 		const p = pullOf(variables.number);
 		const sha = there.refs.get(p.branch);
 		const commit = { oid: sha, committedDate: dates.get(sha), checkSuites: { totalCount: there.suites.length, nodes: there.suites }, status: there.statuses.length ? { contexts: there.statuses } : null };
-		return { repository: { squashMergeAllowed: there.squash, mergeCommitAllowed: false, pullRequest: { headRefOid: sha, isDraft: p.draft, mergeStateStatus: there.state, reviewDecision: there.review, commits: { totalCount: 1 + there.extra, nodes: [{ commit }] } } } };
+		return { repository: { squashMergeAllowed: there.squash, mergeCommitAllowed: false, pullRequest: { headRefOid: sha, isDraft: p.draft, mergeStateStatus: there.state, reviewDecision: there.review, timelineItems: { nodes: p.ready ? [{ createdAt: p.ready }] : [] }, commits: { totalCount: 1 + there.extra, nodes: [{ commit }] } } } };
 	};
 	const github = (method, route, sent, query) => {
 		const number = Number(/\/pulls\/(\d+)/.exec(route)?.[1]);
@@ -213,6 +214,13 @@ test('a repository without a check never merges; a red, running or absent one st
 	assert.match((await secondDay(t, { state: 'UNSTABLE' })).reason, /does not let it merge: unstable/);
 	const started = await secondDay(t, { suites: again, state: 'UNSTABLE' });
 	assert.equal(started.there.merges.length, 1, 'a workflow started by hand counts, by its last run');
+	const held = suiteOf('ci', 'COMPLETED', 'ACTION_REQUIRED');
+	const lint = suiteOf('lint', 'COMPLETED', 'SUCCESS', GREEN);
+	const skipped = suiteOf('ci', 'COMPLETED', 'SKIPPED', [{ ...GREEN[0], name: 'e2e', conclusion: 'SKIPPED' }], '2026-12-28T11:00:00Z', 'workflow_dispatch');
+	assert.match((await secondDay(t, { suites: [held, lint, skipped], state: 'UNSTABLE' })).reason, /until someone approves it.*: ci/, 'a skipped run is no run');
+	const red = suiteOf('ci', 'COMPLETED', 'FAILURE', [{ ...GREEN[0], name: 'e2e', conclusion: 'FAILURE' }], '2026-12-28T11:00:00Z', 'workflow_dispatch');
+	const partial = suiteOf('ci', 'COMPLETED', 'SUCCESS', GREEN, '2026-12-28T12:00:00Z', 'workflow_dispatch');
+	assert.match((await secondDay(t, { suites: [held, red, partial], state: 'UNSTABLE' })).reason, /not green: e2e/, 'a later run hides only the checks it ran again');
 });
 
 test('a pull request written less than an hour ago never merges, even on the first reading', async (t) => {
@@ -222,6 +230,39 @@ test('a pull request written less than an hour ago never merges, even on the fir
 	await run(28, vars, 0.5);
 	assert.equal(there.merges.length, 0);
 	await run(28, vars, 1.5);
+	assert.equal(there.merges.length, 1);
+});
+
+test('a merge undone by someone is proposed again and never merged again', async (t) => {
+	const { there, run, commit, reasons } = world(t);
+	await run(27);
+	await run(28);
+	assert.equal(there.merges.length, 1);
+	commit(`${LINE}// put back by hand\n`);
+	for (const n of [29, 30, 31]) assert.match(reasons(await run(n)), /#1 already merged this change and the old value is back/);
+	assert.equal(there.merges.length, 1);
+	assert.equal(there.pulls[1].state, 'open');
+	assert.match(there.pulls[1].body, /Not merged by itself: #1 already merged this change/);
+});
+
+test('the day a draft ends, the checks get an hour to start', async (t) => {
+	const vars = { INPUT_AUTOMERGE_DAYS: '1' };
+	const { there, run, reasons } = world(t, { value: { value: '12.31', since: '2026-01-01', next: { value: '12.51', from: '2026-12-29' } } });
+	await run(28, vars);
+	there.value = { value: '12.51', since: '2026-12-29', previous: { value: '12.31' } };
+	assert.match(reasons(await run(29, vars)), /left its draft, less than an hour ago/);
+	assert.equal(there.merges.length, 0);
+	await run(29, vars, 2);
+	assert.equal(there.merges.length, 1);
+});
+
+test('a reading at a relay does not count when the source moves to its publisher', async (t) => {
+	const { there, run } = world(t, { origin: { ...INSEE, origin_url: 'https://www.example.org/insee' } });
+	await run(27);
+	there.origin = INSEE;
+	await run(28);
+	assert.equal(there.merges.length, 0);
+	await run(29);
 	assert.equal(there.merges.length, 1);
 });
 
@@ -261,6 +302,7 @@ test('a commit added by someone keeps the pull request to read', async (t) => {
 	there.refs.set(there.pulls[0].branch, 'hand');
 	assert.match(reasons(await run(29)), /holds something else/);
 	assert.equal(there.refs.get(there.pulls[0].branch), 'hand');
+	assert.match(there.pulls[0].body, /Not merged by itself: it holds something else/);
 	there.refs.set(there.pulls[0].branch, 'c0');
 	there.extra = 1;
 	await run(30);
