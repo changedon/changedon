@@ -51,6 +51,8 @@ npx -y changedon compare_source_days source=us-cisa-vulnerabilites-exploitees fr
 
 Each recipe runs as written: no key, no account. In the agent example, `model` is the chat model you already use.
 
+Each one also has a template repository, to copy with **Use this template**.
+
 ### A model you call is about to be retired
 
 The retirement dates of OpenAI, Claude and Gemini models, soonest first:
@@ -76,6 +78,8 @@ jobs:
           source: ia-retraits-modeles-openai, ia-retraits-modeles-claude, ia-google-cloud-retraits
 ```
 
+Template: [model-retirement-alert](https://github.com/changedon/model-retirement-alert), an issue when one of the three lists changes.
+
 ### A vulnerability enters the CISA list of exploited ones
 
 The same workflow with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
@@ -83,6 +87,8 @@ The same workflow with `source: us-cisa-vulnerabilites-exploitees`. To ask about
 ```sh
 npx -y changedon check_value_presence source=us-cisa-vulnerabilites-exploitees value=CVE-2021-44228
 ```
+
+Template: [exploited-cve-alert](https://github.com/changedon/exploited-cve-alert), an issue when the catalog changes.
 
 ### Your runtime reaches its end of support
 
@@ -92,6 +98,8 @@ npx -y changedon check_value_presence source=us-cisa-vulnerabilites-exploitees v
 npx -y changedon list_scheduled_changes source=fin-support-nodejs
 npx -y changedon list_scheduled_changes topic=software-end-of-life query=python
 ```
+
+Template: [runtime-end-of-life-alert](https://github.com/changedon/runtime-end-of-life-alert), an issue 180 days before the version in `.nvmrc` or `.python-version` reaches its end of life.
 
 ### An official value is written in your code
 
@@ -104,6 +112,8 @@ A minimum wage, a policy rate or an index copied into a constant goes stale with
       | jq -e '.result.believed.matches'
 ```
 
+Template: [stale-constant-check](https://github.com/changedon/stale-constant-check), a build that fails when a value of `official-values.json` is no longer in force.
+
 ### A firm says it is licensed
 
 Every licence register and warning list of a sector, in one call: listed, ended, warned about, possible match, removed or absent, per register.
@@ -113,6 +123,8 @@ curl "https://changedon.com/api/v1/check_entity_status?value=Coinbase&topic=cryp
 ```
 
 Topics: `crypto-licences`, `banks`, `financial-firms`, `investment-funds`, `insurers`, `trust-services`.
+
+Template: [licensed-firm-check](https://github.com/changedon/licensed-firm-check), a daily run that fails when a firm of `firms.json` leaves its register.
 
 ### An agent answers with a value it learned months ago
 
@@ -126,6 +138,8 @@ agent = create_agent(model, get_tools(["check_reference_value", "list_scheduled_
 agent.invoke({"messages": [("user", "Is GPT-4o still served by the OpenAI API next month?")]})
 ```
 
+Template: [agent-with-current-facts](https://github.com/changedon/agent-with-current-facts), a LangChain agent that runs with a local model.
+
 ### A register changed and you want the rows
 
 In a notebook, one line per row added, modified or removed:
@@ -134,6 +148,8 @@ In a notebook, one line per row added, modified or removed:
 import changedon
 changedon.changes("amf-psan", "2026-12-08", "2026-12-22")
 ```
+
+Template: [register-changes-notebook](https://github.com/changedon/register-changes-notebook), a Jupyter notebook to run or open in Colab.
 
 ## What is kept
 
