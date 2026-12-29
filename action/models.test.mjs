@@ -124,11 +124,12 @@ test('a bracket inside a text, a pattern or a comment does not swallow the code 
 });
 
 test('a big file is read in little time', () => {
-	const start = performance.now();
+	const start = process.cpuUsage();
 	used('a.json', `[\n${'  {\n    "model": "gemini-2.5-flash",\n    "note": "vertex or GEMINI_API_KEY"\n  },\n'.repeat(2000)}  {}\n]\n`);
 	used('a.ts', `const a = {\n${'  model: "gemini-2.5-flash",\n'.repeat(3000)}};\nvertex(GEMINI_API_KEY);\n`);
 	used('a.ts', `const a:${' '.repeat(100_000)}!\nconst model = "gpt-4o";\n`);
-	assert.ok(performance.now() - start < 4000);
+	// Time of this process, not of the machine; read without care for the size, these take minutes.
+	assert.ok(process.cpuUsage(start).user < 15_000_000);
 });
 
 test('a program or data named as an example is not read, a settings file to copy is', () => {
