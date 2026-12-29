@@ -46,8 +46,9 @@ const SCHEDULED = [
 ];
 
 /** changedon.com and GitHub answered from memory; `issues` is the state of the tracker, `asked` every address called. */
-function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [], head = 'abc', refuse = () => false } = {}) {
+function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [], main = null, refuse = () => false } = {}) {
 	const asked = [];
+	const there = { root: null };
 	const json = (value) => ({ ok: true, status: 200, json: async () => value });
 	const changedon = (url) => {
 		if (url.pathname.endsWith('/list_scheduled_changes')) return json({ result: { scheduled, sources_not_read: unread.map((source) => ({ source, reason: 'not_read_row_by_row' })), next_offset: null } });
@@ -62,7 +63,7 @@ function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [
 	const github = (url, { method = 'GET', body } = {}) => {
 		if (refuse(method, url.pathname)) return { ok: false, status: 502, json: async () => ({}) };
 		if (url.pathname === '/repos/o/r') return json({ default_branch: 'main' });
-		if (url.pathname.endsWith('/git/ref/heads/main')) return json({ object: { sha: head } });
+		if (url.pathname.endsWith('/git/ref/heads/main')) return json({ object: { sha: main ?? there.root } });
 		if (method === 'GET') return json(issues.slice((url.searchParams.get('page') - 1) * 100, url.searchParams.get('page') * 100));
 		const sent = JSON.parse(body);
 		const number = Number(url.pathname.split('/')[5]);
@@ -76,7 +77,7 @@ function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [
 		asked.push(url);
 		return url.hostname === 'changedon.com' ? changedon(url) : github(url, options);
 	};
-	return { fetch, issues, asked };
+	return Object.assign(there, { fetch, issues, asked });
 }
 
 function repository(t, files) {
@@ -88,10 +89,13 @@ function repository(t, files) {
 	}
 	execFileSync('git', ['init', '-q'], { cwd: root });
 	execFileSync('git', ['add', '-A'], { cwd: root });
+	execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x', '--no-verify', '--allow-empty'], { cwd: root });
 	return root;
 }
 
-const run = (root, there, vars = {}) => watch({ INPUT_ISSUE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc', GITHUB_WORKSPACE: root, ...vars }, { fetch: there.fetch, now: NOW, wait: async () => {} });
+const headOf = (root) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+/** One run on a repository whose last commit is the one of the default branch, unless `main` says another. */
+const run = (root, there, vars = {}) => (there.root = headOf(root)) && watch({ INPUT_ISSUE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc', GITHUB_WORKSPACE: root, ...vars }, { fetch: there.fetch, now: NOW, wait: async () => {} });
 const names = (result) => result.changes.map((c) => c.name);
 
 test('a retired model opens one issue, with the line, the day, the replacement and the proof', async (t) => {
@@ -392,10 +396,11 @@ test('no issue is closed in doubt: a list or a file not read, another branch, a 
 		await run(root, world_, vars);
 		assert.equal(there.issues[0].state, 'open');
 	};
-	await open(fixed, world({ issues: there.issues, head: 'other' }));
+	await open(fixed, world({ issues: there.issues, main: 'other' }));
 	await open(fixed, there, { INPUT_IGNORE: 'a.js' });
 	await open(repository(t, { 'a.js': "// or openrouter\nconst model = 'gpt-4o';\n" }));
 	await open(fixed, world({ issues: there.issues, scheduled: SCHEDULED.slice(1) }));
+	for (const held of ["s.replace(/`/g, '');\nconst model = 'gpt-4o';\n", "const model = pick(['gpt-4o']);\n"]) await open(repository(t, { 'a.js': held }));
 	const sparse = repository(t, { 'a.js': "const model = 'gpt-4o';\n", 'b.js': '' });
 	fs.rmSync(path.join(sparse, 'a.js'));
 	await open(sparse);
@@ -418,4 +423,16 @@ test('a model in an examples folder or in a comment of several lines is not a ca
 	assert.deepEqual(await told('a.go', `x := 1 /* old\n${call}*/\n`), []);
 	for (const before of ["const files = 'src/**/*.ts';\n", '// src/**/*.ts\n', '/* never closed\n', '/* one line */\n', "url.replace(/\\/*$/, '');\n"]) assert.deepEqual(await told('a.ts', before + call), ['gpt-4o'], before);
 	assert.deepEqual(await told('a.ts', `const files = 'src/**/*.ts';\n${call}/** says\n * more\n */\n`), ['gpt-4o']);
+});
+
+test('a version still written where it is not read keeps its issue, whatever the digits around', async (t) => {
+	const there = world();
+	const ci = (text) => repository(t, { '.nvmrc': '26\n', '.github/workflows/ci.yml': text });
+	await run(ci('node-version: 20\n'), there);
+	for (const text of ['node-version: [20, 26]\n', 'env:\n  NODE: v20\n']) {
+		await run(ci(text), there);
+		assert.equal(there.issues[0].state, 'open', text);
+	}
+	await run(ci('uses: a/b@ab20c4\nruns-on: ubuntu-20.04\nnode-version: 26\n'), there);
+	assert.equal(there.issues[0].state, 'closed');
 });

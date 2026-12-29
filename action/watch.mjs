@@ -2,7 +2,7 @@
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { trackedFiles, trackedNames } from '../client/src/check/files.mjs';
+import { headOf, trackedFiles, trackedNames } from '../client/src/check/files.mjs';
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
@@ -132,7 +132,7 @@ function filesOf(root, ignore, isWanted) {
 async function openNamed({ findings, far, unused }, files, inputs, vars, { github: ask, today, wait }) {
 	if (!inputs.issue || !unused) return [];
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '', attribution: inputs.attribution };
-	const seen = { unused, read: new Set(files.map((file) => file.path)), tracked: new Set(trackedNames(inputs.root)) };
+	const seen = { unused, texts: new Map(files.map((file) => [file.path, file.text])), tracked: new Set(trackedNames(inputs.root)), head: headOf(inputs.root) };
 	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], seen, today, context, { github: ask, label: LABEL, wait });
 	return findings.length ? tell() : tell().catch(() => []);
 }
