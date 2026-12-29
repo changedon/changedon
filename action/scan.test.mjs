@@ -46,7 +46,7 @@ const SCHEDULED = [
 ];
 
 /** changedon.com and GitHub answered from memory; `issues` is the state of the tracker, `asked` every address called. */
-function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [] } = {}) {
+function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [], head = 'abc', refuse = () => false } = {}) {
 	const asked = [];
 	const json = (value) => ({ ok: true, status: 200, json: async () => value });
 	const changedon = (url) => {
@@ -60,6 +60,9 @@ function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [
 		return json({ result: { readable: true, columns, rows: page, ...(date_precisions.length && { date_precisions }), proof: { page: 'https://changedon.com/proof/abc/' }, next_offset: offset + 4 < rows.length ? offset + 4 : null } });
 	};
 	const github = (url, { method = 'GET', body } = {}) => {
+		if (refuse(method, url.pathname)) return { ok: false, status: 502, json: async () => ({}) };
+		if (url.pathname === '/repos/o/r') return json({ default_branch: 'main' });
+		if (url.pathname.endsWith('/git/ref/heads/main')) return json({ object: { sha: head } });
 		if (method === 'GET') return json(issues.slice((url.searchParams.get('page') - 1) * 100, url.searchParams.get('page') * 100));
 		const sent = JSON.parse(body);
 		const number = Number(url.pathname.split('/')[5]);
@@ -380,13 +383,25 @@ test('the issue of an end that left the files is closed, one someone opens again
 	assert.deepEqual([there.issues.length, there.issues[3].title], [4, 'Node.js 20 ended on 2026-04-30']);
 });
 
-test('no issue is closed when the lists or the files could not be read', async (t) => {
+test('no issue is closed in doubt: a list or a file not read, another branch, a name left aside, a day withdrawn', async (t) => {
 	const there = world();
 	await run(repository(t, { 'a.js': "const model = 'gpt-4o';\n" }), there);
 	const fixed = repository(t, { 'a.js': "const model = 'gpt-6-luna';\n" });
 	await run(fixed, world({ issues: there.issues, unread: ['ia-retraits-modeles-openai'] }));
-	await run(repository(t, { 'README.md': 'x\n' }), there);
-	assert.equal(there.issues[0].state, 'open');
+	const open = async (root, world_ = there, vars = {}) => {
+		await run(root, world_, vars);
+		assert.equal(there.issues[0].state, 'open');
+	};
+	await open(fixed, world({ issues: there.issues, head: 'other' }));
+	await open(fixed, there, { INPUT_IGNORE: 'a.js' });
+	await open(repository(t, { 'a.js': "// or openrouter\nconst model = 'gpt-4o';\n" }));
+	await open(fixed, world({ issues: there.issues, scheduled: SCHEDULED.slice(1) }));
+	const sparse = repository(t, { 'a.js': "const model = 'gpt-4o';\n", 'b.js': '' });
+	fs.rmSync(path.join(sparse, 'a.js'));
+	await open(sparse);
+	const failing = world({ issues: there.issues, refuse: (method) => method === 'PATCH' });
+	assert.match((await run(fixed, failing)).opened.join(), /^not closed: #1 .*502/);
+	assert.deepEqual([there.issues[0].state, there.issues[0].comments], ['open', []]);
 	await run(fixed, there);
 	assert.equal(there.issues[0].state, 'closed');
 });
@@ -395,9 +410,12 @@ test('a model in an examples folder or in a comment of several lines is not a ca
 	const call = "const model = 'gpt-4o';\n";
 	const told = async (name, text) => names(await run(repository(t, { [name]: text }), world()));
 	assert.deepEqual(await told('examples/chat/a.js', call), []);
+	assert.deepEqual(await told('src/evals/a.js', call), []);
+	assert.deepEqual(await told('a.py', 'MODELS: tuple[Model, ...] = (\n    Model("openai:gpt-4o", n=1),\n)\n'), []);
+	assert.deepEqual(await told('a.py', 'reply = create(\n    model="gpt-4o",\n)\n'), ['gpt-4o']);
 	assert.deepEqual(await told('a.ts', `/*\nconst old = {\n${call}};\n*/\n`), []);
 	assert.deepEqual(await told('a.ts', `/*\nold\n*/ ${call}`), ['gpt-4o']);
 	assert.deepEqual(await told('a.go', `x := 1 /* old\n${call}*/\n`), []);
-	for (const before of ["const files = 'src/**/*.ts';\n", '// src/**/*.ts\n', '/* never closed\n', '/* one line */\n']) assert.deepEqual(await told('a.ts', before + call), ['gpt-4o'], before);
+	for (const before of ["const files = 'src/**/*.ts';\n", '// src/**/*.ts\n', '/* never closed\n', '/* one line */\n', "url.replace(/\\/*$/, '');\n"]) assert.deepEqual(await told('a.ts', before + call), ['gpt-4o'], before);
 	assert.deepEqual(await told('a.ts', `const files = 'src/**/*.ts';\n${call}/** says\n * more\n */\n`), ['gpt-4o']);
 });

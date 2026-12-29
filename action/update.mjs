@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { signed } from './attribution.mjs';
-import { automerge, memoryOf, OTHER_COMMITS, readingsOf, withSection } from './automerge.mjs';
+import { automerge, memoryOf, OTHER_COMMITS, readingsOf, STATE_PAUSE_MS, STATE_TRIES, withSection } from './automerge.mjs';
 import { doubtOf } from './confirm.mjs';
 import { safeGit } from '../client/src/check/files.mjs';
 import { code, WRITTEN_MAX, told } from '../client/src/check/finding.mjs';
@@ -57,8 +57,11 @@ async function close(pull, why, github) {
 	await github(`/pulls/${pull.number}`, { state: 'closed' }, 'PATCH');
 }
 
+const commitMark = (sha) => `<!-- commit ${sha} -->`;
+/** The commits the action wrote, as the text of the pull request keeps them. */
+const writtenIn = ({ body }) => [memoryOf(body)?.commit, /<!-- commit (\w+) -->/.exec(body ?? '')?.[1]].filter(Boolean);
 /** Whether the last commit of a pull request is the one the action wrote: by its name when the text keeps it, else by its message. */
-const isOwn = (pull, sha, isOurs) => (memoryOf(pull.body) ? memoryOf(pull.body).commit === sha : isOurs);
+const isOwn = (pull, sha, isOurs) => (writtenIn(pull).length ? writtenIn(pull).includes(sha) : isOurs);
 /** A draft the action opened to wait for a day; any other draft was made by someone, to stop it. */
 const WAITING = /^Announced, not in force yet: .*$/m;
 const isWaiting = (pull) => pull.draft && WAITING.test(pull.body ?? '');
@@ -96,28 +99,42 @@ function isSameChange(pull, { from }) {
 const toldDay = (pull) => /<!-- from (\d{4}-\d{2}-\d{2}) -->/.exec(pull.body ?? '')?.[1];
 const timesIn = (text, part) => text.split(part).length - 1;
 
+/** Whether a pull request conflicts; GitHub works it out after the first question, so it is asked again. */
+async function isConflicting(number, { github, wait }) {
+	for (let tries = 1; ; tries += 1) {
+		const { mergeable_state: state } = await github(`/pulls/${number}`);
+		if (state !== 'unknown' || tries === STATE_TRIES) return state === 'dirty';
+		await wait(STATE_PAUSE_MS);
+	}
+}
+
 /** What an open pull request lacks, or null; automerge finds a conflict by itself and keeps the days read. */
-async function staleOf(pull, change, { github, inputs, base }) {
+async function staleOf(pull, change, context) {
+	const { inputs, base } = context;
+	if (pull.base.ref !== base) return null;
 	const shown = change.places.slice(0, WRITTEN_MAX);
 	const missing = shown.find(({ path }) => timesIn(pull.body ?? '', `| ${code(`${path}:`).slice(0, -1)}`) < shown.filter((p) => p.path === path).length);
 	if (missing) return `is open without every mark of ${missing.path}`;
-	const isConflicted = !inputs.automerge && (await github(`/pulls/${pull.number}`)).mergeable_state === 'dirty';
-	return isConflicted ? `conflicts with ${base}` : null;
+	return !inputs.automerge && (await isConflicting(pull.number, context)) ? `conflicts with ${base}` : null;
 }
 
-const TABLE = /\| Where \| Old \| New \|\n(?:\|.*\n)+/;
+const TABLE = /\| Where \| Old \| New \|\r?\n(?:\|.*\r?\n)+/;
 
 /** Writes an open pull request again when it lacks a mark or conflicts, unless someone added a commit to it. */
 async function refresh(pull, change, context) {
 	const { github, branch, today } = context;
 	const stale = await staleOf(pull, change, context);
 	if (!stale) return {};
-	const last = await github(`/git/ref/heads/${branch}`);
-	const { message } = await github(`/git/commits/${last.object.sha}`);
-	if (!isOwn(pull, last.object.sha, message === messageOf(change))) return { aside: `#${pull.number} ${stale} and holds other commits: write it there by hand` };
+	const lastOf = async () => (await github(`/git/ref/heads/${branch}`)).object.sha;
+	const other = { aside: `#${pull.number} ${stale} and holds other commits: write it there by hand` };
+	const own = await lastOf();
+	if (!isOwn(pull, own, false)) return other;
+	if (!TABLE.test(pull.body)) return { aside: `#${pull.number} ${stale} and its table was taken out: write it there by hand` };
 	const commit = await commitOf(change, context);
+	// Writing the commit takes seconds: someone may have pushed meanwhile.
+	if ((await lastOf()) !== own) return other;
 	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
-	pull.body = (pull.body ?? '').replace(TABLE, () => TABLE.exec(pullOf(change, today).body)[0]);
+	pull.body = pull.body.replace(TABLE, () => TABLE.exec(pullOf(change, today).body)[0]).replaceAll(`commit ${own} -->`, `commit ${commit.sha} -->`);
 	await github(`/pulls/${pull.number}`, { body: pull.body }, 'PATCH');
 	return { said: `written again: #${pull.number} ${pull.title}, it ${stale.replace('is open', 'was open').replace('conflicts', 'conflicted')}`, commit: commit.sha };
 }
@@ -150,7 +167,7 @@ async function moveOpen(pull, change, { github, branch, head, files, git, today,
 	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
 	if (isWaiting(pull) && !change.announced) await github('/graphql', { query: READY, variables: { id: pull.node_id } });
 	const { title, body } = pullOf(change, today, inputs);
-	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
+	await github(`/pulls/${pull.number}`, { title, body: `${body}\n${commitMark(commit.sha)}` }, 'PATCH');
 	return { said: `moved to ${change.from}: #${pull.number} ${title}`, number: pull.number, commit: commit.sha };
 }
 
@@ -169,7 +186,7 @@ async function propose(change, context) {
 	const commit = await commitOf(change, { github, head, files, git });
 	await github('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
 	try {
-		const opened = await github('/pulls', { ...pull, head: branch, base, draft: change.announced });
+		const opened = await github('/pulls', { ...pull, body: `${pull.body}\n${commitMark(commit.sha)}`, head: branch, base, draft: change.announced });
 		// A label is a way to find it: without the right to set one, the pull request stands.
 		await github(`/issues/${opened.number}/labels`, { labels: [LABEL] }).catch(() => {});
 		return { said: `opened: #${opened.number} ${pull.title}`, number: opened.number, undone, commit: commit.sha };
