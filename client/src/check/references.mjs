@@ -2,7 +2,7 @@
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
 import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|cookbooks?|tutorials?|marketplaces|evals|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -28,6 +28,8 @@ const CALL_WORD = /model|llm|engine|chat|claude|openai|gpt|whisper|tts|speech|vo
 const TOKEN_COUNT = /tiktoken|token_?counter|(count|len|num|estimate)\w*tokens?|tokens?_?(size|count|len)|token_?model|tokenizer/i;
 const RECORD = /(metadata|log(ger|ging)?|tracking|analytics|posthog\w*)\W*[=:(]?\s*[[{(]+\s*$/i;
 const SAMPLE = /(samples?(_?data)?|examples?|fixtures?|mocks?|dry_?run\w*|previews?|placeholders?|demo_?data)\W*[=:(]?\s*[[{(]+\s*$/i;
+/** A list or a tuple named after several models: a menu, whatever builds each of its entries. */
+const MENU = /models\w*['"]?\s*(?::[^=]*)?[=:]\s*[[(]\s*$/i;
 const TRACE = /\bspan\b|span_?name|set_?attributes?\(|instrumentation_params/i;
 const EXAMPLES = /examples?['"]?\s*[:=(]/i;
 const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|(starts|ends)_?with|equals\w*|compare\w*|strcmp|in_array)\s*\([^()]*$/i;
@@ -171,7 +173,7 @@ function withoutBlockComments(lines) {
 	const read = [...lines];
 	for (let from = 0; from < read.length; from += 1) {
 		const at = read[from].lastIndexOf('/*');
-		if (at < 0 || read[from].includes('*/', at + 2) || isComment(read[from].slice(0, at)) || insideText(read[from], at)) continue;
+		if (at < 0 || read[from].includes('*/', at + 2) || !/(^|[\s;,(){}])$/.test(read[from].slice(0, at)) || isComment(read[from].slice(0, at)) || insideText(read[from], at)) continue;
 		const to = read.findIndex((line, index) => index > from && line.includes('*/'));
 		if (to < 0) return read;
 		read[from] = read[from].slice(0, at);
@@ -231,10 +233,11 @@ export function modelsIn(path, text, models) {
 	const inside = (index, pattern) => blocksAround(lines, index).some((opening) => pattern.test(opening));
 	const recorded = (index) => inside(index, RECORD);
 	const sampled = (index) => inside(index, SAMPLE);
+	const offered = (index) => inside(index, MENU);
 	const enumerated = (index) => inside(index, /\benum\b/i) || /^\s*case\s+\w+\s*=/.test(lines[index]);
 	const traced = (index) => recorded(index) || TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
 	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
-	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models'], [sampled, 'an example in a text']];
+	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models'], [offered, 'entry of a list of models'], [sampled, 'an example in a text']];
 	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];

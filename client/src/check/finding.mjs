@@ -68,7 +68,7 @@ const placesOf = ({ places }) => `${places.slice(0, 3).map((p) => `${p.path}:${p
 const same = (values) => [...new Set(values)].join(', ');
 
 /** The job summary: one table for every fact, then what is left as it is and why. */
-export function summaryOf({ findings, aside, right, filesRead, within, withheld = 0 }) {
+export function summaryOf({ findings, aside, right, filesRead, within, withheld = 0, isPartial = false }) {
 	const lines = [];
 	if (findings.length) {
 		lines.push('| Fact | Where | Old | New | From | Publisher | Told by |', '| --- | --- | --- | --- | --- | --- | --- |');
@@ -76,6 +76,8 @@ export function summaryOf({ findings, aside, right, filesRead, within, withheld 
 			const news = f.places.map((p) => newOf(f, p)).filter(Boolean);
 			lines.push(`| [${cell(f.name)}](${f.page}) | ${cell(placesOf(f))} | ${cell(same(f.places.map((p) => p.old ?? f.old)))} | ${cell(news.length ? same(news) : 'yours to choose')} | ${[f.from && inWords(f.from), aroundOf(f)].filter(Boolean).join('; ')} | ${cell(f.publisher)} | ${f.gesture} |`);
 		}
+	} else if (isPartial) {
+		lines.push('Part of the facts could not be read today, and nothing is said of them. The reason is below.');
 	} else {
 		lines.push(`Nothing to tell: ${plural(filesRead, 'file')} read, no fact found that changed or ends in the next ${plural(within, 'day')}.`);
 	}
