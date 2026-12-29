@@ -19,8 +19,13 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 
 ### Fixed
 
-- An OpenAI or Claude model that ends on a day to come is told again. Since 28 December 2026, ChangedOn gives these days as read at the publisher, under another list than the one the action read, and versions up to 1.0.3 say "Nothing to tell".
 - A model named in an `examples` folder, or inside a comment of several lines, is no longer told.
+
+## 1.0.4 - 2026-12-29
+
+### Fixed
+
+- An OpenAI or Claude model that ends on a day to come is told again. Since 28 December 2026, ChangedOn gives these days as read at the publisher, under another list than the one the action read, and versions up to 1.0.3 say "Nothing to tell".
 
 ## 1.0.3 - 2026-12-29
 
