@@ -84,119 +84,25 @@ For an end, the issue opens 180 days before. When the publisher gives a month or
 
 ## Mark a fact
 
-The mark goes in a comment, on the line of the value or alone on the line before:
+A number needs a comment that names it, on its line or alone on the line before:
 
-| File | Mark |
-| --- | --- |
-| JavaScript, TypeScript | `// changedon: ecb-deposit-facility-rate` or `/* ... */` |
-| Python, YAML | `# changedon: gb-minimum-wage` |
-| HTML, Markdown | `<!-- changedon: fr-aah-maximum -->` |
-| JSON | a file `rates.changedon.json` next to `rates.json`: `{ "/ecb/deposit": "ecb-deposit-facility-rate" }`, each key a [JSON pointer](https://www.rfc-editor.org/rfc/rfc6901) |
+```js
+const SMIC = 12.31; // changedon: fr-smic-hourly-gross
+```
 
-| Reference | What is written |
-| --- | --- |
-| `gb-minimum-wage` | the value in force; `npx -y changedon check_reference_value reference="minimum wage"` finds the code |
-| `gb-minimum-wage:since` | the day it runs from |
-| `eu-jo-entrees-en-vigueur/32026R2694` | the day a published EU act enters into force, by its CELEX number: a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?source=eu-jo-entrees-en-vigueur), as `source/id` |
-
-A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch. In the version after 1.0.3, a pull request that conflicts with the default branch, or that lacks a mark added since, is written again under the same condition.
-
-The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32` becomes `1_041.59`. Nothing is written, and the job summary says why, when:
-
-- the reference is unknown, or its value could not be read at the publisher
-- the date comes from a list that repeats what publishers say, such as endoflife.date
-- the line holds several numbers or several dates
-- the value is rounded, in another unit, or more than twice or less than half the one in force (cents, a rate written 0.025)
-- the number is not the whole value: an argument, a factor, an index, a version, part of an address
-- the line names another currency or a scale, such as thousands
-- the file holds a whole number and does not show how it writes decimals
-- the mark is in a workflow file, which the token of a workflow cannot change
-
-Pull requests are off by default: the job summary shows each correction. To have them opened, use [the workflow with pull requests](#the-workflow-with-pull-requests): it gives the job the permissions and sets `pull-request: true`.
-
-The run must be on the last commit of the default branch.
-
-GitHub holds your workflows on a pull request opened with the default token until someone approves them. To have your checks run on it, give `token` a token of your own.
-
-It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](#let-it-merge-by-itself). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
-
-In the version after 1.0.3, a pull request also gives the value before and the next one when the publisher has dated it: `12.71` since 2026-04-01; before: `12.21`; next: `13.21` from 2027-04-01. It takes the label `changedon`, as the issues do: `is:open label:changedon user:<you>` in the search of GitHub lists all that is open in your repositories. For reviewers, GitHub reads your [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) file. With the default token, GitHub signs the commits.
-
-In the version after 1.0.3: right before it writes, the action asks for the value again, and writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
-
-Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
+The correction is in the job summary, or in a pull request with `pull-request: true`. [Mark a value](mark-a-value.md): each kind of file, the references, and when nothing is written. For the values most often written in code: [keep a value up to date](keep/README.md).
 
 ## Mark a list
 
-A list takes the same mark, and a second one where it ends:
-
-```
-# changedon: ai-robots
-User-agent: CCBot
-User-agent: GPTBot
-# changedon: end
-```
-
-The pull request adds the missing items and takes out those that are gone, written as the lines already there. It names them.
-
-| Name | List |
-| --- | --- |
-| `ai-robots` | [AI crawlers and agents](https://changedon.com/ia-robots-liste/), over 200 names |
-| `googlebot-ip-ranges` | [Googlebot IP ranges](https://changedon.com/google-googlebot-plages-ip/), IPv4 or IPv6 alone when your list holds one of them |
-| `top-level-domains` | [Top-level domains](https://changedon.com/iana-domaines-premier-niveau/) |
-| `public-holidays-fr/2027` | [Public holidays in metropolitan France](https://changedon.com/fr-jours-feries/), for the year given |
-| `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |
-| `eu-standard-vat-rates` | [Standard VAT rates of the EU](https://changedon.com/ue-taux-tva-27-pays/), one country code and one rate per line: only a rate is corrected |
-
-A list is not read in a Markdown file. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, when it has a single item, when items without quotes are followed by a word, or when more than half of its items are not in the list of the publisher.
-
-The IP ranges of OpenAI, Anthropic and Perplexity are not offered: their terms do not let ChangedOn hand them out.
+The same comment opens the list and `changedon: end` closes it. Six lists, among them AI crawlers, public holidays and VAT rates: [mark a list](mark-a-list.md).
 
 ## Follow a whole register
 
-With `source`, the action follows registers instead of your repository, and opens an issue when one changes. Run it every day, or give `days` the interval of your schedule:
-
-```yaml
-- uses: changedon/changedon@v1.0.3
-  with:
-    source: amf-psan
-```
+With `source: amf-psan`, the action follows that register instead of your repository, and opens an issue when it changes: [follow a register](follow-a-register.md).
 
 ## Let it merge by itself
 
-Off by default. With `automerge: true`, the pull request of a marked value or list merges by itself when the four hold:
-
-1. The source is read at the publisher itself, not at a site that repeats it.
-2. The checks of the pull request are green. A repository without a check never merges by itself.
-3. The same value was read at the publisher two days in a row (`automerge-days`).
-4. The gap with the old value is 20 % at most (`automerge-max-gap`), and a list loses at most a quarter of its lines.
-
-Otherwise it stays a pull request to read, and its text names the first one that is missing. An issue never merges, nor does a day written alone, nor a change that already merged once and was undone. The pull request, and the merge commit unless your repository only rebases, keep the old value, the new one, the days it was read and the proof page.
-
-```yaml
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  checks: read
-  statuses: read
-steps:
-  - uses: actions/checkout@v4
-  - uses: changedon/changedon@v1.0.3
-    with:
-      pull-request: true
-      automerge: true
-```
-
-With the default token, as here, GitHub holds your checks until someone approves them, so nothing merges alone. Two ways out: give `token` a token of your own, or start the checks from the same job ([how](#start-the-checks)).
-
-Run it every day, for example with `cron: "40 9 * * *"`: when the publisher is read daily, a day without a reading starts the count again. For a source read every week, the days between two readings count. The merge is made by a later run, an hour at least after the last commit of the pull request. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges. Put them on the default branch first: a pull request opened before them does not have them until its branch is updated.
-
-[Renovate](https://docs.renovatebot.com/key-concepts/automerge/) refuses to merge without passing checks and by default hands the merge to GitHub. [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) needs a workflow that calls `gh pr merge --auto`. Both rely on the [auto-merge of GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request), which has to be allowed in the settings, asks for a paid plan on a private repository, and waits only for the checks your branch protection requires. This action merges by itself instead, once every check has ended and none is red, so it needs neither the setting nor the protection; a protection you have still applies.
-
-### Start the checks
-
-GitHub [holds the workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) of a pull request opened with the default token until someone approves them, and starts none after a merge made with it. Give `token` a token of your own, or start your checks from the same job with `gh workflow run <file> --ref <branch>`, which needs `actions: write` for the job and `workflow_dispatch` in the file of the checks. The branch is `changedon/<reference>/<new value>`, such as `changedon/fr-aah-maximum/1041.59`.
+Off by default. With `automerge: true`, the pull request of a marked value or list merges by itself when its checks are green and three other conditions hold: [automatic merge](automatic-merge.md).
 
 ## What is left as it is
 
@@ -278,25 +184,7 @@ The action installs nothing and calls no other action: it is the JavaScript of [
 
 ## Anywhere else
 
-The same reading runs from a command, with no GitHub in it:
-
-```sh
-npx --yes changedon check
-```
-
-`--format sarif`, `json`, `markdown` or `gitlab-codequality`, and `--fail-on-finding` to stop the build. All the options: [client/README.md](../client/README.md#check-a-repository). It needs Node.js 18.11 or later, git, and the files checked out.
-
-- **Jenkins**, a stage of a declarative pipeline, run on Jenkins 2.580.3:
-
-  ```groovy
-  stage('Public facts') {
-    steps {
-      sh 'npx --yes changedon check'
-    }
-  }
-  ```
-
-- **GitLab**: a [CI/CD component](https://gitlab.com/changedon/public-facts) with issues and merge requests, on trial, no version released yet.
+`npx --yes changedon check` does the same reading with no GitHub in it: [GitLab, Jenkins and the command line](other-ci.md).
 
 ## Other tools
 

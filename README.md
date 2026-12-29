@@ -51,7 +51,7 @@ The answer on 22 December 2026, shortened (`believed` is the value you gave):
 
 ## GitHub action
 
-It checks the official numbers, AI models and software versions written in your code. To follow a register, use the RSS feed or the email above, or give the action [the name of the register](docs/action.md#follow-a-whole-register).
+It checks the official numbers, AI models and software versions written in your code. To follow a register, use the RSS feed or the email above, or give the action [the name of the register](docs/follow-a-register.md).
 
 **1.** In your repository, Add file > Create new file, name it `.github/workflows/public-facts.yml`, paste this and commit:
 
@@ -83,7 +83,7 @@ jobs:
 const MIN_WAGE = 12.71; // changedon: gb-minimum-wage
 ```
 
-The other rates, by age and for apprentices, are in [the list of minimum wages](https://changedon.com/api/v1/check_reference_value?reference=minimum%20wage). For any other number and other kinds of files: [how to mark](docs/action.md#mark-a-fact). AI models and software versions need no mark: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow.
+The other rates, by age and for apprentices, are in [the list of minimum wages](https://changedon.com/api/v1/check_reference_value?reference=minimum%20wage). For any other number and other kinds of files: [how to mark](docs/mark-a-value.md). AI models and software versions need no mark: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow.
 
 **4.** Actions tab, `public-facts.yml`, "Run workflow". It then runs every Monday at 09:40 UTC, and opens:
 
@@ -93,7 +93,7 @@ The other rates, by age and for apprentices, are in [the list of minimum wages](
 
 The write permission on `contents` serves to create the branch of a pull request. For issues only, take [the workflow without it](docs/action.md#the-workflow). Your code stays on GitHub: the action sends changedon.com the names to look up, such as `gb-minimum-wage`, [never a file, a path or a number of yours](docs/action.md#what-leaves-the-runner).
 
-[All it recognises, inputs, permissions, automatic merge](docs/action.md). The same check runs [on Jenkins, on GitLab and from the command line](docs/action.md#anywhere-else).
+[All it recognises, inputs, permissions, automatic merge](docs/action.md). The same check runs [on Jenkins, on GitLab and from the command line](docs/other-ci.md). A page for each value most often written in code: [minimum wages, VAT, central bank rates, public holidays, AI models, AI crawlers](docs/keep/README.md). [A badge](docs/badge.md) for your README. [What each version changes](CHANGELOG.md).
 
 ## Use cases
 
