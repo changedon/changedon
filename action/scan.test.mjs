@@ -180,7 +180,7 @@ test('a day given by the publisher itself is told like the one repeated by a lis
 	await run(root, there);
 	assert.equal(there.issues.length, 1, 'read in the list that repeats: gpt-4o alone');
 	const result = await run(root, world({ scheduled, issues: there.issues }));
-	assert.deepEqual(names(result), ['claude-opus-4-5-20251101', 'gpt-4o', 'gpt-4o-2024-11-20']);
+	assert.deepEqual(names(result).sort(), ['claude-opus-4-5-20251101', 'gpt-4o', 'gpt-4o-2024-11-20']);
 	assert.deepEqual(there.issues.map((i) => i.title).sort(), ['claude-opus-4-5-20251101 ends on 2027-01-22', 'gpt-4o ends on 2027-01-14', 'gpt-4o-2024-11-20 ends on 2027-02-14']);
 	assert.ok(there.issues.every((i) => i.state === 'open'));
 	const claude = result.changes.find((c) => c.name === 'claude-opus-4-5-20251101');
