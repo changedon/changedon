@@ -259,7 +259,13 @@ An issue is recognised by the label `changedon` and a hidden mark in its text, a
 
 ## Versions
 
-Releases follow [semantic versioning](https://semver.org). An input, an output or a default that changes in a way that breaks a workflow comes with a new major version. A release published after 28 December 2026 is [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases): its tag cannot move. GitHub advises to pin an action to a full commit SHA; Dependabot and Renovate raise a pinned SHA. The tag `v1` is the first release and does not follow the later ones.
+Releases follow [semantic versioning](https://semver.org). An input, an output or a default that changes in a way that breaks a workflow comes with a new major version.
+
+| You write | You get |
+| --- | --- |
+| `v1` | The latest published version 1.x.y. The tag moves at each release, never to a version 2 |
+| A full version, as in the examples | That version. Published after 28 December 2026, it is [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases): its tag cannot move |
+| A full commit SHA | That commit. GitHub advises this one; Dependabot and Renovate raise it |
 
 The action installs nothing and calls no other action: it is the JavaScript of [action/](../action/) and [client/](../client/), run by the Node.js of the runner, version 18.11 or later.
 
