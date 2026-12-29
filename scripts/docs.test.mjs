@@ -36,11 +36,11 @@ test('each workflow names the same version of the action', () => {
 	assert.equal(new Set(versions).size, 1, versions.join(', '));
 });
 
-test('docs/action.md repeats the workflow of the README, then the same one with pull requests on', () => {
+test('docs/action.md gives the workflow of the README, and the same one with issues alone', () => {
 	const [workflow] = blocks(read('README.md'), 'yaml');
-	const [same, on] = blocks(read('docs/action.md'), 'yaml').map((b) => b.replace(/^# .*\n/, ''));
+	const [alone, same] = blocks(read('docs/action.md'), 'yaml').map((b) => b.replace(/^# .*\n/, ''));
 	assert.equal(same, workflow);
-	assert.equal(on, `${workflow.replace('contents: read\n  issues: write', 'contents: write\n  issues: write\n  pull-requests: write')}        with:\n          pull-request: true\n`);
+	assert.equal(`${alone.replace('contents: read\n  issues: write', 'contents: write\n  issues: write\n  pull-requests: write')}        with:\n          pull-request: true\n`, workflow);
 });
 
 test('the table of inputs is the one of action.yml, defaults included', () => {

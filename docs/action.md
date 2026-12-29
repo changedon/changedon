@@ -6,7 +6,7 @@ A public fact is anything your code copied from a publisher who can change it: a
 
 On the GitHub Marketplace: [ChangedOn public facts](https://github.com/marketplace/actions/changedon-public-facts).
 
-- [The workflow](#the-workflow)
+- The workflow, [with issues alone](#the-workflow) or [with pull requests too](#the-workflow-with-pull-requests)
 - What it reads: [facts known by their name](#facts-known-by-their-name), [a mark on a value](#mark-a-fact), [a mark on a list](#mark-a-list), [a whole register](#follow-a-whole-register)
 - [Automatic merge](#let-it-merge-by-itself)
 - [What is left as it is](#what-is-left-as-it-is)

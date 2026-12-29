@@ -14,12 +14,12 @@ ChangedOn reads public registers and official values each day, week or month, an
 | 11 December 2026 | [FDA drug shortages](https://changedon.com/sante-fda-penuries/2026-12-11/) | Doxercalciferol injections of Sanofi-Aventis removed |
 | 1 December 2026 | [French minimum wage](https://changedon.com/fr-insee-smic-horaire-brut/) | EUR 12.51 an hour, before EUR 12.31 |
 
-It keeps each version of more than 4,000 lists: licences, recalls, medicine shortages, new laws, interest rates, minimum wages, retirement dates of AI models. Each version has a proof page, to show later what the publisher said that day. Reading is free within [these limits](docs/api.md#limits), with no key and no account.
+It keeps each version of more than 4,000 lists: licences, recalls, medicine shortages, new laws, interest rates, minimum wages, retirement dates of AI models. Each version has a proof page with the day it was read and its SHA-256 ([example](https://changedon.com/proof/b53bc03d611269e3a00f81e78d5aa9ba6ffa98403130b4ddb22f151d2f693b98/)). Reading is free within [these limits](docs/api.md#limits), with no key and no account.
 
-With nothing to install:
+To be told of a change, with nothing to install:
 
-- **To follow a whole list**, open its page from the [lists kept](https://changedon.com/sources/) and take the RSS feed of its changes.
-- **To follow a company, a word or an identifier** in all the lists, by email: [changedon.com/alerts](https://changedon.com/alerts/).
+- **For a whole list**, open its page from the [lists kept](https://changedon.com/sources/) and take the RSS feed of its changes.
+- **For a company, a word or an identifier** in all the lists, by email: [changedon.com/alerts](https://changedon.com/alerts/).
 
 [![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
 [![PyPI](https://img.shields.io/pypi/v/changedon)](https://pypi.org/project/changedon/)
@@ -30,7 +30,7 @@ With nothing to install:
 
 ## Try it
 
-Is the deposit rate of the European Central Bank still 4 %? In a terminal, with Node.js 18 or later:
+Is the deposit rate of the European Central Bank still 4 %? Open [the answer in a browser](https://changedon.com/api/v1/check_reference_value?reference=ecb-deposit-facility-rate&value=4.00), or in a terminal with Node.js 18 or later:
 
 ```sh
 npx -y changedon check_reference_value reference=ecb-deposit-facility-rate value=4.00
@@ -51,7 +51,7 @@ The answer on 22 December 2026, shortened (`believed` is the value you gave):
 
 ## GitHub action
 
-It checks the code of your repository. Create the file `.github/workflows/public-facts.yml` with this text and commit it:
+For a repository that holds code. Create the file `.github/workflows/public-facts.yml` with this text and commit it:
 
 ```yaml
 on:
@@ -59,8 +59,9 @@ on:
     - cron: "40 9 * * 1"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   issues: write
+  pull-requests: write
 concurrency: public-facts
 jobs:
   public-facts:
@@ -68,19 +69,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: changedon/changedon@v1.0.3
+        with:
+          pull-request: true
 ```
 
-It runs every Monday at 09:40 UTC. To try it now: Actions tab, `public-facts.yml`, "Run workflow".
+Then tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General. It runs every Monday at 09:40 UTC. To try it now: Actions tab, `public-facts.yml`, "Run workflow".
 
-| In your code | What you do | What you receive |
-| --- | --- | --- |
-| An AI model or a software version: `gpt-4o`, `node:22`, `.nvmrc` | Nothing, the name is recognised | An issue, 180 days before its end ([example](https://github.com/changedon/model-retirement-alert/issues/2)) |
-| An official number | <a id="mark-a-fact"></a>A comment on its line: `const MIN_WAGE = 12.71; // changedon: gb-minimum-wage` | The new value in the summary of the run, no issue |
-| The same number, with [pull requests turned on](docs/action.md#the-workflow-with-pull-requests) | The same comment | A pull request, kept as a draft until the day the new value takes effect ([example](https://github.com/changedon/marked-value-update/pull/2)) |
+- **An issue** for an AI model or a software version it recognises by its name (`gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow), 180 days before its end: "gpt-4o is retired on 2027-01-14", the file and line, the replacement ([example](https://github.com/changedon/model-retirement-alert/issues/2)).
+- **A pull request** for a number that carries a mark <a id="mark-a-fact"></a>on its line: `const MIN_WAGE = 12.71; // changedon: gb-minimum-wage`. It opens when the new value is announced, and stays a draft until the day it takes effect ([example](https://github.com/changedon/marked-value-update/pull/2)). [Names of the minimum wages](https://changedon.com/api/v1/check_reference_value?reference=minimum%20wage), [how to mark](docs/action.md#mark-a-fact).
+- **Nothing** when nothing changed: the page of the run says "Nothing to tell". It never writes on your main branch, and merges nothing unless [you ask for it](docs/action.md#let-it-merge-by-itself).
 
-When nothing changed, nothing opens and the summary says "Nothing to tell". To find the name of a number: `npx -y changedon check_reference_value reference="minimum wage"`, or [how to mark](docs/action.md#mark-a-fact).
-
-Your code stays on GitHub: the action asks changedon.com for public lists by their name, and [never sends a file, a path or a value](docs/action.md#what-leaves-the-runner).
+Issues alone need [fewer permissions](docs/action.md#the-workflow). Your code stays on GitHub: the action sends changedon.com the names of the public lists and marks to look up, [never a file, a path or a number of yours](docs/action.md#what-leaves-the-runner).
 
 [All it recognises, inputs, permissions, automatic merge](docs/action.md). The same check runs [on Jenkins, on GitLab and from the command line](docs/action.md#anywhere-else).
 
