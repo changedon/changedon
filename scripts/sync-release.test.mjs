@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mismatches, replaceClient, verifyIntegrity, withClientFacts } from './sync-release.mjs';
+import { mismatches, replaceClient, verifyIntegrity, withClientFacts, writeCursorVersion } from './sync-release.mjs';
 
 const CLIENT = '# c\n\nLimit: 1000 calls per hour.\n\n| Tool | Returns |\n| --- | --- |\n| `a` | One |\n| `b` | Two |\n\nEnd\n';
 
-function repository({ npm = '0.1.10', client = '0.1.10', mcp = CLIENT, api = 'Limit: 1000 calls per hour.\n' } = {}) {
+function repository({ npm = '0.1.10', client = '0.1.10', mcp = CLIENT, api = 'Limit: 1000 calls per hour.\n', cursor = '1.2.0' } = {}) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-'));
 	fs.mkdirSync(path.join(root, 'client/src'), { recursive: true });
 	const write = (f, v) => fs.writeFileSync(path.join(root, f), typeof v === 'string' ? v : JSON.stringify(v));
-	write('server.json', { name: 'com.x/x', packages: [{ registryType: 'npm', version: npm }] });
+	write('server.json', { name: 'com.x/x', version: '1.2.0', packages: [{ registryType: 'npm', version: npm }] });
+	fs.mkdirSync(path.join(root, '.cursor-plugin'));
+	write('.cursor-plugin/plugin.json', { name: 'x', version: cursor, logo: 'icon.png' });
 	write('client/package.json', { version: client, mcpName: 'com.x/x' });
 	write('client/src/tools.json', { tools: [{ name: 'a' }, { name: 'b' }] });
 	write('client/README.md', CLIENT);
@@ -28,6 +30,20 @@ test('an aligned repository has no mismatch; another version or a missing tool i
 	assert.match(mismatches(repository({ mcp: CLIENT.replace('| `b` | Two |\n', '') })).join(), /does not list b/);
 	assert.match(mismatches(repository({ api: 'Limit: 120 calls.\n' })).join(), /docs\/api\.md differs/);
 	assert.match(mismatches(repository({ api: 'No limit here.\n' })).join(), /docs\/api\.md lost/);
+	assert.match(mismatches(repository({ cursor: '1.1.9' })).join(), /plugin\.json says 1\.1\.9/);
+});
+
+test('a release moves the version of the Cursor manifest and keeps its other fields', () => {
+	const root = repository({ cursor: '1.1.9' });
+	writeCursorVersion(root, '1.2.0');
+	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.cursor-plugin/plugin.json'), 'utf8')), { name: 'x', version: '1.2.0', logo: 'icon.png' });
+	assert.deepEqual(mismatches(root), []);
+});
+
+test('the Cursor manifest names the server and a logo the repository holds', () => {
+	const manifest = JSON.parse(fs.readFileSync(new URL('../.cursor-plugin/plugin.json', import.meta.url), 'utf8'));
+	assert.equal(manifest.displayName, 'ChangedOn');
+	assert.ok(fs.existsSync(new URL(`../${manifest.logo}`, import.meta.url)), manifest.logo);
 });
 
 test('the table and the limit come from the client, the rest of the text stays', () => {
