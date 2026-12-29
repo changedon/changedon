@@ -462,3 +462,12 @@ test('a version still written where it is not read keeps its issue, whatever the
 	await run(ci('uses: a/b@ab20c4\nruns-on: ubuntu-20.04\nnode-version: 26\n'), there);
 	assert.equal(there.issues[0].state, 'closed');
 });
+
+test('a new model that ends as early as the old one is not named', async (t) => {
+	const ids = ['gpt-4o-mini-transcribe', 'gpt-4o-mini-transcribe-2025-12-15'].map((id) => ({ source: 'ia-openai-specification-api', id, date: '2027-02-26' }));
+	for (const { id } of ids) {
+		const there = world({ scheduled: ids });
+		await run(repository(t, { 'a.js': `const model = '${id}';\n` }), there);
+		assert.match(there.issues[0].body, /yours to choose/, id);
+	}
+});
