@@ -1,8 +1,12 @@
 // Finds, in the text of a file, the AI models it calls and the runtimes it declares. Pure functions: no file, no network.
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
+import { constantRows, tableRows } from './catalogues.mjs';
+import { entriesOf } from './entries.mjs';
 import { isManifest } from './frameworks.mjs';
 
 const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|cookbooks?|tutorials?|marketplaces|evals|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+/** Programs and data named as invented or recorded, outside the folders above. */
+const INVENTED = /(^|\/)[^/]*reports?[-_]artifacts\/|\.test-d\.[cm]?tsx?$|((^|[/_-])example|(^|[/._-])(fake|dummy)[-_]?\w*)\.([cm]?[jt]sx?|py|go|rb|java|cs|php|rs|json)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -11,14 +15,16 @@ const PLAIN_VALUES = /\.(ya?ml|toml|ini|cfg|conf|properties|sh|bash)$/i;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 
 /** Tells whether a path is read: tests, documentation, vendored and lock files, recorded results, migrations and token counters are not. */
-export const isRead = (path) => !NOT_READ.test(path) && !TEST_CLASSES.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
+export const isRead = (path) => !NOT_READ.test(path) && !INVENTED.test(path) && !TEST_CLASSES.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
 const OWN_PREFIX = { 'gemini-api': /^(gemini\/|google_genai:|google\/|models\/)$/, openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
 const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|zenmux|opencode[-_ ]?zen|302\.?ai|new-?api|gateway\./i;
 /** An address to send the calls to that is neither OpenAI's nor Anthropic's. */
 const OTHER_ADDRESS = /(?:api_?(?:base|url|host)|base_?(?:url|uri|path)|endpoint)\w*['"]?\s*(?::\s*\w+\s*)?[:=(]\s*['"`]https?:\/\/(?![\w.-]*(?:openai\.com|anthropic\.com|claude\.com|localhost|127\.0\.0\.1))/i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;
-const ON_GEMINI_API = /generativelanguage|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
+/** An option that turns Vertex off names the other platform. */
+const VERTEX_OFF = /vertex_?ai\w*['"]?\s*[:=]\s*['"]?(false|0)\b/gi;
+const ON_GEMINI_API = /generativelanguage|google[-_ ]?ai[-_ ]?studio|aistudio\.google|ai\.google\.dev|provider\w*['"]?\s*[:=]\s*['"](google|gemini)['"]|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
 const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|display_?name|description|example|examples|placeholder|generation|family)['"]?\s*[:=]\s*$/i;
 const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
@@ -36,6 +42,8 @@ const PREFIX_TEST = /\w*(prefix|suffix|matches|contains|includes|(starts|ends)_?
 const ATTRIBUTE_KEY = /['"][\w-]+(\.[\w-]+)+['"]\s*:\s*$/;
 const ANSWER_KEY = /(^|[{,\s])['"]?(usage|choices|finish_reason|tokens|(total|input|output|prompt|completion)_tokens)['"]?\s*:/;
 const EXCHANGE_KEY = /"(usage|choices|finish_?reason|(?!max_?)\w*(input|output|prompt|completion|total)_?tokens|\w*(trace|span|observation)_?id)"\s*:|"role"\s*:\s*"(user|assistant)"/i;
+/** The name of a model, whether it has an end date or not. */
+const MODEL_NAME = /^(?=.*\d)(chatgpt|gpt|o\d|claude|gemini|gemma|text-embedding|dall-e|whisper|tts|llama|mistral|mixtral|deepseek|qwen|grok)[\w.:-]*$/i;
 const CONSTANTS_FROM = 3;
 const CATALOGUE_FROM = 9;
 const CATALOGUE_IN_CODE_FROM = 6;
@@ -107,12 +115,31 @@ function valueAt(line, start, end, plain) {
 
 const USED_AFTER = /([=:(,?]|\|\||&&|=>|\breturn|\belse|\bor|\bdefault|^\s*-)\s*$/;
 
-function hostOf(prefix, model, text) {
+/** The platforms of Google a text names: its Gemini API, Google Cloud, or both. */
+function googleIn(text) {
+	const read = text.replace(VERTEX_OFF, 'google-ai-studio');
+	return { api: ON_GEMINI_API.test(read), cloud: ON_VERTEX.test(read) };
+}
+
+const NEGATED = /\bnot\b|!|\bunless\b/;
+
+/** The platforms of Google a model is called on. When the file names both, only the entry of the model and the lines that open a block around it tell. */
+function googleFor(lines, index, entry, inFile) {
+	if (!inFile.api || !inFile.cloud) return inFile;
+	for (const around of [lines[index], entry, ...blocksAround(lines, index).filter((line) => !isComment(line))]) {
+		const near = googleIn(around);
+		if (near.api || near.cloud) return NEGATED.test(around) ? inFile : near;
+	}
+	return inFile;
+}
+
+function hostOf(prefix, model, text, near) {
 	if (prefix && !OWN_PREFIX[model.host].test(prefix)) return 'called through another platform, whose dates differ';
 	if (['openai', 'claude'].includes(model.host)) return !prefix.endsWith(':') && (OTHER_HOST.test(text) || OTHER_ADDRESS.test(text)) ? 'the file also names another platform, whose dates differ' : null;
 	if (prefix) return null;
-	if (model.host === 'gemini-api') return ON_GEMINI_API.test(text) && !ON_VERTEX.test(text) ? null : 'the file does not say it calls the Gemini API';
-	return ON_VERTEX.test(text) && !ON_GEMINI_API.test(text) ? null : 'the date holds for Google Cloud, not for the Gemini API';
+	const { api, cloud } = near();
+	if (model.host === 'gemini-api') return api && !cloud ? null : 'the file does not say it calls the Gemini API';
+	return cloud && !api ? null : 'the date holds for Google Cloud, not for the Gemini API';
 }
 
 function modelAt(token, models) {
@@ -124,7 +151,7 @@ function modelAt(token, models) {
 	return null;
 }
 
-function readLine(written, plain, models, text) {
+function readLine(written, plain, models, text, near) {
 	const line = written.replaceAll(':-', ': ');
 	const found = [];
 	for (const match of line.matchAll(/[A-Za-z0-9][\w@./:-]*/g)) {
@@ -135,9 +162,9 @@ function readLine(written, plain, models, text) {
 		const id = match[0].slice(prefix.length);
 		if (!/[-.@]/.test(id) && !MODEL_WORD.test(place.before)) continue;
 		const unsaid = !plain && !CALL_WORD.test(place.before) ? 'the line does not say it is a model called' : null;
-		const reason = listedOnly(place.before, place.after) ?? hostOf(prefix, model, text) ?? unsaid;
+		const reason = listedOnly(place.before, place.after) ?? hostOf(prefix, model, text, () => near(match.index)) ?? unsaid;
 		if (!reason && !USED_AFTER.test(place.before)) continue;
-		found.push({ id, element: model, reason });
+		found.push({ id, element: model, reason, column: match.index });
 	}
 	return found;
 }
@@ -224,8 +251,10 @@ function blocksAround(lines, index) {
 	return openings;
 }
 
-/** The dated models a file calls. `models` maps an identifier to its dated element. */
-export function modelsIn(path, text, models) {
+const isUnder = (path, folders) => path.split('/').some((_, depth, parts) => folders.has(parts.slice(0, depth + 1).join('/')));
+
+/** The dated models a file calls. `models` maps an identifier to its dated element, `catalogues` comes from cataloguesIn (catalogues.mjs). */
+export function modelsIn(path, text, models, catalogues = new Set()) {
 	const plain = PLAIN_VALUES.test(path) || ENV.test(path) || DOCKERFILE.test(path);
 	const lines = linesOf(path, text);
 	const countsTokens = (index) => TOKEN_COUNT.test(lines.slice(Math.max(0, index - 5), index + 1).join('\n'));
@@ -237,11 +266,20 @@ export function modelsIn(path, text, models) {
 	const enumerated = (index) => inside(index, /\benum\b/i) || /^\s*case\s+\w+\s*=/.test(lines[index]);
 	const traced = (index) => recorded(index) || TRACE.test(lines.slice(Math.max(0, index - 3), index + 1).join('\n'));
 	const answers = (index) => lines.slice(Math.max(0, index - 3), index + 4).some((line) => ANSWER_KEY.test(line));
+	const once = (make) => {
+		let made;
+		return () => (made ??= make());
+	};
+	const entries = once(() => entriesOf(path, lines));
+	const google = once(() => googleIn(text));
+	const isModel = (name) => models.has(name) || MODEL_NAME.test(name);
+	const rows = once(() => new Set([...tableRows(lines, isModel), ...(plain ? [] : constantRows(lines, isModel))]));
+	const listed = (index, column) => rows().has(index) || entries().isDescribed(index, column);
 	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models'], [offered, 'entry of a list of models'], [sampled, 'an example in a text']];
 	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];
-		return readLine(line, plain, models, text).map((f) => ({ ...f, path, line: index + 1, reason: f.reason ?? whyNot(index) }));
+		return readLine(line, plain, models, text, (column) => googleFor(lines, index, entries().textAt(index, column), google())).map(({ column, ...f }) => ({ ...f, path, line: index + 1, reason: f.reason ?? (listed(index, column) ? 'entry of a list of models' : whyNot(index)) }));
 	});
 	const idAt = new Map(all.map((f) => [f.line, f.id]));
 	const isRow = (from) => Array.from({ length: CONSTANTS_FROM }, (_, i) => from + i).every((line) => idAt.has(line));
@@ -249,7 +287,7 @@ export function modelsIn(path, text, models) {
 	const isJson = /\.json$/.test(path);
 	const settings = plain || isJson;
 	const catalogue = new Set(all.map((f) => f.id)).size >= (settings ? CATALOGUE_FROM : CATALOGUE_IN_CODE_FROM) || (!settings && listsModels(lines));
-	const whole = isJson && EXCHANGE_KEY.test(text) ? 'the file records exchanges with a model' : catalogue ? 'the file is a catalogue of models' : null;
+	const whole = isUnder(path, catalogues) ? 'the file is a catalogue of models' : isJson && EXCHANGE_KEY.test(text) ? 'the file records exchanges with a model' : catalogue ? 'the file is a catalogue of models' : null;
 	const judged = all.map((f) => ({ ...f, reason: f.reason ?? (!plain && isDeclared(f.line) ? 'entry of a list of models' : whole) }));
 	return { used: judged.filter((f) => !f.reason), aside: judged.filter((f) => f.reason) };
 }
