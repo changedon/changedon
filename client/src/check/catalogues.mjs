@@ -3,8 +3,10 @@
 /** From this many models side by side, a choice is offered and not made. */
 const LISTED_FROM = 3;
 const LINE_MAX = 300;
-/** A row that builds an entry from the name of a model: ModelCapability("gpt-4o", ...). A capital tells a constructor from a call. */
-const ROW = /^(?:new\s+)?((?:\w+\.)*[A-Z]\w*)\(\s*(?:(?:model|name|id)\w*\s*[:=]\s*)?['"`]([^'"`]+)['"`]/;
+/** The name of what describes a model and does not call it: ModelInfo(...), ModelPricing(...). */
+export const DESCRIBING = /(info|capabilit(y|ies)|specs?|pric(e|ing)|costs?|card|limits|sizes?|profile|entry|option|definition|meta(data)?)$/i;
+/** A row that builds an entry from the name of a model: ModelCapability("gpt-4o", ...). */
+const ROW = /^(?:new\s+)?([\w.]+)\(\s*(?:(?:model|name|id)\w*\s*[:=]\s*)?['"`]([^'"`]+)['"`]/;
 const ROW_END = /\)[,;]?$/;
 const COMMENT = /^(#|\/\/|\*|\/\*)/;
 const HELD = /^['"`]([\w.:/-]+)['"`][,;]?(?:\s*(?:#|\/\/).*)?$/;
@@ -21,8 +23,9 @@ export function tableRows(lines, isModel) {
 		const line = written.length > LINE_MAX ? '-' : written.replace(/\s(#|\/\/).*$/, '').trim();
 		if (!line || COMMENT.test(line)) continue;
 		const [, builder, name] = (ROW_END.test(line) && ROW.exec(line)) || [];
-		if (!name || !isModel(name) || (run.length && run[0].builder !== builder)) close();
-		if (name && isModel(name)) run.push({ index, builder, name });
+		const isRow = name && DESCRIBING.test(builder) && isModel(name);
+		if (!isRow || (run.length && run[0].builder !== builder)) close();
+		if (isRow) run.push({ index, builder, name });
 	}
 	close();
 	return rows;

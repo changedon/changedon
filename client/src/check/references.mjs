@@ -5,8 +5,8 @@ import { entriesOf } from './entries.mjs';
 import { isManifest } from './frameworks.mjs';
 
 const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|cookbooks?|tutorials?|marketplaces|evals|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
-/** Programs and data named as invented or recorded, outside the folders above. */
-const INVENTED = /(^|\/)[^/]*reports?[-_]artifacts\/|\.test-d\.[cm]?tsx?$|((^|[/_-])example|(^|[/._-])(fake|dummy)[-_]?\w*)\.([cm]?[jt]sx?|py|go|rb|java|cs|php|rs|json)$/i;
+/** Programs and data named as invented, recorded or made to check, and lists of prices, outside the folders above. */
+const INVENTED = /(^|\/)[^/]*(sample[-_]?apps?|[-_]samples?)\/|(^|\/)(verify|repro|replay)[-_][^/]*$|(^|[/_-])pric(es|ing)\.[cm]?(py|[jt]s|json|ya?ml|go|rb|rs|java|cs|php)$|(^|\/)[^/]*reports?[-_]artifacts\/|\.test-d\.[cm]?tsx?$|((^|[/_-])example|(^|[/._-])(fake|dummy)[-_]?\w*)\.([cm]?[jt]sx?|py|go|rb|java|cs|php|rs|json)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -25,7 +25,10 @@ const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models
 /** An option that turns Vertex off names the other platform. */
 const VERTEX_OFF = /vertex_?ai\w*['"]?\s*[:=]\s*['"]?(false|0)\b/gi;
 const ON_GEMINI_API = /generativelanguage|google[-_ ]?ai[-_ ]?studio|aistudio\.google|ai\.google\.dev|provider\w*['"]?\s*[:=]\s*['"](google|gemini)['"]|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
-const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace)\s*\(\s*$/i;
+const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace|get)\s*\(\s*$/i;
+/** A question about a model, not a call to it: what it costs, how much it holds, what it supports. */
+const ASKED_ABOUT = /(cost|pric(e|ing)|tokens?|ttl|context_?(window|limit|length|size)|supports\w*)$/i;
+const MADE_WITH = /(creat|generat|writt|author|made|assist)\w*[-_ ]?(by|tool|with)['"]?\s*[:=]\s*$/i;
 const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|display_?name|description|example|examples|placeholder|generation|family)['"]?\s*[:=]\s*$/i;
 const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;
 const SAID_OLD = /deprecated|retired|obsolete/i;
@@ -76,7 +79,8 @@ function listedOnly(before, after) {
 	if (ATTRIBUTE_KEY.test(before)) return 'an attribute of a trace, not a call';
 	if (/deployment/i.test(before)) return 'the name of a deployment, not of a model';
 	if (SAID_OLD.test(before)) return 'already marked as retired in the code';
-	if (/\b(assert|expect)\w*!?\s*[.(]/.test(before)) return 'checked by a test';
+	if (/\b(assert|expect)\w*!?\s*[.(]|^\s*assert\b/.test(before)) return 'checked by a test';
+	if (MADE_WITH.test(before)) return 'named, not called';
 	if (NAMES_ONLY.test(before) || PREFIX_TEST.test(before)) return 'named, not called';
 	if (/^\s*(==|!=|(not\s+)?in\b)/.test(after)) return 'named, not called';
 	if (/[^|]\|\s*$/.test(before) || /^\s*\|\s*['"]/.test(after)) return 'part of a type';
@@ -122,12 +126,14 @@ function googleIn(text) {
 }
 
 const NEGATED = /\bnot\b|!|\bunless\b/;
+/** Vertex is called here: a name that only holds the word, a parameter or a condition, does not tell. */
+const CALLS_VERTEX = /vertex_?ai\w*['"]?\s*[:=]\s*['"]?true\b|\b(create|chat|new\s+)?vertex(ai)?\w*\(|provider\w*['"]?\s*[:=]\s*['"][\w-]*vertex|['"][\w.-]+[:/]vertex[\w-]*['"]\s*:|aiplatform\.googleapis\.com|publishers\/google\/models/i;
 
 /** The platforms of Google a model is called on. When the file names both, only the entry of the model and the lines that open a block around it tell. */
 function googleFor(lines, index, entry, inFile) {
 	if (!inFile.api || !inFile.cloud) return inFile;
 	for (const around of [lines[index], entry, ...blocksAround(lines, index).filter((line) => !isComment(line))]) {
-		const near = googleIn(around);
+		const near = { api: googleIn(around).api, cloud: CALLS_VERTEX.test(around) && !/^\s*(async\s+)?(def|func|function|fn)\b/.test(around) };
 		if (near.api || near.cloud) return NEGATED.test(around) ? inFile : near;
 	}
 	return inFile;
@@ -275,11 +281,12 @@ export function modelsIn(path, text, models, catalogues = new Set()) {
 	const isModel = (name) => models.has(name) || MODEL_NAME.test(name);
 	const rows = once(() => new Set([...tableRows(lines, isModel), ...(plain ? [] : constantRows(lines, isModel))]));
 	const listed = (index, column) => rows().has(index) || entries().isDescribed(index, column);
+	const asked = (index, column) => ASKED_ABOUT.test(entries().calleeAt(index, column));
 	const reasons = [[countsTokens, 'used to count tokens'], [answers, 'part of an answer, not of a call'], [exemplifies, 'an example in a text'], [traced, 'an attribute of a trace, not a call'], [enumerated, 'entry of a list of models'], [offered, 'entry of a list of models'], [sampled, 'an example in a text']];
 	const whyNot = (index) => reasons.find(([holds]) => holds(index))?.[1] ?? null;
 	const all = lines.flatMap((line, index) => {
 		if (line.length > 2000) return [];
-		return readLine(line, plain, models, text, (column) => googleFor(lines, index, entries().textAt(index, column), google())).map(({ column, ...f }) => ({ ...f, path, line: index + 1, reason: f.reason ?? (listed(index, column) ? 'entry of a list of models' : whyNot(index)) }));
+		return readLine(line, plain, models, text, (column) => googleFor(lines, index, entries().textAt(index, column), google())).map(({ column, ...f }) => ({ ...f, path, line: index + 1, reason: f.reason ?? (listed(index, column) ? 'entry of a list of models' : asked(index, column) ? 'named, not called' : whyNot(index)) }));
 	});
 	const idAt = new Map(all.map((f) => [f.line, f.id]));
 	const isRow = (from) => Array.from({ length: CONSTANTS_FROM }, (_, i) => from + i).every((line) => idAt.has(line));

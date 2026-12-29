@@ -14,6 +14,13 @@ test('a table whose rows call the same constructor lists models', () => {
 	assert.deepEqual(used('Sizes.java', ['o3', 'gpt-4o', 'gpt-5.5'].map((n) => `    new ModelSize("${n}", 1),\n`).join('')), []);
 });
 
+test('a question about a model, its place in a table or the author of a text is no call', () => {
+	assert.deepEqual(used('a.py', 'cost = litellm.cost_per_token(model="gpt-4o", n=1)\nmodel_ttl = resolve_ttl("openai", "gpt-4o")\n'), []);
+	assert.deepEqual(used('a.py', 'model = MODEL_PROFILES.get("gpt-4o")\nassert model_of("x", "gpt-4o") == 1\n'), []);
+	assert.deepEqual(used('a.yml', 'creation_tool: gpt-4o\n'), []);
+	assert.deepEqual(used('a.py', 'model = os.environ.get("MODEL", "gpt-4o")\n'), ['gpt-4o:1']);
+});
+
 test('constants that only name several models list them; one alone, or one named after its use, is a call', () => {
 	assert.deepEqual(used('speech.go', 'const (\n\tModelGPT4o SpeechModel = "gpt-4o"\n\tModelTTS1  SpeechModel = "tts-1"\n)\n'), []);
 	assert.deepEqual(used('a.ts', "export const GPT_4O = 'gpt-4o';\nrun();\nexport const GPT_4_1 = 'gpt-4.1';\n"), []);
@@ -29,6 +36,7 @@ test('calls that follow one another are no table', () => {
 	assert.deepEqual(used('a.go', three('w.WriteField("a", "b")', 'w.WriteField("model", "gpt-4o")', 'w.WriteField("c", "d")')), ['gpt-4o:2']);
 	assert.deepEqual(used('a.py', three('    Agent("planner", model="gpt-4o"),', '    Agent("writer", model="gpt-4o"),', '    Agent("judge", model="gpt-4o"),')), ['gpt-4o:1', 'gpt-4o:2', 'gpt-4o:3']);
 	assert.deepEqual(used('a.py', three('    ask_llm("gpt-4o", q),', '    ask_llm("gpt-4.1", q),', '    ask_llm("gpt-5.5", q),')), ['gpt-4o:1', 'gpt-4.1:2']);
+	assert.deepEqual(used('a.py', three('    ChatOpenAI(model="gpt-4o"),', '    ChatOpenAI(model="gpt-4.1"),', '    ChatOpenAI(model="gpt-5.5"),')), ['gpt-4o:1', 'gpt-4.1:2']);
 	assert.deepEqual(used('a.py', three('    ChatModel("gpt-4o"),', '    ChatModel("gpt-4.1"),')), ['gpt-4o:1', 'gpt-4.1:2']);
 });
 
@@ -38,6 +46,7 @@ test('an entry that gives the price or the sizes of a model describes it', () =>
 	assert.deepEqual(used('a.ts', 'const e = {\n  model: "gpt-4o", // the big one\n  supportsVision: true,\n};\n'), []);
 	assert.deepEqual(used('a.py', 'x = ModelInfo(model="gpt-4o", input_cost=2.5)\n'), []);
 	assert.deepEqual(used('a.json', '{\n  "model": "gpt-4o",\n  "input_cost_per_token": 1\n}\n'), []);
+	assert.deepEqual(used('a.py', 'P = {\n    "x": ModelPricing(\n        model="gpt-4o",\n        input_per_1m=3.00,\n    ),\n}\n'), []);
 	assert.deepEqual(used('a.yaml', '- model: gpt-4o\n  pricing:\n    input: 1\n'), []);
 });
 
@@ -53,6 +62,8 @@ test('the options of a call, its texts, its schema and the settings around it de
 	assert.deepEqual(used('.env', 'MODEL=gpt-4o\nPRICE=9\n'), ['gpt-4o:1']);
 	assert.deepEqual(used('a.toml', '[llm]\nmodel = "gpt-4o"\n[billing]\nprice = 10\n'), ['gpt-4o:2']);
 	assert.deepEqual(used('a.yaml', 'model: gpt-4o\npricing: standard\n'), ['gpt-4o:1']);
+	assert.deepEqual(used('a.yaml', 'model: gpt-4o\ncost:\n  budget: 5\n'), ['gpt-4o:1']);
+	assert.deepEqual(used('a.ts', 'chat({ model: "gpt-4o", prompt, cost: 0.5, supportsTools: true });\n'), ['gpt-4o:1']);
 	assert.deepEqual(used('a.yaml', '- model: gpt-4o\n- name: b\n  price: 3\n'), ['gpt-4o:1']);
 });
 
@@ -88,23 +99,34 @@ test('google-ai-studio is the Gemini API, and Vertex turned off is not Vertex', 
 	assert.deepEqual(used('a.py', 'model = "gemini-2.5-flash"\nclient = Client(vertexai=False)\n'), []);
 });
 
-test('a condition beside the line or a negated one does not choose the platform, one that holds it does', () => {
+test('a parameter, a condition or a choice that names Vertex does not choose the platform', () => {
 	const key = 'k = env("GOOGLE_API_KEY")\n';
-	const under = (condition) => used('a.py', `def f(c):\n    ${condition}\n        c.model = "gemini-2.5-flash"\n${key}`);
-	assert.deepEqual(used('a.py', `def f(c):\n    c.model = "gemini-2.5-flash"\n    if c.vertexai:\n        g()\n${key}`), []);
-	assert.deepEqual(under('if c.vertexai:'), ['gemini-2.5-flash:3']);
-	assert.deepEqual(under('if not c.vertexai:'), []);
-	assert.deepEqual(used('a.ts', 'const k = GEMINI_API_KEY;\nif (!useVertex) {\n  model = "gemini-2.5-flash";\n}\n'), []);
+	for (const condition of ['if c.vertexai:', 'if not c.vertexai:', 'if not Client(vertexai=True):']) assert.deepEqual(used('a.py', `def f(c):\n    ${condition}\n        c.model = "gemini-2.5-flash"\n${key}`), [], condition);
+	assert.deepEqual(used('a.py', `def build(use_vertex):\n    if use_vertex:\n        return v()\n    return client.chat(model="gemini-2.5-flash")\n${key}`), []);
+	assert.deepEqual(used('a.ts', 'const k = GEMINI_API_KEY;\nconst model = useVertex ? VERTEX_MODEL : "gemini-2.5-flash";\n'), []);
+	assert.deepEqual(used('a.ts', 'const k = GEMINI_API_KEY;\nconst m = createVertex({ project })("x", { model: "gemini-2.5-flash" });\n'), ['gemini-2.5-flash:2']);
+});
+
+test('a bracket inside a text, a pattern or a comment does not swallow the code that follows', () => {
+	const call = 'model = "gpt-4o";\n';
+	const after = (path, text) => used(path, `${text}\n${call}`).length;
+	for (const text of ['const a = { price: 3, re: /\\{/ };', 'const a = { price: 3, re: /"/g };', 'const a = { price: 3, text: f(`\n one\n two`) };', "const a = { price: 3, text: <p>Don't pay {o}</p> };", 'const a = { price: 3 /* { */ };', `const a = { price: 3, t: "${'x'.repeat(2100)}" };`]) assert.equal(after('a.ts', text), 1, text.slice(0, 60));
+	assert.equal(after('a.rs', "let a = Plan { price: 3, open: '{' };"), 1);
+	assert.equal(after('a.py', 'a = {"price": 3, "half": n // 2}'), 1);
+	assert.equal(after('a.go', 'a := `{\n  "price": 3,\n`'), 1);
+	assert.equal(after('a.ts', 'const a = { price: 3, b: [ };'), 1);
+	assert.deepEqual(used('a.py', 'k = env("GEMINI_API_KEY")\nc = Client(vertexai=True, n=split(t, len(t) // 2))\nmodel = "gemini-2.5-flash"\n'), []);
 });
 
 test('a big file is read in little time', () => {
 	const start = performance.now();
 	used('a.json', `[\n${'  {\n    "model": "gemini-2.5-flash",\n    "note": "vertex or GEMINI_API_KEY"\n  },\n'.repeat(2000)}  {}\n]\n`);
+	used('a.ts', `const a = {\n${'  model: "gemini-2.5-flash",\n'.repeat(3000)}};\nvertex(GEMINI_API_KEY);\n`);
 	used('a.ts', `const a:${' '.repeat(100_000)}!\nconst model = "gpt-4o";\n`);
 	assert.ok(performance.now() - start < 4000);
 });
 
 test('a program or data named as an example is not read, a settings file to copy is', () => {
-	for (const path of ['scripts/chat_example.py', 'src/agent-example.ts', 'src/fakeData.ts', 'app/dummy_chat.json', 'tools/web/example.py', 'eval/report_artifacts/run.json', 'src/useStream.test-d.ts']) assert.equal(isRead(path), false, path);
-	for (const path of ['.env.example', 'config_example.yaml', 'src/example_store.ts', 'src/fakery/chat.ts', 'apps/chat-artifacts/a.ts']) assert.equal(isRead(path), true, path);
+	for (const path of ['scripts/chat_example.py', 'src/agent-example.ts', 'src/fakeData.ts', 'app/dummy_chat.json', 'tools/web/example.py', 'eval/report_artifacts/run.json', 'src/useStream.test-d.ts', 'packages/sample-app/sample_app/chat.py', 'scripts/verify_sdk.mjs', 'app/pricing/anthropic_prices.py']) assert.equal(isRead(path), false, path);
+	for (const path of ['.env.example', 'config_example.yaml', 'src/example_store.ts', 'src/fakery/chat.ts', 'apps/chat-artifacts/a.ts', 'src/pricing/index.ts', 'src/verify.ts']) assert.equal(isRead(path), true, path);
 });
