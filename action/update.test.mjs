@@ -77,7 +77,11 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 		const number = Number(/\/(?:pulls|issues)\/(\d+)/.exec(route)?.[1]);
 		if (route.endsWith('/comments')) pulls[number - 1].comments.push(sent.body);
 		else if (route.endsWith('/labels')) pulls[number - 1].labels = sent.labels;
-		else if (method === 'GET' && number) return answer(pulls[number - 1]);
+		else if (method === 'GET' && number) {
+			const { pending, ...pull } = pulls[number - 1];
+			delete pulls[number - 1].pending;
+			return answer(pending ? { ...pull, mergeable_state: 'unknown' } : pull);
+		}
 		else if (method === 'PATCH') Object.assign(pulls[number - 1], sent);
 		else if (method === 'DELETE') return branches.delete(url.pathname.split('/heads/')[1]) && answer(null, 204);
 		else throw new Error(`not expected: ${route}`);
@@ -631,7 +635,7 @@ test('an open pull request that lacks a mark or conflicts is written again, and 
 	commit(root, 'a.js', `const hours = 35;\n${line}`);
 	await run(root, there);
 	assert.equal(there.trees.length, 2, 'a branch only left behind is not written again');
-	pull.mergeable_state = 'dirty';
+	Object.assign(pull, { mergeable_state: 'dirty', pending: true });
 	assert.match((await run(root, there)).pulls.join(), /it conflicted with main/);
 	assert.match(there.trees[2].tree[0].content, /hours = 35;\nconst smic = 12\.51/);
 	assert.match(pull.body, /`a\.js:2`/);

@@ -1,7 +1,7 @@
 // Opens one pull request per marked fact that changed. What the marks call for is read by client/src/check, the core shared with "changedon check".
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { automerge, memoryOf, OTHER_COMMITS, readingsOf, withSection } from './automerge.mjs';
+import { automerge, memoryOf, OTHER_COMMITS, readingsOf, STATE_PAUSE_MS, STATE_TRIES, withSection } from './automerge.mjs';
 import { doubtOf } from './confirm.mjs';
 import { safeGit } from '../client/src/check/files.mjs';
 import { code, WRITTEN_MAX, told } from '../client/src/check/finding.mjs';
@@ -98,14 +98,23 @@ function isSameChange(pull, { from }) {
 const toldDay = (pull) => /<!-- from (\d{4}-\d{2}-\d{2}) -->/.exec(pull.body ?? '')?.[1];
 const timesIn = (text, part) => text.split(part).length - 1;
 
+/** Whether a pull request conflicts; GitHub works it out after the first question, so it is asked again. */
+async function isConflicting(number, { github, wait }) {
+	for (let tries = 1; ; tries += 1) {
+		const { mergeable_state: state } = await github(`/pulls/${number}`);
+		if (state !== 'unknown' || tries === STATE_TRIES) return state === 'dirty';
+		await wait(STATE_PAUSE_MS);
+	}
+}
+
 /** What an open pull request lacks, or null; automerge finds a conflict by itself and keeps the days read. */
-async function staleOf(pull, change, { github, inputs, base }) {
+async function staleOf(pull, change, context) {
+	const { inputs, base } = context;
 	if (pull.base.ref !== base) return null;
 	const shown = change.places.slice(0, WRITTEN_MAX);
 	const missing = shown.find(({ path }) => timesIn(pull.body ?? '', `| ${code(`${path}:`).slice(0, -1)}`) < shown.filter((p) => p.path === path).length);
 	if (missing) return `is open without every mark of ${missing.path}`;
-	const isConflicted = !inputs.automerge && (await github(`/pulls/${pull.number}`)).mergeable_state === 'dirty';
-	return isConflicted ? `conflicts with ${base}` : null;
+	return !inputs.automerge && (await isConflicting(pull.number, context)) ? `conflicts with ${base}` : null;
 }
 
 const TABLE = /\| Where \| Old \| New \|\r?\n(?:\|.*\r?\n)+/;
