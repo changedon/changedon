@@ -22,7 +22,7 @@ Template: [model-retirement-alert](https://github.com/changedon/model-retirement
 
 ## A vulnerability enters the CISA list of exploited ones
 
-The [action](action.md#follow-a-whole-register) with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
+The [action](follow-a-register.md) with `source: us-cisa-vulnerabilites-exploitees`. To ask about one CVE:
 
 ```sh
 npx -y changedon check_value_presence source=us-cisa-vulnerabilites-exploitees value=CVE-2021-44228
@@ -49,7 +49,7 @@ Template: [runtime-end-of-life-alert](https://github.com/changedon/runtime-end-o
 
 ## An official value is written in your code
 
-A minimum wage, a policy rate or an index copied into a constant goes stale without a sign. [Mark it](action.md#mark-a-fact), and the action shows the correction in the job summary, or in a pull request once you turn them on. To fail the build instead, this step fails the build the day the value in force is no longer yours (here the French gross hourly minimum wage):
+A minimum wage, a policy rate or an index copied into a constant goes stale without a sign. [Mark it](mark-a-value.md), and the action shows the correction in the job summary, or in a pull request once you turn them on. To fail the build instead, this step fails the build the day the value in force is no longer yours (here the French gross hourly minimum wage):
 
 ```yaml
 - name: The minimum wage in the code is still the one in force
