@@ -15,7 +15,8 @@ const LISTS = {
 	'top-level-domains': { source: 'iana-domaines-premier-niveau', name: 'Top-level domains', publisher: 'IANA', items: column('tld'), shape: '[A-Za-z\\d-]+' },
 	'public-holidays-fr': { source: 'fr-jours-feries', name: 'Public holidays in metropolitan France', publisher: 'Etalab', items: days(), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
 	'public-holidays-england-and-wales': { source: 'uk-jours-feries', name: 'Bank holidays in England and Wales', publisher: 'GOV.UK', items: days((row) => row.division === 'england-and-wales'), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
-	currencies: { source: 'eu-op-monnaies-codes', name: 'Currency codes in use', publisher: 'Publications Office of the European Union', items: (rows) => rows.filter((row) => !row.end_use).map((row) => row.code), shape: '[A-Z]{3}', partial: true },
+	// OP_ opens the codes the Office keeps for itself (OP_DATPRO, provisional data). A last day to come is still a day of use.
+	currencies: { source: 'eu-op-monnaies-codes', name: 'Currency codes in use', publisher: 'Publications Office of the European Union', items: (rows, year, today) => rows.filter((row) => !/^OP_/.test(row.code) && !(row.end_use && row.end_use < today)).map((row) => row.code), shape: '[A-Z]{3}', partial: true },
 	'eu-standard-vat-rates': { source: 'ue-taux-tva-27-pays', name: 'Standard VAT rates of the EU', publisher: 'European Commission', rates: (rows) => new Map(rows.map((row) => [row['Country code'], row['Standard rate']])), shape: '[A-Z]{2}' }
 };
 const SAME_CODE = { GR: 'EL' };
@@ -152,7 +153,7 @@ async function officialList(reference, options) {
 	if (list.yearly ? !YEAR.test(year ?? '') : year !== undefined) return { reason: list.yearly ? `a year is needed: ${name}/2027` : 'no year goes with this list' };
 	try {
 		const { rows, proof } = await rowsOf(list.source, options);
-		const items = list.rates ? list.rates(rows) : [...new Set(list.items(rows, year))];
+		const items = list.rates ? list.rates(rows) : [...new Set(list.items(rows, year, options.today))];
 		if (!(items.size ?? items.length)) return { reason: 'the publisher gives no item for it today' };
 		const written = new RegExp(`^(?:${list.shape})$`);
 		if ([...(list.rates ? items.keys() : items)].some((item) => !written.test(item))) return { reason: 'the publisher gives an item that is not written as the others: nothing is taken from this list today' };

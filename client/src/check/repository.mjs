@@ -22,7 +22,7 @@ export async function readMarked(files, { fetch: send, now, userAgent }) {
 	const today = now.toISOString().slice(0, 10);
 	const reader = officialReader({ fetch: send, userAgent, today });
 	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), reader);
-	const lists = await changesOfLists(files, { fetch: send, userAgent });
+	const lists = await changesOfLists(files, { fetch: send, userAgent, today });
 	return { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right, unread: values.unread + lists.unread, reader };
 }
 
