@@ -21,7 +21,8 @@ test('an issue and a pull request end with it, and without it are what they were
 		const [on, off] = [make({ attribution: true }), make({ attribution: false })];
 		assert.equal(on.body, `${off.body}\n\n${ATTRIBUTION}`);
 		assert.equal(on.title, off.title);
-		assert.doesNotMatch(off.body, /github\.com\/changedon/);
+		assert.ok(!off.body.includes(ATTRIBUTION));
+		assert.doesNotMatch(off.body, /github\.com\/changedon\/changedon\)/, 'no link to the action itself');
 	}
 });
 
