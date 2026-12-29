@@ -89,7 +89,7 @@ The issues are on from the first run. The [pull requests](#mark-a-fact) and the 
 
 ## Use cases
 
-Each recipe runs as written: no key, no account. In the agent example, `model` is the chat model you already use.
+No recipe needs a key or an account. The notebook one starts with `pip install changedon`, the agent one with `pip install langchain-changedon langchain`; there, `model` is the chat model you already use.
 
 Each one also has a template repository, to copy with **Use this template**.
 
@@ -101,7 +101,7 @@ The retirement dates of OpenAI, Claude and Gemini models, soonest first:
 npx -y changedon list_scheduled_changes topic=ai-models
 ```
 
-To have an issue in your repository for each model it calls that has a retirement day: the workflow [above](#in-your-repository).
+To have an issue in your repository 180 days before a model it calls is retired: the workflow [above](#in-your-repository).
 
 Template: [model-retirement-alert](https://github.com/changedon/model-retirement-alert), the same workflow in a repository to copy.
 
@@ -128,7 +128,7 @@ Template: [runtime-end-of-life-alert](https://github.com/changedon/runtime-end-o
 
 ### An official value is written in your code
 
-A minimum wage, a policy rate or an index copied into a constant goes stale without a sign. [Mark it](#mark-a-fact), and the action opens the pull request that corrects it. To fail the build instead, this step fails the build the day the value in force is no longer yours (here the French gross hourly minimum wage):
+A minimum wage, a policy rate or an index copied into a constant goes stale without a sign. [Mark it](#mark-a-fact), and the action shows the correction in the job summary, or in a pull request once you turn them on. To fail the build instead, this step fails the build the day the value in force is no longer yours (here the French gross hourly minimum wage):
 
 ```yaml
 - name: The minimum wage in the code is still the one in force
@@ -342,7 +342,7 @@ GitHub holds your workflows on a pull request opened with the default token unti
 
 It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](#let-it-merge-by-itself). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
 
-Right before it writes, the action asks for the value again. It writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
+In the version after 1.0.3: right before it writes, the action asks for the value again, and writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
 
@@ -372,9 +372,13 @@ steps:
       automerge: true
 ```
 
+With the default token, as here, GitHub holds your checks until someone approves them, so nothing merges alone. Two ways out: give `token` a token of your own, or start the checks from the same job ([how](#start-the-checks)).
+
 Run it every day, for example with `cron: "40 9 * * *"`: when the publisher is read daily, a day without a reading starts the count again. For a source read every week, the days between two readings count. The merge is made by a later run, an hour at least after the last commit of the pull request. Your checks must fail when the page built from the value is wrong, because nobody reads the pull request before it merges. Put them on the default branch first: a pull request opened before them does not have them until its branch is updated.
 
 [Renovate](https://docs.renovatebot.com/key-concepts/automerge/) refuses to merge without passing checks and by default hands the merge to GitHub. [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) needs a workflow that calls `gh pr merge --auto`. Both rely on the [auto-merge of GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request), which has to be allowed in the settings, asks for a paid plan on a private repository, and waits only for the checks your branch protection requires. This action merges by itself instead, once every check has ended and none is red, so it needs neither the setting nor the protection; a protection you have still applies.
+
+#### Start the checks
 
 GitHub [holds the workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) of a pull request opened with the default token until someone approves them, and starts none after a merge made with it. Give `token` a token of your own, or start your checks from the same job with `gh workflow run <file> --ref <branch>`, which needs `actions: write` for the job and `workflow_dispatch` in the file of the checks. The branch is `changedon/<reference>/<new value>`, such as `changedon/fr-aah-maximum/1041.59`.
 
@@ -414,7 +418,7 @@ The job summary lists the retired models it saw and did not tell, with the reaso
 - the identifier is in a price table, a menu, a type, a comparison, a token counter, a trace or an example
 - in code, the line does not say that it is a model called
 
-Tests, documentation, lock files and files over 1 MB are not read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
+Tests, documentation, lock files and files over 1 MB are not searched for names; a marked value in a Markdown file is read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
 
 Measured on 28 December 2026 on three public repositories the rules had not been tuned on (FastGPT, LibreChat and postiz-app): 11 facts told, 10 right, 1 wrong. The four rounds before, on other repositories, gave 7 of 16, 9 of 9, 12 of 14 and 6 of 6, and most of the causes found were corrected. No price of these three publishers has changed since ChangedOn started keeping them, on 19 December 2026: the price issue was tried on made-up rises only.
 
@@ -494,13 +498,14 @@ None is required.
 | `fail-on-change` | `false` | Fails the job when there is something to tell. |
 | `fail-on-error` | `false` | Fails the job when changedon.com could not be read. |
 | `token` | the token of the job | Opens the issues and the pull requests. |
-| `source`, `days` | | See [Follow a whole register](#follow-a-whole-register). |
+| `source` | | Registers to follow instead of the facts of your repository, 10 at most. See [Follow a whole register](#follow-a-whole-register). |
+| `days` | `1` | With `source`: how many days back to look, 1 to 30. |
 
 Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).
 
 ### Follow a whole register
 
-With `source`, the action opens an issue the day a register changes, whatever your repository holds:
+With `source`, the action follows registers instead of your repository, and opens an issue when one changes. Run it every day, or give `days` the interval of your schedule:
 
 ```yaml
 - uses: changedon/changedon@v1.0.3
