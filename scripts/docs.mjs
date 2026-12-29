@@ -12,7 +12,7 @@ const withoutCode = (text) => text.replace(/^[ \t]*```[\s\S]*?^[ \t]*```/gm, '')
 
 const slug = (heading) =>
 	heading
-		.replace(/<[^>]*>/g, '')
+		.split('<')[0]
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
 		.trim()
 		.toLowerCase()
