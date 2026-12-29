@@ -104,9 +104,14 @@ export async function modelDates(today, options) {
 		const aheadIn = (list) => scheduled.filter((s) => s.source === list && s.id).map(({ id, date, precision, last_day }) => ({ id, list, ...dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null) }));
 		// The publisher comes last: its day replaces the one of the list that repeats it.
 		const dated = [...pastOf(source, rows, today), ...aheadIn(source), ...(source === OPENAI ? aheadIn(OPENAI_OWN) : [])];
-		for (const { id, date, period = null, list = source } of dated) {
+		const ends = new Map(dated.map((d) => [d.id, d.date]));
+		/** A new one that ends no later than the old one is no choice. */
+		const lasting = (replacement, id, date) => (replacement === id || ends.get(replacement) <= date ? null : replacement);
+		const nameOf = (id) => (source === OPENAI && rows.find((r) => spellingsOf(source, r.name, rows).includes(id))?.name) || id;
+		for (const { id: written, date, period = null, list = source } of dated) {
+			const id = nameOf(written);
 			const isOwn = list === OPENAI_OWN;
-			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: isOwn ? 'OpenAI' : PUBLISHERS[host], date, period, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${list}/`, proof: isOwn ? ownProof : proof, host };
+			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: isOwn ? 'OpenAI' : PUBLISHERS[host], date, period, replacement: lasting(replacementOf(source, id, rows), written, date), page: `https://changedon.com/${list}/`, proof: isOwn ? ownProof : proof, host };
 			for (const spelling of [id, ...spellingsOf(source, id, rows)]) models.set(spelling, element);
 		}
 	}

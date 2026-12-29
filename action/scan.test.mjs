@@ -449,3 +449,16 @@ test('a day OpenAI writes itself is told, once, under the fact of the older issu
 	const blind = await run(root, world({ unread: ['ia-openai-specification-api'] }));
 	assert.match(blind.unread.join(), /ia-openai-specification-api: its dates cannot be read today/);
 });
+
+test('the dated name OpenAI writes is the fact of its model, and a new one that ends as early is not named', async (t) => {
+	const own = (id, date) => ({ source: 'ia-openai-specification-api', id, date });
+	const root = repository(t, { 'a.js': "const model = 'gpt-4.1-2025-04-14';\nconst model2 = 'gpt-4o-mini-transcribe';\n" });
+	const ids = ['gpt-4.1', 'gpt-4.1-2025-04-14'].map((id) => own(id, '2027-01-14'));
+	const voices = ['gpt-4o-mini-transcribe', 'gpt-4o-mini-transcribe-2025-12-15'].map((id) => own(id, '2027-02-26'));
+	const there = world();
+	await run(root, there);
+	assert.deepEqual(there.issues.map((issue) => issue.title), ['gpt-4.1 ends on 2027-01-14']);
+	await run(root, world({ issues: there.issues, scheduled: [...ids, ...voices] }));
+	assert.deepEqual(there.issues.map((issue) => issue.title), ['gpt-4.1 ends on 2027-01-14', 'gpt-4o-mini-transcribe ends on 2027-02-26']);
+	assert.match(there.issues[1].body, /yours to choose/);
+});
