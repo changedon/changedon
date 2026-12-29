@@ -1,5 +1,6 @@
 // Tells which AI models, runtimes, images, databases and frameworks the files use have an end date, or cost more.
 import { modelDates, rangeDates, runtimeDates } from './calendar.mjs';
+import { cataloguesIn } from './catalogues.mjs';
 import { ISSUE } from './finding.mjs';
 import { frameworksIn } from './frameworks.mjs';
 import { imagesIn } from './images.mjs';
@@ -19,10 +20,11 @@ export async function datedUses(files, today, options) {
 	const dated = new Set([...models.values()].map((element) => element.key));
 	const runtimes = [];
 	const ranges = [];
+	const catalogues = cataloguesIn(files.map((file) => file.path), models);
 	for (const { path: file, text } of files) {
-		const read = modelsIn(file, text, models);
+		const read = modelsIn(file, text, models, catalogues);
 		uses.push(...read.used.map(({ element, line }) => ({ element, path: file, line })));
-		uses.push(...modelsIn(file, text, prices).used.map(({ element, line }) => ({ element, path: file, line })));
+		uses.push(...modelsIn(file, text, prices, catalogues).used.map(({ element, line }) => ({ element, path: file, line })));
 		aside.push(...read.aside.map(({ id, element, reason, line }) => ({ id, key: element.key, date: element.date, path: file, line, reason })));
 		runtimes.push(...runtimesIn(file, text));
 		ranges.push(...imagesIn(file, text), ...frameworksIn(file, text));
