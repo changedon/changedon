@@ -17,6 +17,7 @@ test('a table whose rows call the same constructor lists models', () => {
 test('a question about a model, its place in a table or the author of a text is no call', () => {
 	assert.deepEqual(used('a.py', 'cost = litellm.cost_per_token(model="gpt-4o", n=1)\nmodel_ttl = resolve_ttl("openai", "gpt-4o")\n'), []);
 	assert.deepEqual(used('a.py', 'model = MODEL_PROFILES.get("gpt-4o")\nassert model_of("x", "gpt-4o") == 1\n'), []);
+	assert.deepEqual(used('a.py', 'x = extract_price(model="gpt-4o", text=t)\ny = suggest_pricing(client, model="gpt-4o")\n'), ['gpt-4o:1', 'gpt-4o:2']);
 	assert.deepEqual(used('a.yml', 'creation_tool: gpt-4o\n'), []);
 	assert.deepEqual(used('a.py', 'model = os.environ.get("MODEL", "gpt-4o")\n'), ['gpt-4o:1']);
 });
@@ -127,6 +128,6 @@ test('a big file is read in little time', () => {
 });
 
 test('a program or data named as an example is not read, a settings file to copy is', () => {
-	for (const path of ['scripts/chat_example.py', 'src/agent-example.ts', 'src/fakeData.ts', 'app/dummy_chat.json', 'tools/web/example.py', 'eval/report_artifacts/run.json', 'src/useStream.test-d.ts', 'packages/sample-app/sample_app/chat.py', 'scripts/verify_sdk.mjs', 'app/pricing/anthropic_prices.py']) assert.equal(isRead(path), false, path);
-	for (const path of ['.env.example', 'config_example.yaml', 'src/example_store.ts', 'src/fakery/chat.ts', 'apps/chat-artifacts/a.ts', 'src/pricing/index.ts', 'src/verify.ts']) assert.equal(isRead(path), true, path);
+	for (const path of ['scripts/chat_example.py', 'src/agent-example.ts', 'src/fakeData.ts', 'app/dummy_chat.json', 'tools/web/example.py', 'eval/report_artifacts/run.json', 'src/useStream.test-d.ts', 'packages/sample-app/sample_app/chat.py', 'scripts/verify_sdk.mjs', 'app/anthropic_prices.json']) assert.equal(isRead(path), false, path);
+	for (const path of ['.env.example', 'config_example.yaml', 'src/example_store.ts', 'src/fakery/chat.ts', 'apps/chat-artifacts/a.ts', 'src/pricing.ts', 'app/prices.py', 'src/verify-email.ts', 'agents/verify_answer.py', 'audio_samples/gen.py']) assert.equal(isRead(path), true, path);
 });

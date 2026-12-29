@@ -5,8 +5,8 @@ import { entriesOf } from './entries.mjs';
 import { isManifest } from './frameworks.mjs';
 
 const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|cookbooks?|tutorials?|marketplaces|evals|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
-/** Programs and data named as invented, recorded or made to check, and lists of prices, outside the folders above. */
-const INVENTED = /(^|\/)[^/]*(sample[-_]?apps?|[-_]samples?)\/|(^|\/)(verify|repro|replay)[-_][^/]*$|(^|[/_-])pric(es|ing)\.[cm]?(py|[jt]s|json|ya?ml|go|rb|rs|java|cs|php)$|(^|\/)[^/]*reports?[-_]artifacts\/|\.test-d\.[cm]?tsx?$|((^|[/_-])example|(^|[/._-])(fake|dummy)[-_]?\w*)\.([cm]?[jt]sx?|py|go|rb|java|cs|php|rs|json)$/i;
+/** Programs and data named as invented, recorded or made to check, and data of prices, outside the folders above. */
+const INVENTED = /(^|\/)[^/]*sample[-_]?apps?\/|(^|\/)scripts\/([^/]+\/)*(verify|repro|replay)[-_][^/]*$|(^|[/_-])pric(es|ing)\.(json|ya?ml)$|(^|\/)[^/]*reports?[-_]artifacts\/|\.test-d\.[cm]?tsx?$|((^|[/_-])example|(^|[/._-])(fake|dummy)[-_]?\w*)\.([cm]?[jt]sx?|py|go|rb|java|cs|php|rs|json)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -27,7 +27,7 @@ const VERTEX_OFF = /vertex_?ai\w*['"]?\s*[:=]\s*['"]?(false|0)\b/gi;
 const ON_GEMINI_API = /generativelanguage|google[-_ ]?ai[-_ ]?studio|aistudio\.google|ai\.google\.dev|provider\w*['"]?\s*[:=]\s*['"](google|gemini)['"]|GEMINI_API_KEY|GOOGLE_API_KEY|google\.generativeai|@google\/generative-ai|ChatGoogleGenerativeAI|createGoogleGenerativeAI|@ai-sdk\/google['"]/;
 const NAMES_ONLY = /(==|!=|=~|\bcase|\bin|\bnot|\bis)\s*$|(\b|_)(includes|startswith|endswith|contains|has|indexOf|match|equals|encoding_for_model|encodingForModel|encoding_for|get_encoding|replace|get)\s*\(\s*$/i;
 /** A question about a model, not a call to it: what it costs, how much it holds, what it supports. */
-const ASKED_ABOUT = /(cost|pric(e|ing)|tokens?|ttl|context_?(window|limit|length|size)|supports\w*)$/i;
+const ASKED_ABOUT = /^(cost|completion_?cost|estimat|count|get|resolve|calc|comput|look_?up|max|num|supports).*(cost|pric(e|ing)|tokens?|ttl|context_?(window|limit|length|size))$|^cost_per_\w+$|^supports_?\w*$/i;
 const MADE_WITH = /(creat|generat|writt|author|made|assist)\w*[-_ ]?(by|tool|with)['"]?\s*[:=]\s*$/i;
 const LISTING_KEY = /(^|[{,\s])['"]?(id|name|value|label|title|slug|key|alias|display_?name|description|example|examples|placeholder|generation|family)['"]?\s*[:=]\s*$/i;
 const IN_A_TEXT = /\b(e\.g\.|i\.e\.|such as|for example|like)[,:]?\s*$/i;

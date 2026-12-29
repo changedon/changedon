@@ -8,7 +8,7 @@ const LINE_MAX = 2000;
 const NEAR_LINES = 40;
 const PRICE = /^(usd|costs?|pric(e|es|ing)|\w*(cost|price)_?per_?\w+|\w+_?per_?(\d*[km]|million|thousand|mtok|\d*[km]?_?tokens?)|(input|output|prompt|completion|cached)_?\w*(cost|price))$/i;
 /** What only a description of a model says, never the options of a call. */
-const FEATURE = /^(supports(_|[A-Z])\w*|supported_?([Pp]arameters|[Ff]eatures|[Mm]ethods|[Mm]odalities)|knowledge_?[Cc]ut_?[Oo]ff)$/;
+const FEATURE = /^(supports(?!Strict)(_|[A-Z])\w*|supported_?([Pp]arameters|[Ff]eatures|[Mm]ethods|[Mm]odalities)|knowledge_?[Cc]ut_?[Oo]ff)$/;
 /** What only a call says. */
 const CALLED = /(?<![\w-])(prompt|messages|instructions|system|stream)\s*(?=[,:=\n]|$)(?!\s*[:=]\s*[\d.$])/i;
 const KEY = /(?<![\w-])([A-Za-z_]\w*)\s*([:=])\s*(\S?)/g;
