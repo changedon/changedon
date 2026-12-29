@@ -1,6 +1,7 @@
 // The one shape of what the action tells: a fact written in the repository that its publisher changed, or will.
 // When the publisher gives no day, from is its period (2027-10, 2027-Q1), precision names it, and days counts to until, its last day.
-// { fact, name, publisher, ends, old, new, from, precision, until, announced, days, page, proof, gesture, places: [{ path, line, old, new }] }
+// before is the value the publisher gave until then, next the one it has dated for later: { value, from }.
+// { fact, name, publisher, ends, old, new, before, next, from, precision, until, announced, days, page, proof, gesture, places: [{ path, line, old, new }] }
 // A list has a version, the digest of its items, and new says how many were added, removed or changed.
 // gesture is "pull request" when the correction is certain, "issue" when someone has to choose.
 
@@ -36,6 +37,9 @@ export function titleOf(finding) {
 	return `${gesture === PULL ? fact : name}: ${old ? `${old} to ` : ''}${only(values.map((p) => p.new ?? finding.new)) ?? finding.new}${from ? `, ${announced ? 'in force from' : 'since'} ${from}` : ''}`;
 }
 
+/** The value of the publisher before this one, and the next one when it is dated. */
+const aroundOf = ({ before, next }, show = String) => [before && `before: ${show(before)}`, next && `next: ${show(next.value)} from ${next.from}`].filter(Boolean).join('; ');
+
 const newOf = (finding, place) => place.new ?? finding.new;
 const written = (value) => (value ? code(value) : 'yours to choose');
 
@@ -45,8 +49,9 @@ export function told(finding, today, { link = (place) => code(`${place.path}:${p
 	const change = finding.version ? `changed: ${finding.new}` : null;
 	const head = change ?? (ends ? `${endOf(finding)} (${countOf(finding)})` : `${announced ? 'becomes' : 'is'} ${code(finding.new)}${from ? ` ${announced ? 'from' : 'since'} ${from}` : ''}`);
 	const shown = gesture === PULL ? WRITTEN_MAX : PLACES_MAX;
+	const around = aroundOf(finding, code);
 	const lines = [
-		`**${name}** (${publisher}) ${head}.`,
+		`**${name}** (${publisher}) ${head}${around ? `; ${around}` : ''}.`,
 		'',
 		'| Where | Old | New |',
 		'| --- | --- | --- |',
@@ -63,14 +68,16 @@ const placesOf = ({ places }) => `${places.slice(0, 3).map((p) => `${p.path}:${p
 const same = (values) => [...new Set(values)].join(', ');
 
 /** The job summary: one table for every fact, then what is left as it is and why. */
-export function summaryOf({ findings, aside, right, filesRead, within, withheld = 0 }) {
+export function summaryOf({ findings, aside, right, filesRead, within, withheld = 0, isPartial = false }) {
 	const lines = [];
 	if (findings.length) {
 		lines.push('| Fact | Where | Old | New | From | Publisher | Told by |', '| --- | --- | --- | --- | --- | --- | --- |');
 		for (const f of findings) {
 			const news = f.places.map((p) => newOf(f, p)).filter(Boolean);
-			lines.push(`| [${cell(f.name)}](${f.page}) | ${cell(placesOf(f))} | ${cell(same(f.places.map((p) => p.old ?? f.old)))} | ${cell(news.length ? same(news) : 'yours to choose')} | ${f.from ? inWords(f.from) : ''} | ${cell(f.publisher)} | ${f.gesture} |`);
+			lines.push(`| [${cell(f.name)}](${f.page}) | ${cell(placesOf(f))} | ${cell(same(f.places.map((p) => p.old ?? f.old)))} | ${cell(news.length ? same(news) : 'yours to choose')} | ${[f.from && inWords(f.from), aroundOf(f)].filter(Boolean).join('; ')} | ${cell(f.publisher)} | ${f.gesture} |`);
 		}
+	} else if (isPartial) {
+		lines.push('Part of the facts could not be read today, and nothing is said of them. The reason is below.');
 	} else {
 		lines.push(`Nothing to tell: ${plural(filesRead, 'file')} read, no fact found that changed or ends in the next ${plural(within, 'day')}.`);
 	}

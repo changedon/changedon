@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mismatches, verifyIntegrity, withClientFacts } from './sync-release.mjs';
+import { mismatches, replaceClient, verifyIntegrity, withClientFacts } from './sync-release.mjs';
 
 const CLIENT = '# c\n\nLimit: 1000 calls per hour.\n\n| Tool | Returns |\n| --- | --- |\n| `a` | One |\n| `b` | Two |\n\nEnd\n';
 
@@ -44,4 +44,34 @@ test('the .mcp.json at the root names the remote server.json declares', () => {
 	const read = (f) => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
 	const remote = read('server.json').remotes.find((r) => r.type === 'streamable-http').url;
 	assert.deepEqual(read('.mcp.json'), { mcpServers: { changedon: { url: remote } } });
+});
+
+/** A package folder with one file outside the check and the given files in it. */
+function packaged(root, name, version, check) {
+	const folder = path.join(root, name);
+	fs.mkdirSync(path.join(folder, 'src/check'), { recursive: true });
+	fs.writeFileSync(path.join(folder, 'package.json'), version);
+	for (const [file, text] of Object.entries(check)) fs.writeFileSync(path.join(folder, 'src/check', file), text);
+	return folder;
+}
+
+function released({ here, previous, published }) {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'client-'));
+	packaged(root, 'client', 'old', here);
+	const ahead = replaceClient(root, { previous: packaged(root, 'previous', 'old', previous), published: packaged(root, 'published', 'new', published) });
+	const check = path.join(root, 'client/src/check');
+	return { ahead, version: fs.readFileSync(path.join(root, 'client/package.json'), 'utf8'), check: Object.fromEntries(fs.readdirSync(check).map((f) => [f, fs.readFileSync(path.join(check, f), 'utf8')])) };
+}
+
+test('a file of the check changed or added here since the last release stays, the others follow npm', () => {
+	const found = released({ here: { 'a.mjs': '2', 'b.mjs': '1', 'new.mjs': '1' }, previous: { 'a.mjs': '1', 'b.mjs': '1' }, published: { 'a.mjs': '1', 'b.mjs': '2' } });
+	assert.deepEqual(found, { ahead: ['a.mjs', 'new.mjs'], version: 'new', check: { 'a.mjs': '2', 'b.mjs': '2', 'new.mjs': '1' } });
+});
+
+test('a check not changed here follows npm, with the files npm adds and takes away', () => {
+	assert.deepEqual(released({ here: { 'a.mjs': '1', 'gone.mjs': '1' }, previous: { 'a.mjs': '1', 'gone.mjs': '1' }, published: { 'a.mjs': '2', 'added.mjs': '1' } }), { ahead: [], version: 'new', check: { 'a.mjs': '2', 'added.mjs': '1' } });
+});
+
+test('a file taken away here does not come back, one that npm has published too is no longer ahead', () => {
+	assert.deepEqual(released({ here: { 'a.mjs': '2' }, previous: { 'a.mjs': '1', 'old.mjs': '1' }, published: { 'a.mjs': '2', 'old.mjs': '1' } }), { ahead: ['old.mjs'], version: 'new', check: { 'a.mjs': '2' } });
 });
