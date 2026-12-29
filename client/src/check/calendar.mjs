@@ -117,6 +117,8 @@ export async function modelDates(today, options) {
 			}
 		}
 	}
+	// A new one that ends no later than the old one is no choice.
+	for (const element of models.values()) if (element.replacement === element.name || models.get(element.replacement)?.date <= element.date) element.replacement = null;
 	return models;
 }
 
