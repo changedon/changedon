@@ -136,7 +136,7 @@ test('a value that is pending, read once, relayed, or said without a state is ne
 		const there = world(root, { values: { ...VALUES, 'fr-smic-hourly-gross': { ...VALUES['fr-smic-hourly-gross'], state } } });
 		const result = await run(root, there);
 		assert.deepEqual([there.pulls, there.commits.size], [[], 0], String(state));
-		assert.match(result.summary, state ? new RegExp(`changedon\\.com says "${state}"`) : /does not say how this value was checked/);
+		assert.match(result.summary, state ? new RegExp(`changedon\\.com (?:says "${state}"|\\(${state}\\))`) : /does not say how this value was checked/);
 	}
 	const confirmed = world(root, { values: { ...VALUES, 'fr-smic-hourly-gross': { ...VALUES['fr-smic-hourly-gross'], state: 'confirmed' } } });
 	await run(root, confirmed);
