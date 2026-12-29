@@ -646,6 +646,21 @@ test('an open pull request that lacks a mark or conflicts is written again, and 
 	assert.equal(there.trees.length, 3, 'another target is left to who chose it');
 });
 
+test('a commit pushed while the action writes its own is kept', async (t) => {
+	const line = `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
+	const root = repository(t, { 'a.js': line });
+	const there = world(root);
+	await run(root, there);
+	commit(root, 'b.js', line);
+	const { fetch } = there;
+	const pushed = { ...there, fetch: async (url, options = {}) => {
+		if (options.method === 'POST' && url.endsWith('/git/commits')) there.branches.set(there.pulls[0].branch, 'hand');
+		return fetch(url, options);
+	} };
+	assert.match((await run(root, pushed)).summary, /holds other commits/);
+	assert.equal(there.branches.get(there.pulls[0].branch), 'hand');
+});
+
 test('a description saved by the editor of GitHub is followed, one without its table is left', async (t) => {
 	const line = `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
 	const root = repository(t, { 'a.js': line });

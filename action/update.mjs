@@ -115,11 +115,14 @@ async function refresh(pull, change, context) {
 	const { github, branch, today } = context;
 	const stale = await staleOf(pull, change, context);
 	if (!stale) return {};
-	const last = await github(`/git/ref/heads/${branch}`);
-	const own = last.object.sha;
-	if (!isOwn(pull, own, false)) return { aside: `#${pull.number} ${stale} and holds other commits: write it there by hand` };
+	const lastOf = async () => (await github(`/git/ref/heads/${branch}`)).object.sha;
+	const other = { aside: `#${pull.number} ${stale} and holds other commits: write it there by hand` };
+	const own = await lastOf();
+	if (!isOwn(pull, own, false)) return other;
 	if (!TABLE.test(pull.body)) return { aside: `#${pull.number} ${stale} and its table was taken out: write it there by hand` };
 	const commit = await commitOf(change, context);
+	// Writing the commit takes seconds: someone may have pushed meanwhile.
+	if ((await lastOf()) !== own) return other;
 	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
 	pull.body = pull.body.replace(TABLE, () => TABLE.exec(pullOf(change, today).body)[0]).replaceAll(`commit ${own} -->`, `commit ${commit.sha} -->`);
 	await github(`/pulls/${pull.number}`, { body: pull.body }, 'PATCH');

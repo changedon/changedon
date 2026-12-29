@@ -56,6 +56,7 @@ async function closeGone(existing, files, context, { github, wait }) {
 		await wait();
 		try {
 			await github(`/issues/${issue.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed', body: issue.body.replace('<!-- changedon:', '<!-- changedon-gone:') }) });
+			await wait();
 			await github(`/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body: 'Closed: the files read no longer hold it.' }) });
 			done.push(`closed: #${issue.number} ${issue.title}`);
 		} catch (error) {
