@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 <<<<<<< HEAD
-const KEEP = ['README', 'ai-crawlers', 'ai-models', 'brazilian-tax-amounts', 'central-bank-rates', 'german-tax-amounts', 'italian-tax-amounts', 'minimum-wage', 'public-holidays', 'uk-tax-amounts', 'us-tax-amounts', 'vat-rates'].map((page) => `docs/keep/${page}.md`);
+const KEEP = ['README', 'ai-crawlers', 'ai-models', 'central-bank-rates', 'minimum-wage', 'public-holidays', 'uk-tax-amounts', 'us-tax-amounts', 'vat-rates'].map((page) => `docs/keep/${page}.md`);
 export const DOCS = ['README.md', 'docs/action.md', 'docs/use-cases.md', 'docs/mcp.md', 'docs/api.md', 'docs/badge.md', 'docs/mark-a-value.md', 'docs/mark-a-list.md', 'docs/follow-a-register.md', 'docs/automatic-merge.md', 'docs/other-ci.md', ...KEEP];
 =======
-const KEEP = ['README', 'ai-crawlers', 'ai-models', 'brazilian-tax-amounts', 'central-bank-rates', 'german-tax-amounts', 'italian-tax-amounts', 'minimum-wage', 'public-holidays', 'us-tax-amounts', 'vat-rates'].map((page) => `docs/keep/${page}.md`);
+const KEEP = ['README', 'ai-crawlers', 'ai-models', 'central-bank-rates', 'minimum-wage', 'public-holidays', 'us-tax-amounts', 'vat-rates'].map((page) => `docs/keep/${page}.md`);
 export const DOCS = ['README.md', 'docs/action.md', 'docs/use-cases.md', 'docs/mcp.md', 'docs/coding-agents.md', 'docs/api.md', 'docs/badge.md', 'docs/mark-a-value.md', 'docs/mark-a-list.md', 'docs/follow-a-register.md', 'docs/automatic-merge.md', 'docs/other-ci.md', ...KEEP];
 >>>>>>> origin/main
 
