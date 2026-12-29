@@ -21,11 +21,11 @@ The mark goes in a comment, on the line of the value or alone on the line before
 
 | Reference | What is written |
 | --- | --- |
-| `gb-minimum-wage` | the value in force; `npx -y changedon check_reference_value reference="minimum wage"` finds the code |
+| `gb-minimum-wage` | the value in force |
 | `gb-minimum-wage:since` | the day it runs from |
 | `eu-jo-entrees-en-vigueur/32026R2694` | the day a published EU act enters into force, by its CELEX number: a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?source=eu-jo-entrees-en-vigueur), as `source/id` |
 
-A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch. In the version after 1.0.3, a pull request that conflicts with the default branch, or that lacks a mark added since, is written again under the same condition.
+A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch.
 
 The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32` becomes `1_041.59`. Nothing is written, and the job summary says why, when:
 
@@ -46,10 +46,14 @@ GitHub holds your workflows on a pull request opened with the default token unti
 
 It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](automatic-merge.md). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
 
-In the version after 1.0.3, a pull request also gives the value before and the next one when the publisher has dated it: `12.71` since 2026-04-01; before: `12.21`; next: `13.21` from 2027-04-01. It takes the label `changedon`, as the issues do: `is:open label:changedon user:<you>` in the search of GitHub lists all that is open in your repositories. For reviewers, GitHub reads your [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) file. With the default token, GitHub signs the commits.
-
-In the version after 1.0.3: right before it writes, the action asks for the value again, and writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
-
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
+
+## In the version after 1.0.3
+
+Not in the published version yet.
+
+- A pull request that conflicts with the default branch, or that lacks a mark added since, is written again, unless you added a commit to it.
+- A pull request also gives the value before and the next one when the publisher has dated it: `12.71` since 2026-04-01; before: `12.21`; next: `13.21` from 2027-04-01. It takes the label `changedon`, as the issues do: `is:open label:changedon user:<you>` in the search of GitHub lists all that is open in your repositories. For reviewers, GitHub reads your [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) file. With the default token, GitHub signs the commits.
+- Right before it writes, the action asks for the value again, and writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
 
 All the inputs, permissions and versions: [the action](action.md).

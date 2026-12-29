@@ -33,7 +33,7 @@ Each country of the EU has its reference, with its two-letter code first. The Un
 npx -y changedon check_reference_value reference=ro-vat-standard-rate
 ```
 
-Then add [the workflow](../action.md#the-workflow-with-pull-requests). A rate written `0.21` or `1.21` is left as it is, and the job summary says why: write `21` and divide in the code.
+Then add [the workflow](../action.md#the-workflow-with-pull-requests). The first time, tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General. A rate written `0.21` or `1.21` is left as it is, and the job summary says why: write `21` and divide in the code.
 
 ## What the action does not know
 

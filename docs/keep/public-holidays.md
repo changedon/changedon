@@ -22,7 +22,7 @@ const HOLIDAYS_FR_2027 = [
 ];
 ```
 
-For England and Wales: `public-holidays-england-and-wales/2027`. Then add [the workflow](../action.md#the-workflow-with-pull-requests). A pull request adds the day that is missing and takes out the one that is gone.
+For England and Wales: `public-holidays-england-and-wales/2027`. Then add [the workflow](../action.md#the-workflow-with-pull-requests). The first time, tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General. A pull request adds the day that is missing and takes out the one that is gone.
 
 Two countries have such a list today. For another one, [ask for it](https://github.com/changedon/changedon/issues/new/choose).
 

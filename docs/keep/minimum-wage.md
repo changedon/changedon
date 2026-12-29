@@ -20,7 +20,7 @@ const MIN_WAGE_GB_18_TO_20 = 10.85; // changedon: gb-minimum-wage-18-to-20
 const SMIC_HOURLY = 12.51; // changedon: fr-smic-hourly-gross
 ```
 
-Then add [the workflow](../action.md#the-workflow-with-pull-requests). When the rate changes, a pull request writes the new one. When the next rate is already published, as in the United Kingdom, the pull request is a draft until the day.
+Then add [the workflow](../action.md#the-workflow-with-pull-requests). The first time, tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General. When the rate changes, a pull request writes the new one. When the next rate is already published, as in the United Kingdom, the pull request is a draft until the day.
 
 The other references, by country:
 
@@ -28,7 +28,7 @@ The other references, by country:
 npx -y changedon check_reference_value reference="minimum wage"
 ```
 
-## Two values that stay to you
+## Two things you still handle yourself
 
 - **The day a rate starts.** Payroll for March still needs the rate of March after 1 April. If your code computes past periods, keep a dated table, and mark only its last line.
 - **A rounded or monthly amount.** The action does not turn an hourly rate into a monthly one. Compute it from the hourly rate, or mark it with its own reference, such as `fr-smic-monthly-net`.

@@ -13,7 +13,7 @@ User-agent: GPTBot
 Disallow: /
 ```
 
-Then add [the workflow](../action.md#the-workflow-with-pull-requests). The pull request adds the names that are missing, written as your lines are, and takes out those that left the list.
+Then add [the workflow](../action.md#the-workflow-with-pull-requests). The first time, tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General. The pull request adds the names that are missing, written as your lines are, and takes out those that left the list.
 
 **It is the whole list or nothing.** The list has over 200 names, search assistants among them. If you want to block some and let others in, do not mark it: choose your names by hand.
 

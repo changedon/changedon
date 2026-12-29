@@ -12,7 +12,7 @@ Read on 29 December 2026. The dates move: the lists above keep each version.
 
 ## Have them watched
 
-No mark is needed: the action knows the names of OpenAI, Claude and Gemini models. Add [the workflow with issues alone](../action.md#the-workflow). 180 days before the end, one issue gives the files, the lines, the day and the replacement when the publisher names one. It writes nothing in your code, because a new model has to be tried first.
+No mark is needed: the action knows the names of OpenAI and Claude models, and those of Gemini in a file that shows which Google service it calls. Add [the workflow with issues alone](../action.md#the-workflow). 180 days before the end, one issue gives the files, the lines, the day and the replacement when the publisher names one. It writes nothing in your code, because a new model has to be tried first.
 
 The next ends, soonest first:
 

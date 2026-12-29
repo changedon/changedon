@@ -17,7 +17,7 @@ ECB_DEPOSIT_SINCE = "2026-12-23"  # changedon: ecb-deposit-facility-rate:since
 BANK_RATE = 4  # changedon: gb-bank-rate
 ```
 
-Then add [the workflow](../action.md#the-workflow-with-pull-requests), every day rather than every week for a rate you show to readers: `cron: "40 9 * * *"`. A rate announced for a later day comes as a draft, ready on that day.
+Then add [the workflow](../action.md#the-workflow-with-pull-requests), every day rather than every week for a rate you show to readers: `cron: "40 9 * * *"`. A rate announced for a later day comes as a draft, ready on that day. The first time, tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General.
 
 ```sh
 npx -y changedon check_reference_value reference=ecb-deposit-facility-rate
