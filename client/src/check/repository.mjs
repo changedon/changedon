@@ -26,13 +26,11 @@ export async function readMarked(files, { fetch: send, now, userAgent }) {
 	return { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right, unread: values.unread + lists.unread, reader };
 }
 
-/** The facts known by their name: the findings within the days asked, those further ahead, what is left aside, and `unused`, the dated ones no file read holds. */
+/** The facts known by their name: the findings within the days asked, those further ahead, and what is left aside. */
 export async function readNamed(files, within, { fetch: send, now, userAgent }) {
 	const today = now.toISOString().slice(0, 10);
-	const { found, aside, dated } = await datedUses(files, today, { fetch: send, userAgent });
-	const held = new Set([...found, ...aside].map(({ key }) => key));
+	const { found, aside } = await datedUses(files, today, { fetch: send, userAgent });
 	return {
-		unused: new Set([...dated].filter((key) => !held.has(key))),
 		findings: found.filter((use) => use.days <= within).map(findingOf),
 		far: found.filter((use) => use.days > within).map(findingOf),
 		aside: aside.filter((a) => daysTo(a.date, today) <= within).map(({ id, path, line, reason }) => ({ fact: id, path, line, reason }))

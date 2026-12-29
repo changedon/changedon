@@ -1,6 +1,5 @@
 // Tells which AI models, runtimes, images, databases and frameworks the files use have an end date, or cost more.
 import { modelDates, rangeDates, runtimeDates } from './calendar.mjs';
-import { cataloguesIn } from './catalogues.mjs';
 import { ISSUE } from './finding.mjs';
 import { frameworksIn } from './frameworks.mjs';
 import { imagesIn } from './images.mjs';
@@ -11,34 +10,30 @@ const DAY_MS = 86_400_000;
 
 export const daysTo = (date, today) => Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
 
-/** What the files use that has a date, soonest first, what was left aside with the reason, and `dated`, the key of all that has a date in the lists read. */
+/** What the files use that has a date, soonest first, and what was left aside with the reason. */
 export async function datedUses(files, today, options) {
 	const models = await modelDates(today, options);
 	const prices = await priceRises(today, options);
 	const uses = [];
 	const aside = [];
-	const dated = new Set([...models.values()].map((element) => element.key));
 	const runtimes = [];
 	const ranges = [];
-	const catalogues = cataloguesIn(files.map((file) => file.path), models);
 	for (const { path: file, text } of files) {
-		const read = modelsIn(file, text, models, catalogues);
+		const read = modelsIn(file, text, models);
 		uses.push(...read.used.map(({ element, line }) => ({ element, path: file, line })));
-		uses.push(...modelsIn(file, text, prices, catalogues).used.map(({ element, line }) => ({ element, path: file, line })));
-		aside.push(...read.aside.map(({ id, element, reason, line }) => ({ id, key: element.key, date: element.date, path: file, line, reason })));
+		uses.push(...modelsIn(file, text, prices).used.map(({ element, line }) => ({ element, path: file, line })));
+		aside.push(...read.aside.map(({ id, element, reason, line }) => ({ id, date: element.date, path: file, line, reason })));
 		runtimes.push(...runtimesIn(file, text));
 		ranges.push(...imagesIn(file, text), ...frameworksIn(file, text));
 	}
 	for (const product of new Set(runtimes.map((r) => r.product))) {
 		const dates = await runtimeDates(product, options);
-		for (const { key } of dates.values()) dated.add(key);
 		for (const { cycle, path: file, line } of runtimes.filter((r) => r.product === product)) {
 			if (dates.has(cycle)) uses.push({ element: dates.get(cycle), path: file, line });
 		}
 	}
 	for (const product of new Set(ranges.map((r) => r.product))) {
 		const elementOf = await rangeDates(product, options);
-		for (const key of elementOf.dated) dated.add(key);
 		for (const { range, path: file, line } of ranges.filter((r) => r.product === product)) {
 			const element = elementOf(range, today);
 			if (element) uses.push({ element, path: file, line });
@@ -49,7 +44,7 @@ export async function datedUses(files, today, options) {
 		if (!found.has(element.key)) found.set(element.key, { ...element, days: daysTo(element.date, today), places: [] });
 		found.get(element.key).places.push({ path: file, line });
 	}
-	return { found: [...found.values()].sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key)), aside, dated };
+	return { found: [...found.values()].sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key)), aside };
 }
 
 /** The finding of one use: what the code names ends that day, or costs more since. Someone has to choose. */
