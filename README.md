@@ -51,7 +51,7 @@ The answer on 22 December 2026, shortened (`believed` is the value you gave):
 
 ## GitHub action
 
-It checks the code of your repository.
+It checks the official numbers, AI models and software versions written in your code. To follow a register, use the RSS feed or the email above.
 
 **1.** Add file > Create new file, name it `.github/workflows/public-facts.yml`, paste this and commit:
 
@@ -77,19 +77,19 @@ jobs:
 
 **2.** In Settings > Actions > General, tick "Allow GitHub Actions to create and approve pull requests".
 
-**3.** <a id="mark-a-fact"></a>Mark each official number in a comment on its line. A number without a mark is not checked. Here the National Living Wage, the adult rate in the United Kingdom:
+**3.** <a id="mark-a-fact"></a>If your code holds official numbers, mark each one in a comment on its line: a number without a mark is not checked. Here the National Living Wage, the adult rate in the United Kingdom:
 
 ```js
 const MIN_WAGE = 12.71; // changedon: gb-minimum-wage
 ```
 
-The names to write: [minimum wages](https://changedon.com/api/v1/check_reference_value?reference=minimum%20wage), [everything else](docs/action.md#mark-a-fact). AI models and software versions need no mark: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow.
+The other rates, by age and for apprentices, are in [the list of minimum wages](https://changedon.com/api/v1/check_reference_value?reference=minimum%20wage). For any other number and other kinds of files: [how to mark](docs/action.md#mark-a-fact). AI models and software versions need no mark: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow.
 
 **4.** Actions tab, `public-facts.yml`, "Run workflow". It then runs every Monday at 09:40 UTC, and opens:
 
-- **An issue** 180 days before the end of a model or a version, with the file, the line and the replacement when the publisher names one ([example](https://github.com/changedon/model-retirement-alert/issues/2)).
-- **A pull request** when a marked number is no longer the right one, or as a draft when the next value is announced, until the day it takes effect ([example](https://github.com/changedon/marked-value-update/pull/2)). You merge it.
-- **Nothing** when all is right: the page of the run says "Nothing to tell". A name it does not know is told there too.
+- **An issue** 180 days before the end of a model or a version, or at once when it is closer or past: file, line, day, and the replacement when the publisher names one ([example](https://github.com/changedon/model-retirement-alert/issues/2)).
+- **A pull request** that corrects a marked number. When the next value is announced early, it is a draft, `12.71` to `13.21`, which becomes ready to merge on the day the value takes effect ([example](https://github.com/changedon/marked-value-update/pull/2)). You merge it.
+- **Nothing** when all is right: the page of the run says "Nothing to tell". The same fact is never opened twice. A mistake in the name of a mark is written on the page of the run.
 
 The write permission on `contents` serves to create the branch of a pull request. To have issues alone, take [the workflow without it](docs/action.md#the-workflow). Your code stays on GitHub: the action sends changedon.com the names to look up, such as `gb-minimum-wage`, [never a file, a path or a number of yours](docs/action.md#what-leaves-the-runner).
 
