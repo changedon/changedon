@@ -2,7 +2,7 @@
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { trackedFiles } from '../client/src/check/files.mjs';
+import { trackedFiles, trackedNames } from '../client/src/check/files.mjs';
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
@@ -127,10 +127,11 @@ function filesOf(root, ignore, isWanted) {
 }
 
 /** Opens the issues of the facts known by their name; with nothing near, a token that cannot read the issues is no failure. */
-async function openNamed({ findings, far, isRead }, inputs, vars, { github: ask, today, wait }) {
-	if (!inputs.issue || !isRead) return [];
+async function openNamed({ findings, far, unused }, files, inputs, vars, { github: ask, today, wait }) {
+	if (!inputs.issue || !unused) return [];
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '' };
-	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], today, context, { github: ask, label: LABEL, wait });
+	const seen = { unused, read: new Set(files.map((file) => file.path)), tracked: new Set(trackedNames(inputs.root)) };
+	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], seen, today, context, { github: ask, label: LABEL, wait });
 	return findings.length ? tell() : tell().catch(() => []);
 }
 
@@ -146,12 +147,12 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const marked = await tellMarked(read, markable, root, inputs, { ...options, wait });
 	const errors = [...marked.errors];
 	const unread = read.unread ? [unreadOf(read)] : [];
-	const named = await readNamed(files, within, options).then((facts) => ({ ...facts, isRead: files.length > 0 })).catch((error) => {
+	const named = await readNamed(files, within, options).catch((error) => {
 		unread.push(`models and versions not read: ${error.message}`);
-		return { findings: [], far: [], aside: [], isRead: false };
+		return { findings: [], far: [], aside: [] };
 	});
 	const ask = (path, request) => github(inputs, path, { fetch: send, ...request });
-	const opened = await openNamed(named, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
+	const opened = await openNamed(named, files, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
 		errors.push(error.message);
 		return [];
 	});
