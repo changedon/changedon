@@ -17,6 +17,9 @@ const ANSWER_MAX_MS = 30_000;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** One list that gives nothing today: the others can still be read. A limit reached or a server that is down is not this error. */
+export class ListUnread extends Error {}
+
 /** One answer of the API. Too many calls at once from an address range is waited out; the hourly limit is not. */
 export async function ask(path, params, { fetch: send, userAgent, wait = pause }) {
 	for (let tries = 1; ; tries += 1) {
@@ -24,7 +27,10 @@ export async function ask(path, params, { fetch: send, userAgent, wait = pause }
 		const answer = await response.json().catch(() => ({}));
 		if (response.ok && !answer.error && answer.result) return answer.result;
 		const seconds = Number(/(?:retry|again) in (\d+) seconds?/i.exec(answer.error ?? '')?.[1] ?? Infinity);
-		if (response.status !== 429 || seconds > LONGEST_WAIT_S || tries === TRIES_MAX) throw new Error([params.source ?? params.topic, answer.error ?? `HTTP ${response.status}`].filter(Boolean).join(': '));
+		if (response.status !== 429 || seconds > LONGEST_WAIT_S || tries === TRIES_MAX) {
+			const Kind = response.status !== 429 && response.status < 500 ? ListUnread : Error;
+			throw new Kind([params.source ?? params.topic, answer.error ?? `HTTP ${response.status}`].filter(Boolean).join(': '));
+		}
 		await wait((seconds + tries) * 1000);
 	}
 }
@@ -40,7 +46,7 @@ export async function rowsOf(source, options, filter = {}) {
 	let proof = null;
 	while (offset !== null) {
 		const page = await ask('get_source_rows', { source, limit: 100, offset, ...filter }, options);
-		if (!page.readable || !page.columns?.length) throw new Error(`${source}: its rows cannot be read today`);
+		if (!page.readable || !page.columns?.length) throw new ListUnread(`${source}: its rows cannot be read today`);
 		const read = page.rows.map((row) => Object.fromEntries(page.columns.map((column, i) => [column, row[i] ?? ''])));
 		for (const { row, column, ...period } of page.date_precisions ?? []) if (read[row]) read[row][PERIODS] = { ...read[row][PERIODS], [column]: period };
 		rows.push(...read);
@@ -178,7 +184,7 @@ async function cloudDates({ name, source, publisher, kind, relay }, options) {
 	}
 	if (source) {
 		const readable = ({ sources_not_read: missing }) => {
-			if (missing?.length) throw new Error(`${source}: its dates cannot be read today`);
+			if (missing?.length) throw new ListUnread(`${source}: its dates cannot be read today`);
 		};
 		for (const dated of await scheduledOf({ source, kind, from: FIRST_DAY }, options, readable)) add(source, dated.id, publisher, writtenDate(dated), null);
 	}

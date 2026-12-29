@@ -26,12 +26,13 @@ export async function readMarked(files, { fetch: send, now, userAgent }) {
 	return { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right, unread: values.unread + lists.unread, reader };
 }
 
-/** The facts known by their name: the findings within the days asked, those further ahead, what is left aside, and `unused`, the dated ones no file read holds. */
+/** The facts known by their name: the findings within the days asked, those further ahead, what is left aside, `unused`, the dated ones no file read holds, and `unread`, the lists of versions that could not be read. */
 export async function readNamed(files, within, { fetch: send, now, userAgent }) {
 	const today = now.toISOString().slice(0, 10);
-	const { found, aside, dated } = await datedUses(files, today, { fetch: send, userAgent });
+	const { found, aside, dated, unread } = await datedUses(files, today, { fetch: send, userAgent });
 	const held = new Set([...found, ...aside].map(({ key }) => key));
 	return {
+		unread,
 		unused: new Set([...dated].filter((key) => !held.has(key))),
 		findings: found.filter((use) => use.days <= within).map(findingOf),
 		far: found.filter((use) => use.days > within).map(findingOf),
@@ -54,8 +55,9 @@ export async function readRepository({ root, within = WITHIN_DEFAULT, ignore = [
 	const errors = [];
 	const facts = await readNamed(named, within, options).catch((error) => {
 		errors.push(`models and versions not read: ${error.message}`);
-		return { findings: [], far: [], aside: [] };
+		return { findings: [], far: [], aside: [], unread: [] };
 	});
+	errors.push(...facts.unread);
 	if (marked.unread) errors.push(unreadOf(marked));
 	return { marked, named: facts, files: markable, filesRead: named.length, within, errors };
 }

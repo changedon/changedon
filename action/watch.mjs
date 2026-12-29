@@ -154,8 +154,9 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const unread = read.unread ? [unreadOf(read)] : [];
 	const named = await readNamed(files, within, options).catch((error) => {
 		unread.push(`models and versions not read: ${error.message}`);
-		return { findings: [], far: [], aside: [] };
+		return { findings: [], far: [], aside: [], unread: [] };
 	});
+	unread.push(...named.unread);
 	const ask = (path, request) => github(inputs, path, { fetch: send, ...request });
 	const opened = await openNamed(named, files, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
 		errors.push(error.message);
