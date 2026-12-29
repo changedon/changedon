@@ -243,6 +243,7 @@ None is required.
 | `automerge-max-gap` | `20` | Widest gap with the old value, in percent, 0 to 100. |
 | `fail-on-change` | `false` | Fails the job when there is something to tell. |
 | `fail-on-error` | `false` | Fails the job when changedon.com could not be read. |
+| `attribution` | `true` | `false` removes the last line of the issues and pull requests, which names the action and links to it. |
 | `token` | the token of the job | Opens the issues and the pull requests. |
 | `source` | | Registers to follow instead of the facts of your repository, 10 at most. See [Follow a whole register](#follow-a-whole-register). |
 | `days` | `1` | With `source`: how many days back to look, 1 to 30. |

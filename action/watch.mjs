@@ -6,6 +6,7 @@ import { headOf, trackedFiles, trackedNames } from '../client/src/check/files.mj
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
+import { signed } from './attribution.mjs';
 import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { everyIssue, tellUses } from './issues.mjs';
 import { tellMarked } from './update.mjs';
@@ -57,6 +58,7 @@ export function readInputs(vars) {
 		automerge,
 		automergeDays: wholeBetween('automerge-days', vars.INPUT_AUTOMERGE_DAYS, [1, 30], DAYS_DEFAULT),
 		maxGap: wholeBetween('automerge-max-gap', vars.INPUT_AUTOMERGE_MAX_GAP, [0, 100], GAP_DEFAULT),
+		attribution: isOn('attribution', vars.INPUT_ATTRIBUTION),
 		token: vars.INPUT_TOKEN ?? '',
 		failOnChange: isOn('fail-on-change', vars.INPUT_FAIL_ON_CHANGE),
 		failOnError: isOn('fail-on-error', vars.INPUT_FAIL_ON_ERROR),
@@ -101,7 +103,7 @@ export async function openIssues(inputs, changes, { fetch: send = fetch, wait = 
 	const listed = await everyIssue((path) => github(inputs, path, { fetch: send }), LABEL);
 	const existing = new Set(listed.map((issue) => issue.title));
 	const opened = [];
-	for (const issue of changes.map(issueOf).filter((i) => !existing.has(i.title))) {
+	for (const issue of changes.map((change) => signed(issueOf(change), inputs)).filter((i) => !existing.has(i.title))) {
 		if (opened.length) await wait(PAUSE_MS);
 		await github(inputs, '/issues', { fetch: send, method: 'POST', body: JSON.stringify(issue) });
 		opened.push(`opened: ${issue.title}`);
@@ -129,7 +131,7 @@ function filesOf(root, ignore, isWanted) {
 /** Opens the issues of the facts known by their name; with nothing near, a token that cannot read the issues is no failure. */
 async function openNamed({ findings, far, unused }, files, inputs, vars, { github: ask, today, wait }) {
 	if (!inputs.issue || !unused) return [];
-	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '' };
+	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '', attribution: inputs.attribution };
 	const seen = { unused, texts: new Map(files.map((file) => [file.path, file.text])), tracked: new Set(trackedNames(inputs.root)), head: headOf(inputs.root) };
 	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], seen, today, context, { github: ask, label: LABEL, wait });
 	return findings.length ? tell() : tell().catch(() => []);
