@@ -1,0 +1,21 @@
+{
+  "name": "changedon",
+  "displayName": "ChangedOn",
+  "version": "1.2.17",
+  "description": "Daily change history of public registers (SEC, FDA, ESMA, AMF and more): what changed, on which day.",
+  "author": {
+    "name": "ChangedOn",
+    "url": "https://changedon.com"
+  },
+  "homepage": "https://changedon.com",
+  "repository": "https://github.com/changedon/changedon",
+  "license": "MIT",
+  "logo": "plugin/.claude-plugin/icon.png",
+  "keywords": [
+    "mcp",
+    "public-registers",
+    "open-data",
+    "regulation",
+    "change-history"
+  ]
+}
