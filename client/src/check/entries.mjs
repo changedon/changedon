@@ -54,11 +54,11 @@ const opens = { '(': ')', '[': ']', '{': '}' };
 const closes = new Set(Object.values(opens));
 
 function describes({ kind, callee, said }) {
+	if (kind === '[' || (kind === '(' && !DESCRIBING.test(callee))) return false;
 	const own = said.join('');
 	if (CALLED.test(own)) return false;
 	const numbers = new Set();
 	let isPriced = false;
-	if (kind === '[' || (kind === '(' && !DESCRIBING.test(callee))) return false;
 	for (const [, key, sign, value] of own.matchAll(KEY)) {
 		if (sign === '=' && kind === '{') continue;
 		if (/\d/.test(value)) numbers.add(key.toLowerCase());
