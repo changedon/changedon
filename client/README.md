@@ -80,11 +80,19 @@ Reads the tracked files of the git repository you are in and tells which public 
 
 Without the last two options the exit code is 0, also when changedon.com does not answer: a warning goes to the standard error. A wrong option, or a folder that is not a git repository, gives 2.
 
+`--format json` prints one object, the same from one version to the next as long as `format` is 1: `findings` (each with `fact`, `name`, `publisher`, `ends`, `old`, `new`, `from`, `announced`, `days`, `page`, `proof`, `gesture`, `places`, `title`, `body`), `aside` (left as it is, with the `reason`), `right` (marked values up to date), `filesRead`, `within` and `errors` (what could not be read: when it is not empty, no finding does not mean that all is right). A key may be added. [For coding agents](https://github.com/changedon/changedon/blob/main/docs/coding-agents.md).
+
+| Exit code | Of `check` | Of a tool |
+| --- | --- | --- |
+| 0 | It ran | The answer is on the standard output |
+| 1 | `--fail-on-finding` or `--fail-on-error` asked for it | No answer: the reason is on the standard error |
+| 2 | Wrong option, or no git repository | Unknown command |
+
 A tracked file over 1 MB is not read.
 
 Nothing is written in the repository and no code hosting platform is called. What leaves your machine is a list of requests to `https://changedon.com/api/v1/`: the names of public lists, among them one per product found (`fin-support-django` when a manifest names Django), and the references you wrote in your marks. Never a file, a path, a line, the value you hold or the name of the repository. As with any request, the server sees your IP address.
 
-How to mark a value: https://github.com/changedon/changedon#mark-a-fact
+How to mark a value: https://github.com/changedon/changedon/blob/main/docs/action.md#mark-a-fact
 
 In a GitLab CI/CD job, `changedon gitlab` does the same reading, writes a Code Quality report with `--report <file>`, and opens issues (`--issues`) and merge requests (`--merge-requests`) with the token in `CHANGEDON_GITLAB_TOKEN`: `npx changedon gitlab --help`.
 
