@@ -1,0 +1,12 @@
+{
+  "name": "changedon",
+  "description": "Official values in code: read the one in force, mark it, check a repository",
+  "owner": { "name": "ChangedOn" },
+  "plugins": [
+    {
+      "name": "changedon",
+      "source": "./plugin",
+      "description": "Checks an official value (minimum wage, tax rate, central bank rate, AI model, runtime version) at changedon.com before it is written in code"
+    }
+  ]
+}

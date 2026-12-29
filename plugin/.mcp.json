@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "changedon": { "type": "http", "url": "https://changedon.com/mcp" }
+  }
+}

@@ -1,5 +1,6 @@
 // Opens one issue for each fact that needs someone to choose, and follows the day when its publisher moves it.
 import { signed } from './attribution.mjs';
+import { stepsOf } from './steps.mjs';
 import { code, told } from '../client/src/check/finding.mjs';
 import { whenOf } from '../client/src/check/period.mjs';
 import { markOf, toldWhen, whenMark } from '../client/src/check/telling.mjs';
@@ -8,7 +9,7 @@ import { markOf, toldWhen, whenMark } from '../client/src/check/telling.mjs';
 export function issueOf(finding, today, { server, repository, sha, attribution }) {
 	const address = (file) => file.split('/').map((part) => encodeURIComponent(part).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)).join('/');
 	const link = ({ path: file, line }) => (sha ? `[${code(`${file}:${line}`)}](${server}/${repository}/blob/${sha}/${address(file)}#L${line})` : code(`${file}:${line}`));
-	return signed(told(finding, today, { link, after: ['', markOf(finding.fact), ...(finding.ends ? [whenMark(finding)] : [])] }), { attribution });
+	return signed(told(finding, today, { link, after: [...stepsOf(finding), '', markOf(finding.fact), ...(finding.ends ? [whenMark(finding)] : [])] }), { attribution });
 }
 
 /** Every issue of a label, open or closed. */

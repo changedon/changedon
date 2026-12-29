@@ -5,7 +5,7 @@ import { setTimeout } from 'node:timers/promises';
 import { blocks, DOCS, read, ROOT } from './docs.mjs';
 
 /** Commands that set up another program rather than ask changedon.com something. */
-const SETUP = /^(?:claude |pip install )/;
+const SETUP = /^(?:claude |\/plugin |pip install )/;
 
 const commands = DOCS.flatMap((file) => {
 	const shell = blocks(read(file), 'sh').flatMap((b) => b.trim().split('\n'));

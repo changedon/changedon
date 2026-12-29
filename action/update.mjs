@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { signed } from './attribution.mjs';
 import { automerge, memoryOf, OTHER_COMMITS, readingsOf, STATE_PAUSE_MS, STATE_TRIES, withSection } from './automerge.mjs';
 import { doubtOf } from './confirm.mjs';
+import { proofOf } from './steps.mjs';
 import { safeGit } from '../client/src/check/files.mjs';
 import { code, WRITTEN_MAX, told } from '../client/src/check/finding.mjs';
 import { edited } from '../client/src/check/marked.mjs';
@@ -22,7 +23,7 @@ const reportOf = (change) => `https://github.com/changedon/changedon/issues/new?
 
 /** The pull request of one change; an announced one says that it waits, and the day stays readable for the next run. */
 export function pullOf(change, today, { attribution } = {}) {
-	return signed(told(change, today, { after: ['', `Is this value wrong? [Report it](${reportOf(change)}).`, ...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] }), { attribution });
+	return signed(told(change, today, { after: [...proofOf(change), '', `Is this value wrong? [Report it](${reportOf(change)}).`, ...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] }), { attribution });
 }
 
 const gitIn = (root) => (...args) => execFileSync('git', [...safeGit(root), ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
