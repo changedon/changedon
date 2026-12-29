@@ -7,6 +7,9 @@ One page per value: when it changes, how to have [the action](../action.md) watc
 | [Minimum wage](minimum-wage.md) | France, 1 December 2026: EUR 12.51 an hour, before EUR 12.31 |
 | [US tax amounts](us-tax-amounts.md) | 1 January 2026: standard deduction of USD 16,100, before USD 15,750 |
 | [UK tax amounts](uk-tax-amounts.md) | 6 April 2025: employer National Insurance of 15 %, before 13.8 % |
+| [German tax amounts](german-tax-amounts.md) | 1 January 2026: minimum wage of EUR 13.90 an hour, before EUR 12.82 |
+| [Italian tax amounts](italian-tax-amounts.md) | 1 January 2026: legal interest of 1.6 %, before 2 % |
+| [Brazilian tax amounts](brazilian-tax-amounts.md) | 1 January 2026: minimum wage of BRL 1,621 a month, before BRL 1,518 |
 | [VAT rates](vat-rates.md) | Romania, 1 August 2025: 21 %, before 19 % |
 | [Central bank rates](central-bank-rates.md) | ECB deposit rate, 23 December 2026: 2.75 %, before 2.5 % |
 | [Public holidays](public-holidays.md) | England and Wales, one-off holiday of 8 May 2023 |
