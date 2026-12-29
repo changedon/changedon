@@ -70,7 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: changedon/changedon@v1.0.3
+      - uses: changedon/changedon@v1.0.4
         with:
           pull-request: true
 ```
