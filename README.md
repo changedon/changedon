@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-ChangedOn reads public registers and official values each day, week or month, and tells what changed, on which day, and what was there before. Its GitHub action tells you when one of these values, copied in your code, is no longer the right one.
+ChangedOn reads public registers and official values each day, week or month, and tells what changed, on which day, and what was there before. Its [GitHub action](#github-action) warns you when your code still holds the old value, or names an AI model or a software version near its end.
 
 | Day | Register | What changed |
 | --- | --- | --- |
@@ -14,26 +14,28 @@ ChangedOn reads public registers and official values each day, week or month, an
 | 11 December 2026 | [FDA drug shortages](https://changedon.com/sante-fda-penuries/2026-12-11/) | Doxercalciferol injections of Sanofi-Aventis removed |
 | 1 December 2026 | [French minimum wage](https://changedon.com/fr-insee-smic-horaire-brut/) | EUR 12.51 an hour, before EUR 12.31 |
 
-It keeps each version of more than 4,000 lists: licences, recalls, medicine shortages, new laws, interest rates, minimum wages, retirement dates of AI models. Each version has a proof page, with the day it was read and the fingerprint (SHA-256) of the file. Reading needs no key and no account, within [these limits](docs/api.md#limits).
+It keeps each version of more than 4,000 lists: licences, recalls, medicine shortages, new laws, interest rates, minimum wages, retirement dates of AI models. Each version has a proof page: the day it was read, and the SHA-256 of the file. Reading is free within [these limits](docs/api.md#limits), with no key and no account.
+
+- **Follow a list**: find it among the [lists kept](https://changedon.com/sources/), its page has an RSS feed of its changes.
+- **Follow a company, a word or an identifier** by email: [changedon.com/alerts](https://changedon.com/alerts/).
+- **Check your code**: the [GitHub action](#github-action) below.
 
 [![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
 [![PyPI](https://img.shields.io/pypi/v/changedon)](https://pypi.org/project/changedon/)
 [![check](https://github.com/changedon/changedon/actions/workflows/check.yml/badge.svg)](https://github.com/changedon/changedon/actions/workflows/check.yml)
 [![licence](https://img.shields.io/github/license/changedon/changedon)](LICENSE)
 
-[Website](https://changedon.com) | [Lists kept](https://changedon.com/sources/) | [Status](https://changedon.com/status/) | [Who publishes it](https://changedon.com/about/)
-
-To be told by email when a company, a word or an identifier appears in a change: [changedon.com/alerts](https://changedon.com/alerts/).
+[Website](https://changedon.com) | [Status](https://changedon.com/status/) | [Who publishes it](https://changedon.com/about/)
 
 ## Try it
 
-Is the deposit rate of the European Central Bank still 4 %?
+Is the deposit rate of the European Central Bank still 4 %? In a terminal, with Node.js 18 or later:
 
 ```sh
 npx -y changedon check_reference_value reference=ecb-deposit-facility-rate value=4.00
 ```
 
-The answer on 22 December 2026, shortened:
+The answer on 22 December 2026, shortened (`believed` is the value you gave):
 
 ```json
 {
@@ -42,14 +44,11 @@ The answer on 22 December 2026, shortened:
   "value": "2.5",
   "since": "2026-09-16",
   "next": { "value": "2.75", "from": "2026-12-23" },
-  "believed": { "value": "4", "matches": false },
-  "proof": { "sha256": "ec9286fa80ceb245d5e96967d28549c58fe3865b7153d97e1e0fcb672b06bcbf" }
+  "believed": { "value": "4", "matches": false }
 }
 ```
 
 ## GitHub action
-
-It looks in your repository for AI models, software versions and official values, and tells you when the publisher changes one or announces its end.
 
 Create the file `.github/workflows/public-facts.yml` with this text and commit it:
 
@@ -59,8 +58,9 @@ on:
     - cron: "40 9 * * 1"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: read # write, for pull requests
   issues: write
+  # pull-requests: write
 concurrency: public-facts
 jobs:
   public-facts:
@@ -68,15 +68,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: changedon/changedon@v1.0.3
+        # with:
+        #   pull-request: true
 ```
 
-It runs every Monday at 09:40 UTC, or when you start it from the Actions tab.
+It runs every Monday at 09:40 UTC. To try it now: Actions tab, `public-facts.yml`, "Run workflow". The summary of the run lists what it found, or says "Nothing to tell" with the number of files read.
 
-- **AI models and versions** need nothing more: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow. An issue opens 180 days before the end ([example](https://github.com/changedon/model-retirement-alert/issues/2)).
-- **A number needs a mark** <a id="mark-a-fact"></a>in a comment: `const MIN_WAGE = 12.71; // changedon: gb-minimum-wage`. The correction goes to the summary of the run, or to a pull request ([example](https://github.com/changedon/marked-value-update/pull/2)) once you [turn them on](docs/action.md#mark-a-fact). To find the name to write: `npx -y changedon check_reference_value reference="minimum wage"`.
-- **Nothing to tell, nothing opened.** Your files are read on the runner: no code, path or value is sent to changedon.com, only [the names of the lists and marks to look up](docs/action.md#what-leaves-the-runner).
+- **AI models and versions** are recognised by their name: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow. An issue opens 180 days before the end ([example](https://github.com/changedon/model-retirement-alert/issues/2)).
+- **A number needs a mark** <a id="mark-a-fact"></a>in a comment: `const MIN_WAGE = 12.71; // changedon: gb-minimum-wage`, the adult rate. This command gives the names to write: `npx -y changedon check_reference_value reference="minimum wage"`.
+- **The new value of a number** is shown in the summary of the run. To receive it as a pull request, as soon as it is announced ([example](https://github.com/changedon/marked-value-update/pull/2)): in the file above, put `contents` to `write` and remove `#` and the space after it on the three other lines, then tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General.
 
-[All it recognises, inputs, permissions, automatic merge](docs/action.md). The same check runs [on Jenkins, on GitLab (a trial version) and from the command line](docs/action.md#anywhere-else).
+Your code stays on GitHub: changedon.com receives the names of the lists and marks to look up, [never a file, a path or a value](docs/action.md#what-leaves-the-runner).
+
+[All it recognises, inputs, permissions, automatic merge](docs/action.md). The same check runs [on Jenkins, from the command line, and on GitLab where no version is released yet](docs/action.md#anywhere-else).
 
 ## Use cases
 
