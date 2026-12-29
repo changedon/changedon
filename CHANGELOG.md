@@ -23,6 +23,8 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 ### Fixed
 
 - A model named in an `examples` folder, or inside a comment of several lines, is no longer told.
+- A table of models, constants that only name them, an entry with a price or a size, and a catalogue with one file per model are no longer told as calls.
+- A Gemini model gets the date of the platform named beside it, not of one named elsewhere in the file. Google AI Studio is the Gemini API.
 
 ## 1.0.4 - 2026-12-29
 
