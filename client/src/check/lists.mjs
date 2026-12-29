@@ -8,13 +8,15 @@ const column = (name) => (rows) => rows.map((row) => row[name]).filter(Boolean);
 const ranges = (...names) => (rows) => rows.map((row) => names.map((name) => row[name]).find(Boolean)).filter(Boolean);
 const days = (keep = () => true) => (rows, year) => rows.filter((row) => keep(row) && row.date.startsWith(`${year}-`)).map((row) => row.date);
 
-/** The lists that can be marked: those whose licence lets their items out. A "rates" list gives a number per code. */
+/** The lists that can be marked: those whose licence lets their items out. A "rates" list gives a number per code; a "partial" one is chosen by its owner, so nothing is ever added to it. */
 const LISTS = {
 	'ai-robots': { source: 'ia-robots-liste', name: 'AI crawlers and agents', publisher: 'ai.robots.txt', items: (rows) => column('key')(rows).filter((key) => !key.startsWith('__')), shape: '[\\w][\\w ./-]*?' },
 	'googlebot-ip-ranges': { source: 'google-googlebot-plages-ip', name: 'Googlebot IP ranges', publisher: 'Google', items: ranges('ipv4Prefix', 'ipv6Prefix'), families: true, shape: '[\\da-fA-F:.]+/\\d+', isBare: true },
 	'top-level-domains': { source: 'iana-domaines-premier-niveau', name: 'Top-level domains', publisher: 'IANA', items: column('tld'), shape: '[A-Za-z\\d-]+' },
 	'public-holidays-fr': { source: 'fr-jours-feries', name: 'Public holidays in metropolitan France', publisher: 'Etalab', items: days(), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
 	'public-holidays-england-and-wales': { source: 'uk-jours-feries', name: 'Bank holidays in England and Wales', publisher: 'GOV.UK', items: days((row) => row.division === 'england-and-wales'), shape: '\\d{4}-\\d{2}-\\d{2}', yearly: true },
+	// OP_ opens the codes the Office keeps for itself (OP_DATPRO, provisional data). A last day to come is still a day of use.
+	currencies: { source: 'eu-op-monnaies-codes', name: 'Currency codes in use', publisher: 'Publications Office of the European Union', items: (rows, year, today) => rows.filter((row) => !/^OP_/.test(row.code) && !(row.end_use && row.end_use < today)).map((row) => row.code), shape: '[A-Z]{3}', partial: true },
 	'eu-standard-vat-rates': { source: 'ue-taux-tva-27-pays', name: 'Standard VAT rates of the EU', publisher: 'European Commission', rates: (rows) => new Map(rows.map((row) => [row['Country code'], row['Standard rate']])), shape: '[A-Z]{2}' }
 };
 const SAME_CODE = { GR: 'EL' };
@@ -107,7 +109,7 @@ export function judgeList(lines, officials, list) {
 	const removed = present.filter((item) => !wanted.has(item.toLowerCase()));
 	const kept = present.filter((item) => wanted.has(item.toLowerCase()));
 	const lowered = present.every((item) => item === item.toLowerCase());
-	const added = [...wanted].filter(([key]) => !held.has(key)).map(([key, item]) => (lowered ? key : item));
+	const added = list.partial ? [] : [...wanted].filter(([key]) => !held.has(key)).map(([key, item]) => (lowered ? key : item));
 	if (!added.length && !removed.length) return { same: true };
 	if (removed.length > present.length / 2) return { reason: `${removed.length} of its ${present.length} items are not in the list of the publisher: is it the right one?` };
 	const commas = read.some(([, , comma]) => comma);
@@ -151,7 +153,7 @@ async function officialList(reference, options) {
 	if (list.yearly ? !YEAR.test(year ?? '') : year !== undefined) return { reason: list.yearly ? `a year is needed: ${name}/2027` : 'no year goes with this list' };
 	try {
 		const { rows, proof } = await rowsOf(list.source, options);
-		const items = list.rates ? list.rates(rows) : [...new Set(list.items(rows, year))];
+		const items = list.rates ? list.rates(rows) : [...new Set(list.items(rows, year, options.today))];
 		if (!(items.size ?? items.length)) return { reason: 'the publisher gives no item for it today' };
 		const written = new RegExp(`^(?:${list.shape})$`);
 		if ([...(list.rates ? items.keys() : items)].some((item) => !written.test(item))) return { reason: 'the publisher gives an item that is not written as the others: nothing is taken from this list today' };
