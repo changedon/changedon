@@ -159,7 +159,7 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const findings = [...marked.findings, ...named.findings];
 	const aside = [...marked.aside, ...named.aside];
 	const hasSummary = findings.length || aside.length || marked.right || !(errors.length || unread.length);
-	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld }) : '';
+	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld, isPartial: unread.length > 0 }) : '';
 	return {
 		changed: findings.length > 0,
 		changes: findings,

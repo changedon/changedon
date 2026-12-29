@@ -385,6 +385,8 @@ test('when changedon.com does not answer, the marked values stay and the summary
 		const result = await run(root, { fetch });
 		assert.match(result.summary, /changedon\.com could not be read: (check_reference_value: )?(HTTP 429|down)/);
 		assert.match(result.summary, /models and versions not read/);
+		assert.doesNotMatch(result.summary, /Nothing to tell/);
+		assert.match(result.summary, /^Part of the facts could not be read today/);
 		assert.deepEqual([result.changes, result.pulls, result.failed], [[], [], false]);
 	}
 });
