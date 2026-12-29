@@ -18,7 +18,7 @@ const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
 export const isRead = (path) => !NOT_READ.test(path) && !INVENTED.test(path) && !TEST_CLASSES.test(path) && (CODE.test(path) || ENV.test(path) || DOCKERFILE.test(path) || isManifest(path) || /(^|\/)\.(nvmrc|node-version|python-version)$/.test(path));
 
 const OWN_PREFIX = { 'gemini-api': /^(gemini\/|google_genai:|google\/|models\/)$/, openai: /^(openai[/:])$/, claude: /^(anthropic[/:])$/, 'google-cloud': /^(vertex_ai\/|google_vertexai:|google-vertex[/:]|publishers\/google\/models\/|.*\/publishers\/google\/models\/)$/ };
-const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|zenmux|opencode[-_ ]?zen|302\.?ai|new-?api|gateway\./i;
+const OTHER_HOST = /azure|openrouter|bedrock|github[-_ ]?models|models\.inference\.ai|ai[-_]gateway|portkey|[-_]compatible|localai|lemonade|aihubmix|aimlapi|requesty|cometapi|therouter|copilot|zenmux|opencode[-_ ]?zen|302\.?ai|new-?api|gateway\.|dashscope|aliyuncs/i;
 /** An address to send the calls to that is neither OpenAI's nor Anthropic's. */
 const OTHER_ADDRESS = /(?:api_?(?:base|url|host)|base_?(?:url|uri|path)|endpoint)\w*['"]?\s*(?::\s*\w+\s*)?[:=(]\s*['"`]https?:\/\/(?![\w.-]*(?:openai\.com|anthropic\.com|claude\.com|localhost|127\.0\.0\.1))/i;
 const ON_VERTEX = /vertex|aiplatform\.googleapis\.com|publishers\/google\/models/i;

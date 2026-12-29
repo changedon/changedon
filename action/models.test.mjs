@@ -95,6 +95,10 @@ test('a file that names both platforms, neither around the line, leaves the doub
 	assert.deepEqual(used('a.ts', 'const k = GEMINI_API_KEY;\nfunction f() {\n  // vertex, one day\n  const model = "gemini-2.5-flash";\n}\n'), []);
 });
 
+test('a model sent to DashScope has the dates of that host', () => {
+	assert.deepEqual(used('a.py', 'url = env("URL", "https://dashscope.aliyuncs.com/v1")\nmodel = "gpt-4o"\n'), []);
+});
+
 test('google-ai-studio is the Gemini API, and Vertex turned off is not Vertex', () => {
 	assert.deepEqual(used('a.ts', 'const a = {\n  model: "gemini-2.5-flash",\n  provider: "google-ai-studio",\n};\nconst vertex = 1;\n'), []);
 	assert.deepEqual(used('a.py', 'model = "gemini-2.5-flash"\nclient = Client(vertexai=False)\n'), []);
