@@ -21,6 +21,7 @@ The pull request adds the missing items and takes out those that are gone, writt
 | `public-holidays-fr/2027` | [Public holidays in metropolitan France](https://changedon.com/fr-jours-feries/), for the year given |
 | `public-holidays-england-and-wales/2027` | [Bank holidays in England and Wales](https://changedon.com/uk-jours-feries/), for the year given |
 | `eu-standard-vat-rates` | [Standard VAT rates of the EU](https://changedon.com/ue-taux-tva-27-pays/), one country code and one rate per line: only a rate is corrected |
+| `currencies` | [Currency codes](https://changedon.com/eu-op-monnaies-codes/): the codes no longer in use go, none is ever added |
 
 A list is not read in a Markdown file. A list is left as it is, and the job summary says why, when it is not one item per line all written the same way, when it has a single item, when items without quotes are followed by a word, or when more than half of its items are not in the list of the publisher.
 

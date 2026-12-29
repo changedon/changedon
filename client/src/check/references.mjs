@@ -1,8 +1,10 @@
 // Finds, in the text of a file, the AI models it calls and the runtimes it declares. Pure functions: no file, no network.
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
+import { apisIn } from './apis.mjs';
+import { cloudsIn } from './clouds.mjs';
 import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|cookbooks?|tutorials?|marketplaces|evals|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|cookbooks?|tutorials?|marketplaces|evals|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?|fixtures?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -318,12 +320,14 @@ const lambdaRuntimes = (text) => eachLine(text, (line, n) => {
 /** The runtimes a file declares, each with its product and release cycle. */
 export function runtimesIn(path, text) {
 	const name = path.split('/').at(-1);
+	const clouds = cloudsIn(path, text);
+	const elsewhere = new Set(clouds.map((f) => f.line));
 	const found = [];
 	if (name === 'package.json') found.push(...engines(text));
 	if (name === '.nvmrc' || name === '.node-version') found.push(...runtime('nodejs', text.trim().split('\n')[0], 1));
 	if (name === '.python-version') found.push(...runtime('python', text.trim().split('\n')[0], 1));
 	if (WORKFLOW.test(path)) found.push(...setupVersions(text));
 	if (DOCKERFILE.test(path)) found.push(...baseImages(text));
-	if (LAMBDA_FILE.test(path)) found.push(...lambdaRuntimes(text));
-	return found.map((f) => ({ ...f, path }));
+	if (LAMBDA_FILE.test(path)) found.push(...lambdaRuntimes(text).filter((f) => !elsewhere.has(f.line)));
+	return [...found.map((f) => ({ ...f, path })), ...clouds, ...apisIn(path, text)];
 }

@@ -86,23 +86,33 @@ function replacementOf(source, id, rows) {
 	return named(rows.find((r) => r.name === id || aliasesOf(r).includes(id))?.['custom.recommendedReplacement']);
 }
 
-/** Every model with a retirement day, by identifier: { key, name, publisher, date, replacement, page, proof, host }. */
-export async function modelDates(today, options) {
+/** Every dated fact of a scope, page after page; `check` sees each page. */
+async function scheduledOf(scope, options, check) {
 	const scheduled = [];
 	let offset = 0;
 	while (offset !== null) {
-		const page = await ask('list_scheduled_changes', { topic: 'ai-models', kind: 'model_retirement', from: today, limit: 100, offset }, options);
-		const unread = page.sources_not_read?.find(({ source }) => HOSTS[listOf(source)]);
-		if (unread) throw new Error(`${unread.source}: its dates cannot be read today`);
+		const page = await ask('list_scheduled_changes', { ...scope, limit: 100, offset }, options);
+		check(page);
 		scheduled.push(...page.scheduled);
 		offset = page.next_offset ?? null;
 	}
+	return scheduled;
+}
+
+const writtenDate = ({ date, precision, last_day }) => dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null);
+
+/** Every model with a retirement day, by identifier: { key, name, publisher, date, replacement, page, proof, host }. */
+export async function modelDates(today, options) {
+	const scheduled = await scheduledOf({ topic: 'ai-models', kind: 'model_retirement', from: today }, options, (page) => {
+		const unread = page.sources_not_read?.find(({ source }) => HOSTS[listOf(source)]);
+		if (unread) throw new Error(`${unread.source}: its dates cannot be read today`);
+	});
 	const proofs = new Map();
 	for (const source of Object.keys(AT_PUBLISHER)) if (scheduled.some((s) => s.source === source)) proofs.set(source, (await ask('get_source_rows', { source, limit: 1, offset: 0 }, options)).proof?.page ?? null);
 	const models = new Map();
 	for (const [source, host] of Object.entries(HOSTS)) {
 		const { rows, proof } = await rowsOf(source, options);
-		const ahead = scheduled.filter((s) => listOf(s.source) === source && s.id).map(({ id, date, precision, last_day, replacement, source: readIn }) => ({ id, readIn, replacement, ...dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null) }));
+		const ahead = scheduled.filter((s) => listOf(s.source) === source && s.id).map(({ id, replacement, source: readIn, ...when }) => ({ id, readIn, replacement, ...writtenDate(when) }));
 		const dated = [...pastOf(source, rows, today), ...ahead];
 		const told = new Map(ahead.map((s) => [s.id, s.date]));
 		const covered = new Set();
@@ -146,8 +156,59 @@ export async function rangeDates(product, options) {
 	return Object.assign(elementOf, { dated: [...cycles].filter(([, date]) => date).map(([cycle]) => `${source}/${cycle}`) });
 }
 
+/** The clouds, by the day their publisher writes: `kind` is the day that counts, `relay` the copy read for the versions the publisher no longer lists. */
+const CLOUDS = {
+	'github-runners': { name: 'GitHub Actions runner', source: 'fin-support-github-runners-editeur', publisher: 'GitHub', kind: 'end_of_life' },
+	'github-actions-node': { name: 'GitHub Actions runtime', source: 'fin-support-github-actions-node-editeur', publisher: 'GitHub', kind: 'end_of_life' },
+	'azure-functions': { name: 'Azure Functions runtime', source: 'fin-support-azure-functions-editeur', publisher: 'Microsoft', kind: 'end_of_life' },
+	'github-rest-api': { name: 'GitHub REST API version', source: 'fin-support-github-rest-api-editeur', publisher: 'GitHub', kind: 'end_of_life' },
+	'google-cloud-functions': { name: 'Google Cloud Run functions runtime', source: 'fin-support-google-cloud-functions-editeur', publisher: 'Google Cloud', kind: 'end_of_active_support' },
+	'google-app-engine': { name: 'Google App Engine runtime', source: 'fin-support-google-app-engine-editeur', publisher: 'Google Cloud', kind: 'end_of_active_support' },
+	'amazon-eks': { name: 'Amazon EKS', source: 'fin-support-amazon-eks-editeur', publisher: 'Amazon Web Services', kind: 'end_of_life', relay: 'fin-support-amazon-eks' },
+	'azure-kubernetes-service': { name: 'Azure Kubernetes Service', relay: 'fin-support-azure-kubernetes-service' }
+};
+const FIRST_DAY = '2015-01-01';
+
+async function cloudDates({ name, source, publisher, kind, relay }, options) {
+	const dates = new Map();
+	const add = (from, cycle, by, end, proof) => dates.set(cycle, { key: `${from}/${cycle}`, kind: 'runtime', name: `${name} ${cycle}`, publisher: by, ...end, replacement: null, page: `https://changedon.com/${from}/`, proof });
+	if (relay) {
+		const { rows, proof } = await rowsOf(relay, options);
+		for (const row of rows) if (endOfRow(row)) add(relay, row.name ?? row.cycle, 'endoflife.date', endOfRow(row), proof);
+	}
+	if (source) {
+		const readable = ({ sources_not_read: missing }) => {
+			if (missing?.length) throw new Error(`${source}: its dates cannot be read today`);
+		};
+		for (const dated of await scheduledOf({ source, kind, from: FIRST_DAY }, options, readable)) add(source, dated.id, publisher, writtenDate(dated), null);
+	}
+	return dates;
+}
+
+const GOOGLE_ADS = 'google-ads-abandons';
+
+/** The last day of a month written in English ("February 2027"), with the period; null for any other text. */
+function monthOf(text) {
+	const start = /^[A-Z][a-z]+ \d{4}$/.test(text) ? new Date(`1 ${text} UTC`) : null;
+	if (!start || Number.isNaN(start.getTime())) return null;
+	const last = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+	return dateOf(last, { period: last.slice(0, 7), precision: 'month', last_day: last });
+}
+
+/** The major versions of the Google Ads API: a minor one stops with its major one, and is not written in a call. */
+async function googleAdsDates(options) {
+	const { rows, proof } = await rowsOf(GOOGLE_ADS, options);
+	return new Map(rows.flatMap((row) => {
+		const cycle = /^v\d+(?![.\d])/.exec(row['API version'])?.[0];
+		const end = cycle && monthOf(row['Sunset date']);
+		return end ? [[cycle, { key: `${GOOGLE_ADS}/${cycle}`, kind: 'runtime', name: `Google Ads API ${cycle}`, publisher: 'Google', ...end, replacement: null, page: `https://changedon.com/${GOOGLE_ADS}/`, proof }]] : [];
+	}));
+}
+
 /** The end of support of each cycle of a product. For AWS Lambda, the day AWS deprecates the runtime, not the day it blocks updates. */
 export async function runtimeDates(product, options) {
+	if (product === 'google-ads-api') return googleAdsDates(options);
+	if (CLOUDS[product]) return cloudDates(CLOUDS[product], options);
 	const source = `fin-support-${product}`;
 	const { rows, proof } = await rowsOf(source, options);
 	const dates = new Map();

@@ -6,6 +6,8 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 
 ### Added
 
+- The check tells when a GitHub runner image, the Node.js of an action, a Kubernetes version of EKS or AKS, a runtime of Google Cloud functions, App Engine or Azure Functions, or a version of the GitHub REST API or the Google Ads API ends.
+- `currencies`, a list to mark: the codes no longer in use are taken out.
 - An issue says how to fix it, step by step: the replacement, each file and line, the command that checks the result. A pull request gives the command that checks its value.
 - `agent-rules: true` opens one pull request that adds to `AGENTS.md` or `CLAUDE.md` how a coding agent checks an official value. Off by default.
 - Each issue and pull request ends with a line that names the action. `attribution: false` removes it.
