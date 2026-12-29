@@ -9,6 +9,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const VALUE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(:since)?$/;
 /** Lists that repeat what publishers say: their dates are told, never written in a file. */
 const RELAYS = new Set(['endoflife.date', 'models.dev', 'BerriAI (LiteLLM)']);
+/** States of a value that can be compared and written: two official sources, or one read twice. */
+const SURE = new Set(['confirmed', 'single_source']);
 const DATED = /^([A-Za-z0-9][A-Za-z0-9._-]{1,80})\/(\S+)$/;
 const isDay = (text) => DAY.test(text ?? '');
 
@@ -41,6 +43,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 		if (!list.references?.some((r) => r.reference === code)) return { reason: 'unknown reference' };
 		const result = await ask('check_reference_value', { reference: code, date: today });
 		if (result.reason) return result;
+		if (result.state && !SURE.has(result.state)) return { reason: `the value is not confirmed yet at changedon.com (${result.state})` };
 		const value = canonical(result.value);
 		if (result.reference !== code || result.readable !== true || value === null) return { reason: 'no value in force could be read at the publisher today', unread: result.readable === false };
 		if (!isDay(result.since) || result.since > today) return { reason: 'the day the value runs from could not be read' };
