@@ -1,5 +1,5 @@
 // Brings this repository to the published release: server.json from the official MCP registry,
-// client/ from the npm package that entry names, and the tool table and the limit written in FACT_FILES from client/README.md.
+// client/ from the npm package that entry names, except the files of client/src/check changed here since the last release, and the tool table and the limit written in FACT_FILES from client/README.md.
 // Usage: node scripts/sync-release.mjs          writes the files, prints the npm version
 //        node scripts/sync-release.mjs --check  reads the files only, exits 1 when two of them disagree
 import { execFileSync } from 'node:child_process';
@@ -50,23 +50,56 @@ export function verifyIntegrity(bytes, integrity) {
 	if (found !== integrity) throw new Error(`npm package: ${found} instead of ${integrity}`);
 }
 
+/** The files of a folder, by their path in it. */
+function filesOf(folder) {
+	if (!fs.existsSync(folder)) return new Map();
+	const files = fs.readdirSync(folder, { recursive: true }).filter((f) => fs.statSync(path.join(folder, f)).isFile());
+	return new Map(files.map((f) => [f, fs.readFileSync(path.join(folder, f), 'utf8')]));
+}
+
+/**
+ * Puts the published package in client/. A file of client/src/check that differs from the release client/ came from was
+ * changed here by a pull request: it stays as it is. Returns the ones that npm does not have yet.
+ */
+export function replaceClient(root, { published, previous }) {
+	const client = path.join(root, 'client');
+	const check = path.join(client, 'src/check');
+	const [here, before, next] = [check, path.join(previous, 'src/check'), path.join(published, 'src/check')].map(filesOf);
+	fs.rmSync(client, { recursive: true, force: true });
+	fs.cpSync(published, client, { recursive: true });
+	const ahead = [...new Set([...here.keys(), ...before.keys()])].filter((f) => here.get(f) !== before.get(f) && here.get(f) !== next.get(f)).sort();
+	for (const file of ahead) {
+		if (here.has(file)) fs.writeFileSync(path.join(check, file), here.get(file));
+		else fs.rmSync(path.join(check, file), { force: true });
+	}
+	return ahead;
+}
+
 async function get(url) {
 	const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
 	if (!r.ok) throw new Error(`${url} answered ${r.status}`);
 	return r;
 }
 
-async function sync(root) {
-	const { server } = await (await get(REGISTRY)).json();
-	const { dist } = await (await get(`${NPM}/${npmVersion(server)}`)).json();
+async function unpack(version, folder) {
+	const { dist } = await (await get(`${NPM}/${version}`)).json();
 	const bytes = Buffer.from(await (await get(dist.tarball)).arrayBuffer());
 	verifyIntegrity(bytes, dist.integrity);
+	fs.mkdirSync(folder);
+	fs.writeFileSync(path.join(folder, 'p.tgz'), bytes);
+	execFileSync('tar', ['-xzf', 'p.tgz'], { cwd: folder });
+	return path.join(folder, 'package');
+}
+
+async function sync(root) {
+	const { server } = await (await get(REGISTRY)).json();
+	const { version: present } = JSON.parse(fs.readFileSync(path.join(root, 'client/package.json'), 'utf8'));
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'changedon-'));
 	try {
-		fs.writeFileSync(path.join(tmp, 'p.tgz'), bytes);
-		execFileSync('tar', ['-xzf', 'p.tgz'], { cwd: tmp });
-		fs.rmSync(path.join(root, 'client'), { recursive: true, force: true });
-		fs.cpSync(path.join(tmp, 'package'), path.join(root, 'client'), { recursive: true });
+		const published = await unpack(npmVersion(server), path.join(tmp, 'published'));
+		const previous = present === npmVersion(server) ? published : await unpack(present, path.join(tmp, 'previous'));
+		const ahead = replaceClient(root, { published, previous });
+		if (ahead.length) console.error(`Kept in client/src/check, not on npm yet: ${ahead.join(', ')}`);
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
 	}

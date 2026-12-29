@@ -6,9 +6,12 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 
 ### Added
 
+- An issue says how to fix it, step by step: the replacement, each file and line, the command that checks the result. A pull request gives the command that checks its value.
+- `agent-rules: true` opens one pull request that adds to `AGENTS.md` or `CLAUDE.md` how a coding agent checks an official value. Off by default.
 - Each issue and pull request ends with a line that names the action. `attribution: false` removes it.
 - A pull request tells the value before, and the next one when the publisher has dated it. The `changes` output has them too, as `before` and `next`.
 - Pull requests take the label `changedon`.
+- Each pull request has a link to report a wrong value. It opens a new issue in this repository, which names the public reference and the value, never your repository.
 
 ### Changed
 
@@ -20,6 +23,8 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 ### Fixed
 
 - A model named in an `examples` folder, or inside a comment of several lines, is no longer told.
+- A table of models, constants that only name them, an entry with a price or a size, and a catalogue with one file per model are no longer told as calls.
+- A Gemini model gets the date of the platform named beside it, not of one named elsewhere in the file. Google AI Studio is the Gemini API.
 
 ## 1.0.4 - 2026-12-29
 

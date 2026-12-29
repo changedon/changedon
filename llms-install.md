@@ -26,6 +26,10 @@ Add this to the MCP settings of the client:
 
 Requires Node.js. No environment variable.
 
+## Without a server
+
+An agent that has a terminal calls the same tools: `npx -y changedon check_reference_value reference="minimum wage"` prints JSON. In a repository, `npx -y changedon check` tells which AI models, runtime versions and marked values changed or will end.
+
 ## Check
 
 Call `list_sources` with `query: "esma"`. The answer lists source identifiers.

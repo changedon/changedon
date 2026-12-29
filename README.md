@@ -110,6 +110,7 @@ Each one has its commands and a template repository to copy.
 
 ## MCP server, API and packages <a id="mcp-server"></a>
 
+- **For coding agents** (Claude Code, Cursor, Copilot, Codex, Gemini CLI, Cline): [a rule for `AGENTS.md`, the commands](docs/coding-agents.md), and a plugin: `/plugin install changedon --marketplace changedon/changedon`.
 - **MCP server**, for AI assistants: `https://changedon.com/mcp`. [Set it up in your client](docs/mcp.md) ([Glama](https://glama.ai/mcp/servers/changedon/changedon)).
 - **REST API**: the same tools over HTTP GET. [Calls, limits and data files](docs/api.md)
 - **npm**: `npx -y changedon`, the command line, the JavaScript client and a local MCP server. [client/README.md](client/README.md)

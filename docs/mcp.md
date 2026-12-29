@@ -2,21 +2,26 @@
 
 Streamable HTTP endpoint: `https://changedon.com/mcp`
 
-Claude Code:
+| Client | One line |
+| --- | --- |
+| Claude Code | `claude mcp add --transport http changedon https://changedon.com/mcp` |
+| Codex | `codex mcp add changedon --url https://changedon.com/mcp` |
+| Gemini CLI | `gemini mcp add --scope user --transport http changedon https://changedon.com/mcp` |
+| VS Code, GitHub Copilot | `code --add-mcp '{"name":"changedon","type":"http","url":"https://changedon.com/mcp"}'` |
 
-```sh
-claude mcp add --transport http changedon https://changedon.com/mcp
-```
+Each has its own file, for a setup shared in the repository:
 
-Cursor, VS Code, Windsurf (`mcp.json`):
+| Client | File | Content |
+| --- | --- | --- |
+| Claude Code | `.mcp.json` | `{ "mcpServers": { "changedon": { "type": "http", "url": "https://changedon.com/mcp" } } }` |
+| Cursor | `.cursor/mcp.json` | `{ "mcpServers": { "changedon": { "url": "https://changedon.com/mcp" } } }` |
+| VS Code, GitHub Copilot | `.vscode/mcp.json` | `{ "servers": { "changedon": { "type": "http", "url": "https://changedon.com/mcp" } } }` |
+| GitHub Copilot CLI | `.mcp.json` | as Claude Code |
+| Gemini CLI | `.gemini/settings.json` | `{ "mcpServers": { "changedon": { "type": "http", "url": "https://changedon.com/mcp" } } }` |
+| Devin Desktop, formerly Windsurf | `.devin/mcp_config.json` | `{ "mcpServers": { "changedon": { "url": "https://changedon.com/mcp", "transport": "http" } } }` |
+| Cline | its MCP settings | `{ "mcpServers": { "changedon": { "type": "streamableHttp", "url": "https://changedon.com/mcp" } } }` |
 
-```json
-{
-  "mcpServers": {
-    "changedon": { "url": "https://changedon.com/mcp" }
-  }
-}
-```
+An agent that has a terminal needs no server: [the same tools from the command line](coding-agents.md#without-a-server).
 
 A client that only speaks stdio runs the server of this repository, from npm:
 

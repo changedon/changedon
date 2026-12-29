@@ -149,6 +149,7 @@ None is required.
 | `automerge-max-gap` | `20` | Widest gap with the old value, in percent, 0 to 100. |
 | `fail-on-change` | `false` | Fails the job when there is something to tell. |
 | `fail-on-error` | `false` | Fails the job when changedon.com could not be read. |
+| `agent-rules` | `false` | `true` opens one pull request that adds [the rule for coding agents](coding-agents.md#a-rule-in-your-repository) to `AGENTS.md` or `CLAUDE.md`. Needs `pull-request: true`. In the version after 1.0.4. |
 | `attribution` | `true` | `false` removes the last line of the issues and pull requests, which names the action and links to it. |
 | `token` | the token of the job | Opens the issues and the pull requests. |
 | `source` | | Registers to follow instead of the facts of your repository, 10 at most. See [Follow a whole register](#follow-a-whole-register). |

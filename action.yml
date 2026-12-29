@@ -37,6 +37,10 @@ inputs:
     description: Widest gap with the old value that merges by itself, in percent, 0 to 100.
     required: false
     default: "20"
+  agent-rules:
+    description: '"true" opens one pull request that adds to AGENTS.md or CLAUDE.md how a coding agent checks an official value. Needs "pull-request: true". Closed, it is not opened again.'
+    required: false
+    default: "false"
   attribution:
     description: '"false" removes the last line of the issues and pull requests, which names the action and links to it.'
     required: false
@@ -83,6 +87,7 @@ runs:
         INPUT_AUTOMERGE: ${{ inputs.automerge }}
         INPUT_AUTOMERGE_DAYS: ${{ inputs.automerge-days }}
         INPUT_AUTOMERGE_MAX_GAP: ${{ inputs.automerge-max-gap }}
+        INPUT_AGENT_RULES: ${{ inputs.agent-rules }}
         INPUT_ATTRIBUTION: ${{ inputs.attribution }}
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_DRY_RUN: ${{ inputs.dry-run }}

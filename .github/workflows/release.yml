@@ -19,6 +19,8 @@ jobs:
       - name: Bring the files to the published version
         id: sync
         run: echo "version=$(node scripts/sync-release.mjs)" >> "$GITHUB_OUTPUT"
+      - name: The action still works with them
+        run: node --test action/*.test.mjs
       - name: Commit and tag
         env:
           VERSION: ${{ steps.sync.outputs.version }}
