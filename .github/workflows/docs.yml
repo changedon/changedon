@@ -1,0 +1,21 @@
+# Runs the commands written in the README and in docs/, on each change of a page and every day.
+name: docs
+on:
+  push:
+    branches: [main]
+    paths: [README.md, "docs/**", "scripts/*docs*", .github/workflows/docs.yml]
+  pull_request:
+    paths: [README.md, "docs/**", "scripts/*docs*", .github/workflows/docs.yml]
+  schedule:
+    - cron: "7 11 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  commands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: node scripts/replay-docs.mjs
