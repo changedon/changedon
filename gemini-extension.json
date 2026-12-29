@@ -1,0 +1,8 @@
+{
+  "name": "changedon",
+  "version": "1.0.0",
+  "description": "Reads the official value in force (minimum wage, tax rate, central bank rate, AI model, runtime version) at changedon.com",
+  "mcpServers": {
+    "changedon": { "type": "http", "url": "https://changedon.com/mcp" }
+  }
+}

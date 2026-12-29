@@ -100,13 +100,14 @@ test('the block to copy in the documentation is the one the action proposes', ()
 	assert.ok(page.includes(`\`\`\`md\n${RULE}\`\`\``));
 });
 
-test('the marketplace, the plugin and its skill agree, and name the server of server.json', () => {
+test('the marketplace, the plugin, its skill and the Gemini extension agree, and name the server of server.json', () => {
 	const json = (file) => JSON.parse(fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
 	const [listed] = json('.claude-plugin/marketplace.json').plugins;
 	const plugin = json('plugin/.claude-plugin/plugin.json');
 	assert.equal(listed.name, plugin.name);
 	assert.equal(listed.source, './plugin');
 	assert.equal(json('plugin/.mcp.json').mcpServers.changedon.url, json('server.json').remotes[0].url);
+	assert.equal(json('gemini-extension.json').mcpServers.changedon.url, json('server.json').remotes[0].url);
 	assert.match(fs.readFileSync(new URL('../plugin/skills/official-values/SKILL.md', import.meta.url), 'utf8'), /^---\nname: official-values\ndescription: .{50,}\n---\n/);
 });
 
@@ -116,6 +117,6 @@ test('every configuration of docs/mcp.md is JSON that names the server', () => {
 	assert.equal(found.length, 6);
 	for (const config of found) {
 		const { changedon } = config.mcpServers ?? config.servers;
-		assert.equal(changedon.url ?? changedon.httpUrl, 'https://changedon.com/mcp');
+		assert.equal(changedon.url, 'https://changedon.com/mcp');
 	}
 });
