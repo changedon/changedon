@@ -79,7 +79,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 		const list = await once(`list ${source}`, () => readScheduled(source));
 		if (list.reason) return list;
 		if (RELAYS.has(list.publisher)) return { reason: `its dates are read on ${list.publisher}, not at the publisher: nothing is written from them` };
-		const named = list.rows.filter((row) => row.source === source && row.id === id);
+		const named = list.rows.filter((row) => row.id === id);
 		const vague = named.find((row) => row.precision && row.precision !== 'day');
 		if (vague) return { reason: `the publisher gives no day: ${inWords(vague.date)}` };
 		const rows = named.filter((row) => isDay(row.date) && row.date >= today);
@@ -93,7 +93,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 	async function readOrigin(source) {
 		const record = await ask('get_source', { source });
 		if (record.reason) return record;
-		if (record.source !== source || !isDay(record.last_read)) return { reason: 'changedon.com does not say when it was last read' };
+		if (!isDay(record.last_read)) return { reason: 'changedon.com does not say when it was last read' };
 		return { isPublisher: isReadAtPublisher(record), lastRead: record.last_read, every: Math.max(1, Number(record.read_every_days) || 1) };
 	}
 
