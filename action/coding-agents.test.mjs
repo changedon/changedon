@@ -114,5 +114,8 @@ test('every configuration of docs/mcp.md is JSON that names the server', () => {
 	const page = fs.readFileSync(new URL('../docs/mcp.md', import.meta.url), 'utf8');
 	const found = [...page.matchAll(/`(\{ "(?:mcpServers|servers)".*?\})`/g)].map(([, text]) => JSON.parse(text));
 	assert.equal(found.length, 6);
-	for (const config of found) assert.ok(JSON.stringify(config).includes('https://changedon.com/mcp'));
+	for (const config of found) {
+		const { changedon } = config.mcpServers ?? config.servers;
+		assert.equal(changedon.url ?? changedon.httpUrl, 'https://changedon.com/mcp');
+	}
 });
