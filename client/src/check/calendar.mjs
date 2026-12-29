@@ -8,6 +8,9 @@ const CLAUDE = 'ia-retraits-modeles-claude';
 const GOOGLE = 'ia-google-cloud-retraits';
 const HOSTS = { [OPENAI]: 'openai', [CLAUDE]: 'claude', [GOOGLE]: 'google-cloud' };
 const PUBLISHERS = { openai: 'OpenAI, read on endoflife.date', claude: 'Anthropic, read on endoflife.date', 'google-cloud': 'Google Cloud' };
+/** The lists where the publisher itself dates its models, by the list that repeats them: a day to come is given under either one. */
+const AT_PUBLISHER = { 'ia-openai-specification-api': { list: OPENAI, publisher: 'OpenAI' }, 'ia-anthropic-sdk-modeles': { list: CLAUDE, publisher: 'Anthropic' } };
+const listOf = (source) => AT_PUBLISHER[source]?.list ?? source;
 const LONGEST_WAIT_S = 60;
 const TRIES_MAX = 6;
 const ANSWER_MAX_MS = 30_000;
@@ -89,19 +92,29 @@ export async function modelDates(today, options) {
 	let offset = 0;
 	while (offset !== null) {
 		const page = await ask('list_scheduled_changes', { topic: 'ai-models', kind: 'model_retirement', from: today, limit: 100, offset }, options);
-		const unread = page.sources_not_read?.find(({ source }) => HOSTS[source]);
+		const unread = page.sources_not_read?.find(({ source }) => HOSTS[listOf(source)]);
 		if (unread) throw new Error(`${unread.source}: its dates cannot be read today`);
 		scheduled.push(...page.scheduled);
 		offset = page.next_offset ?? null;
 	}
+	const proofs = new Map();
+	for (const source of Object.keys(AT_PUBLISHER)) if (scheduled.some((s) => s.source === source)) proofs.set(source, (await ask('get_source_rows', { source, limit: 1, offset: 0 }, options)).proof?.page ?? null);
 	const models = new Map();
 	for (const [source, host] of Object.entries(HOSTS)) {
 		const { rows, proof } = await rowsOf(source, options);
-		const ahead = scheduled.filter((s) => s.source === source && s.id).map(({ id, date, precision, last_day }) => ({ id, ...dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null) }));
+		const ahead = scheduled.filter((s) => listOf(s.source) === source && s.id).map(({ id, date, precision, last_day, replacement, source: readIn }) => ({ id, readIn, replacement, ...dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null) }));
 		const dated = [...pastOf(source, rows, today), ...ahead];
-		for (const { id, date, period = null } of dated) {
-			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: PUBLISHERS[host], date, period, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${source}/`, proof, host };
-			for (const spelling of [id, ...spellingsOf(source, id, rows)]) models.set(spelling, element);
+		const told = new Map(ahead.map((s) => [s.id, s.date]));
+		const covered = new Set();
+		for (const { id, date, period = null, readIn = source, replacement } of dated) {
+			// The key keeps the name of the first list, whichever gives the day: an open issue is found by it.
+			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: AT_PUBLISHER[readIn]?.publisher ?? PUBLISHERS[host], date, period, replacement: replacementOf(source, id, rows) ?? named(replacement), page: `https://changedon.com/${readIn}/`, proof: proofs.get(readIn) ?? proof, host };
+			if (!covered.has(id)) models.set(id, element);
+			// Two names of one version with the same day are one fact; with two days, each keeps its own.
+			for (const spelling of spellingsOf(source, id, rows).filter((s) => (told.get(s) ?? date) === date)) {
+				models.set(spelling, element);
+				covered.add(spelling);
+			}
 		}
 	}
 	return models;

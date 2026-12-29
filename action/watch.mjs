@@ -10,7 +10,7 @@ import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { everyIssue, tellUses } from './issues.mjs';
 import { tellMarked } from './update.mjs';
 
-export const VERSION = '1.0.3';
+export const VERSION = '1.0.4';
 export const USER_AGENT = `changedon-action/${VERSION}`;
 export const SOURCES_MAX = 10;
 export const DAYS_MAX = 30;
