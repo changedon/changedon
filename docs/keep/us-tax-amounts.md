@@ -9,10 +9,10 @@
 | [Mileage rate, business](https://changedon.com/us-irs-bareme-kilometrique/) | 76 cents a mile since 1 July 2026 | 72.5 cents | |
 | [401(k) contribution](https://changedon.com/us-irs-plafonds-retraite/) | USD 24,500 since 1 January 2026 | USD 23,500 | USD 25,500 on 1 January 2027 |
 | [IRA contribution](https://changedon.com/us-irs-plafonds-retraite/) | USD 7,500 since 1 January 2026 | USD 7,000 | |
-| [HSA contribution, self-only](https://changedon.com/us-irs-hsa/) | USD 4,400 since 1 January 2026 | USD 4,300 | USD 4,500 on 1 January 2027 |
-| [HSA contribution, family](https://changedon.com/us-irs-hsa/) | USD 8,750 since 1 January 2026 | USD 8,550 | USD 9,000 on 1 January 2027 |
-| [Medicare Part B premium, a month](https://changedon.com/us-cms-montants-medicare/) | USD 202.90 since 1 January 2026 | USD 185 | USD 209.40 on 1 January 2027 |
-| [Poverty guideline, one person](https://changedon.com/us-hhs-seuils-pauvrete/) | USD 15,960 since 13 January 2026 | USD 15,650 | |
+| [HSA contribution, self-only](https://www.irs.gov/publications/p969) | USD 4,400 since 1 January 2026 | USD 4,300 | USD 4,500 on 1 January 2027 |
+| [HSA contribution, family](https://www.irs.gov/publications/p969) | USD 8,750 since 1 January 2026 | USD 8,550 | USD 9,000 on 1 January 2027 |
+| [Medicare Part B premium, a month](https://www.cms.gov/newsroom/fact-sheets/2027-medicare-parts-b-premiums-deductibles) | USD 202.90 since 1 January 2026 | USD 185 | USD 209.40 on 1 January 2027 |
+| [Poverty guideline, one person](https://www.federalregister.gov/documents/full_text/html/2026/01/15/2026-00755.html) | USD 15,960 since 13 January 2026 | USD 15,650 | |
 
 The IRS published most amounts of 2027 [on 5 November 2026](https://www.irs.gov/newsroom/irs-releases-tax-inflation-adjustments-for-tax-year-2027-taxpayers-continue-to-benefit-from-the-working-families-tax-cuts). The Social Security Administration published its wage base [on 26 October 2026](https://www.federalregister.gov/documents/2026/10/26/2026-21796/cost-of-living-increase-and-other-determinations-for-2027). The limits of 2027 come from [Notice 2026-66](https://www.irs.gov/pub/irs-drop/n-26-66.pdf) for retirement plans and [Rev. Proc. 2026-24](https://www.irs.gov/pub/irs-drop/rp-26-24.pdf) for the HSA. The mileage rate also changed during the year, on 1 July 2026.
 
