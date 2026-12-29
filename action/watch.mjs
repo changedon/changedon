@@ -6,6 +6,7 @@ import { headOf, trackedFiles, trackedNames } from '../client/src/check/files.mj
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
+import { proposeRule } from './agent-rules.mjs';
 import { signed } from './attribution.mjs';
 import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { everyIssue, tellUses } from './issues.mjs';
@@ -43,6 +44,7 @@ export function readInputs(vars) {
 	const pullAsked = isOn('pull-request', vars.INPUT_PULL_REQUEST);
 	const automerge = isOn('automerge', vars.INPUT_AUTOMERGE);
 	if (automerge && !pullAsked) throw new Error('automerge merges the pull requests of the action: it needs "pull-request: true"');
+	if (isOn('agent-rules', vars.INPUT_AGENT_RULES) && !pullAsked) throw new Error('agent-rules opens a pull request: it needs "pull-request: true"');
 	const dryRun = isOn('dry-run', vars.INPUT_DRY_RUN);
 	const issue = isOn('issue', vars.INPUT_ISSUE) && !dryRun;
 	return {
@@ -58,6 +60,7 @@ export function readInputs(vars) {
 		automerge,
 		automergeDays: wholeBetween('automerge-days', vars.INPUT_AUTOMERGE_DAYS, [1, 30], DAYS_DEFAULT),
 		maxGap: wholeBetween('automerge-max-gap', vars.INPUT_AUTOMERGE_MAX_GAP, [0, 100], GAP_DEFAULT),
+		agentRules: isOn('agent-rules', vars.INPUT_AGENT_RULES) && issue && pullAsked,
 		attribution: isOn('attribution', vars.INPUT_ATTRIBUTION),
 		token: vars.INPUT_TOKEN ?? '',
 		failOnChange: isOn('fail-on-change', vars.INPUT_FAIL_ON_CHANGE),
@@ -158,6 +161,7 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 		errors.push(error.message);
 		return [];
 	});
+	const rule = inputs.agentRules ? await proposeRule(inputs, { github: ask }).catch((error) => (errors.push(`agent-rules: ${error.message}`), null)) : null;
 	const findings = [...marked.findings, ...named.findings];
 	const aside = [...marked.aside, ...named.aside];
 	const hasSummary = findings.length || aside.length || marked.right || !(errors.length || unread.length);
@@ -166,7 +170,7 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 		changed: findings.length > 0,
 		changes: findings,
 		opened,
-		pulls: marked.told,
+		pulls: rule ? [...marked.told, rule] : marked.told,
 		warnings: marked.aside,
 		unread,
 		errors,

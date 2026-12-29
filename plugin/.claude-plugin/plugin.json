@@ -1,0 +1,11 @@
+{
+  "name": "changedon",
+  "version": "1.0.0",
+  "description": "Checks an official value (minimum wage, tax rate, central bank rate, AI model, runtime version) at changedon.com before it is written in code",
+  "author": { "name": "ChangedOn", "url": "https://changedon.com" },
+  "homepage": "https://github.com/changedon/changedon/blob/main/docs/coding-agents.md",
+  "repository": "https://github.com/changedon/changedon",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://changedon.com/privacy/"
+}
