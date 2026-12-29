@@ -80,7 +80,7 @@ Then tick "Allow GitHub Actions to create and approve pull requests" in Settings
 | AWS Lambda runtimes, by the day AWS deprecates them | [AWS Lambda](https://changedon.com/fin-support-aws-lambda/) |
 | Prices of the OpenAI, Claude and Gemini models called | [models.dev](https://changedon.com/ia-modeles-models-dev/), when [LiteLLM](https://changedon.com/ia-prix-modeles-litellm/) gives the same new price |
 
-For an end, the issue opens 180 days before. When the publisher gives a month or a quarter and no day, the issue says that period, and the days count to its last day. For a price, it opens when the model costs more since one of the last 30 days; a price that falls, or that rises on one side and falls on the other, is not told. There is one issue per fact, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days.
+For an end, the issue opens 180 days before. When the publisher gives a month or a quarter and no day, the issue says that period, and the days count to its last day. For a price, it opens when the model costs more since one of the last 30 days; a price that falls, or that rises on one side and falls on the other, is not told. There is one issue per fact, whatever the number of files, and never a second one. When the publisher moves the day, the open issue is corrected and a comment gives both days. In the version after 1.0.3, the issue of an end is closed once the last commit of the default branch no longer holds the name in the files it lists; in doubt it stays open, and one you open again is left to you.
 
 ## Mark a fact
 
@@ -99,7 +99,7 @@ The mark goes in a comment, on the line of the value or alone on the line before
 | `gb-minimum-wage:since` | the day it runs from |
 | `eu-jo-entrees-en-vigueur/32026R2694` | the day a published EU act enters into force, by its CELEX number: a row of [list_scheduled_changes](https://changedon.com/api/v1/list_scheduled_changes?source=eu-jo-entrees-en-vigueur), as `source/id` |
 
-A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch.
+A value announced for a later day comes as a draft pull request that names the day. The draft is ready for review from that day on. When the publisher moves the day, the pull request follows, unless you added a commit to it: you can work on its branch. In the version after 1.0.3, a pull request that conflicts with the default branch, or that lacks a mark added since, is written again under the same condition.
 
 The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32` becomes `1_041.59`. Nothing is written, and the job summary says why, when:
 
@@ -119,6 +119,8 @@ The run must be on the last commit of the default branch.
 GitHub holds your workflows on a pull request opened with the default token until someone approves them. To have your checks run on it, give `token` a token of your own.
 
 It never writes on your default branch by itself: only a pull request does, yours to merge unless you turn on [automerge](#let-it-merge-by-itself). It touches nothing without a mark. A pull request or an issue you close is not opened again for the same change.
+
+In the version after 1.0.3, a pull request also gives the value before and the next one when the publisher has dated it: `12.71` since 2026-04-01; before: `12.21`; next: `13.21` from 2027-04-01. It takes the label `changedon`, as the issues do: `is:open label:changedon user:<you>` in the search of GitHub lists all that is open in your repositories. For reviewers, GitHub reads your [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) file. With the default token, GitHub signs the commits.
 
 In the version after 1.0.3: right before it writes, the action asks for the value again, and writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
 
@@ -203,10 +205,10 @@ The job summary lists the retired models it saw and did not tell, with the reaso
 - the date holds for another platform: Azure, Bedrock, OpenRouter, or the Gemini API when only Google Cloud gives a date
 - the date holds for one version of the model and the code names another
 - the publisher gives an earliest day ("not sooner than") and has announced no retirement
-- the identifier is in a price table, a menu, a type, a comparison, a token counter, a trace or an example
+- the identifier is in a price table, a menu, a type, a comparison, a token counter, a trace, a comment or an example
 - in code, the line does not say that it is a model called
 
-Tests, documentation, lock files and files over 1 MB are not searched for names; a marked value in a Markdown file is read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
+Tests, documentation, lock files and files over 1 MB are not searched for names, nor, in the version after 1.0.3, folders of examples, tutorials, templates of a marketplace and evaluations; a marked value in a Markdown file is read. An open range such as `>=20` and a matrix of versions are not told. A version that covers several releases, such as `mongo:6`, is told once all of them have ended. Mistral models are not covered: no list kept here dates them.
 
 Measured on 28 December 2026 on three public repositories the rules had not been tuned on (FastGPT, LibreChat and postiz-app): 11 facts told, 10 right, 1 wrong. The four rounds before, on other repositories, gave 7 of 16, 9 of 9, 12 of 14 and 6 of 6, and most of the causes found were corrected. No price of these three publishers has changed since ChangedOn started keeping them, on 19 December 2026: the price issue was tried on made-up rises only.
 
@@ -245,7 +247,9 @@ None is required.
 | `source` | | Registers to follow instead of the facts of your repository, 10 at most. See [Follow a whole register](#follow-a-whole-register). |
 | `days` | `1` | With `source`: how many days back to look, 1 to 30. |
 
-Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).
+An input that takes `true` or `false` refuses any other word, in the version after 1.0.3.
+
+Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form for every fact: `fact`, `name`, `publisher`, `old`, `new`, `from`, `before` and `next` (in the version after 1.0.3), `page`, `proof`, `gesture` (`issue` or `pull request`) and `places` (`path`, `line`).
 
 ## Permissions
 

@@ -32,7 +32,7 @@ const DAYS = [
 /** changedon.com and one GitHub repository; `pulls` and `branches` are its state, `asked` every address called. */
 function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => null, moved = false, relay = null } = {}) {
 	const asked = [];
-	const branches = new Map(pulls.map((p) => [p.branch, 'sha']));
+	const branches = new Map(pulls.map((p) => [p.branch, /<!-- commit (\w+) -->/.exec(p.body)?.[1] ?? 'sha']));
 	const trees = [];
 	const commits = new Map();
 	const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -52,7 +52,7 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 		'POST /git/commits': (body) => commits.set(`c${commits.size}`, body) && { sha: `c${commits.size - 1}` },
 		'POST /git/refs': (body) => branches.set(body.ref.replace('refs/heads/', ''), body.sha) && {},
 		'POST /pulls': (body) => {
-			const pull = { number: pulls.length + 1, node_id: `id${pulls.length + 1}`, state: 'open', merged_at: null, ...body, branch: body.head, comments: [] };
+			const pull = { number: pulls.length + 1, node_id: `id${pulls.length + 1}`, state: 'open', merged_at: null, ...body, base: { ref: body.base }, branch: body.head, comments: [] };
 			pulls.push(pull);
 			return pull;
 		}
@@ -76,6 +76,12 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 		if (route.startsWith('PATCH /git/refs/heads/')) return answer(branches.set(route.slice('PATCH /git/refs/heads/'.length), sent.sha) && {});
 		const number = Number(/\/(?:pulls|issues)\/(\d+)/.exec(route)?.[1]);
 		if (route.endsWith('/comments')) pulls[number - 1].comments.push(sent.body);
+		else if (route.endsWith('/labels')) pulls[number - 1].labels = sent.labels;
+		else if (method === 'GET' && number) {
+			const { pending, ...pull } = pulls[number - 1];
+			delete pulls[number - 1].pending;
+			return answer(pending ? { ...pull, mergeable_state: 'unknown' } : pull);
+		}
 		else if (method === 'PATCH') Object.assign(pulls[number - 1], sent);
 		else if (method === 'DELETE') return branches.delete(url.pathname.split('/heads/')[1]) && answer(null, 204);
 		else throw new Error(`not expected: ${route}`);
@@ -120,8 +126,10 @@ test('an outdated value opens one pull request, with the old, the new, the day, 
 	const [pull] = there.pulls;
 	assert.equal(pull.title, 'fr-smic-hourly-gross: 12.31 to 12.51, since 2026-12-01');
 	assert.equal(pull.head, 'changedon/fr-smic-hourly-gross/12.51');
-	assert.equal(pull.base, 'main');
+	assert.equal(pull.base.ref, 'main');
 	assert.equal(pull.draft, false);
+	assert.deepEqual(pull.labels, ['changedon']);
+	assert.match(pull.body, /is `12\.51` since 2026-12-01; before: `12\.31`\.\n/);
 	for (const part of ['(Publisher)', '`src/pay.js:2`', '`12.31`', '`12.51`', 'since 2026-12-01', 'https://changedon.com/fr-smic-hourly-gross/', 'https://changedon.com/proof/v/']) assert.ok(pull.body.includes(part), part);
 	assert.equal(there.trees[0].tree[0].content, `const HOURS = 35;\nconst SMIC = 12.51; // ${MARK} fr-smic-hourly-gross\n`);
 	assert.equal(there.trees[0].tree[0].mode, '100644');
@@ -171,12 +179,12 @@ test('a second run opens nothing; a closed or merged pull request is not propose
 	assert.match(third.summary, /#1 was closed: the same change is not proposed again/);
 });
 
-test('without a mark nothing moves, and nothing is asked', async (t) => {
+test('without a mark nothing moves, and only the open issues are read', async (t) => {
 	const root = repository(t, { 'a.js': 'const SMIC = 12.31;\n', 'b.md': 'SMIC: 12,31 €\n' });
 	const there = world(root);
 	const result = await run(root, there);
 	assert.deepEqual([result.changed, there.pulls], [false, []]);
-	assert.ok(there.asked.every((url) => url.hostname === 'changedon.com' && !url.pathname.endsWith('check_reference_value')));
+	assert.ok(there.asked.every((url) => (url.hostname === 'changedon.com' ? !url.pathname.endsWith('check_reference_value') : url.pathname === '/repos/o/r/issues')));
 	assert.match(result.summary, /^Nothing to tell/);
 });
 
@@ -186,8 +194,7 @@ test('a pull request someone worked on stays open when the value changes again; 
 	const there = world(root);
 	await run(root, there);
 	const later = world(root, { pulls: there.pulls, values: newer });
-	const { fetch } = later;
-	later.fetch = async (url, options) => (new URL(url).pathname.includes('/git/commits/') && !options.body ? { ok: true, status: 200, json: async () => ({ message: 'my work' }) } : fetch(url, options));
+	later.branches.set(there.pulls[0].branch, 'hand');
 	const result = await run(root, later, {}, new Date('2027-01-02T10:00:00Z'));
 	assert.deepEqual(there.pulls.map((p) => p.state), ['open', 'open']);
 	assert.match(result.summary, /it holds other commits/);
@@ -315,7 +322,7 @@ test('an announced value waits in a draft, taken out of draft on its day', async
 	assert.equal(pull.draft, true);
 	assert.equal(pull.title, 'gb-minimum-wage: 12.71 to 13.21, in force from 2027-04-01');
 	assert.match(pull.body, /draft until 2027-04-01\. Do not merge it before/);
-	assert.match(result.summary, /\| 13\.21 \| 2027-04-01 \|/);
+	assert.match(result.summary, /\| 13\.21 \| 2027-04-01; before: 12\.71 \|/);
 	await run(root, there, {}, new Date('2027-03-31T10:00:00Z'));
 	assert.equal(pull.draft, true);
 	const inForce = { ...VALUES, 'gb-minimum-wage': { unit: 'GBP per hour', value: '13.21', since: '2027-04-01', previous: { value: '12.71' } } };
@@ -378,6 +385,8 @@ test('when changedon.com does not answer, the marked values stay and the summary
 		const result = await run(root, { fetch });
 		assert.match(result.summary, /changedon\.com could not be read: (check_reference_value: )?(HTTP 429|down)/);
 		assert.match(result.summary, /models and versions not read/);
+		assert.doesNotMatch(result.summary, /Nothing to tell/);
+		assert.match(result.summary, /^Part of the facts could not be read today/);
 		assert.deepEqual([result.changes, result.pulls, result.failed], [[], [], false]);
 	}
 });
@@ -491,14 +500,16 @@ test('two references never share a branch', () => {
 	assert.equal(names[1], 'changedon/s-x/m-1/2027-01-14');
 });
 
-test('an open pull request is not rewritten: a file marked since is told', async (t) => {
+test('an open pull request someone worked on is not rewritten: a file marked since is told', async (t) => {
 	const files = { 'a.js': `const wage = 12.71; // ${MARK} gb-minimum-wage\n` };
 	const there = world(repository(t, files));
 	const first = repository(t, files);
 	await run(first, world(first, { pulls: there.pulls }));
 	const root = repository(t, { ...files, 'b.js': files['a.js'] });
 	const values = { ...VALUES, 'gb-minimum-wage': { unit: 'GBP per hour', value: '13.21', since: '2027-04-01', previous: { value: '12.71' } } };
-	const result = await run(root, world(root, { pulls: there.pulls, values }), {}, new Date('2027-04-01T10:00:00Z'));
+	const worked = world(root, { pulls: there.pulls, values });
+	worked.branches.set(there.pulls[0].branch, 'hand');
+	const result = await run(root, worked, {}, new Date('2027-04-01T10:00:00Z'));
 	assert.equal(there.pulls[0].draft, false);
 	assert.match(there.pulls[0].body, /now in force/);
 	assert.doesNotMatch(there.pulls[0].body, /b\.js/);
@@ -526,7 +537,8 @@ test('a draft follows the day when the publisher moves it', async (t) => {
 		assert.match(there.trees.at(-1).tree[0].content, /13\.21.*\n.*2027-07-01/);
 		assert.deepEqual((await run(root, there)).pulls, []);
 		Object.assign(VALUES, moved);
-		there.commits.set([...there.branches.values()][0], { message: 'docs: finish the page' });
+		there.commits.set('hand', { message: 'docs: finish the page' });
+		there.branches.set(there.pulls[0].branch, 'hand');
 		assert.match((await run(root, there)).summary, /#1 holds other commits and tells another day/);
 		assert.equal(there.trees.length, 2);
 	} finally {
@@ -534,13 +546,15 @@ test('a draft follows the day when the publisher moves it', async (t) => {
 	}
 });
 
-test('a mark added to a file of an open pull request is told', async (t) => {
+test('a mark added to a file of a pull request someone worked on is told', async (t) => {
 	const line = `const wage = 12.71; // ${MARK} gb-minimum-wage\n`;
 	const one = repository(t, { 'a.js': line });
 	const there = world(one);
 	await run(one, there);
 	const two = repository(t, { 'a.js': line + line });
-	assert.match((await run(two, world(two, { pulls: there.pulls }))).summary, /#1 is open without every mark of a\.js/);
+	const worked = world(two, { pulls: there.pulls });
+	worked.branches.set(there.pulls[0].branch, 'hand');
+	assert.match((await run(two, worked)).summary, /#1 is open without every mark of a\.js/);
 });
 
 test('a setting, an operand, a rank, a year or a word next to the number keeps the line as it is', async (t) => {
@@ -596,4 +610,102 @@ test('ordinary lines are written', async (t) => {
 			assert.equal(await becomes(t, name, text), text.replace(/12([.,])31/, (_, mark) => `12${mark}51`), text);
 		}
 	}
+});
+
+/** Changes a file of a repository and commits it. */
+function commit(root, name, text) {
+	fs.writeFileSync(path.join(root, name), text);
+	const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: root });
+	git('add', '-A');
+	git('commit', '-qm', 'y', '--no-verify');
+}
+
+test('an open pull request that lacks a mark or conflicts is written again, and what someone wrote in it stays', async (t) => {
+	const line = `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
+	const root = repository(t, { 'a.js': line });
+	const there = world(root);
+	await run(root, there);
+	const [pull] = there.pulls;
+	pull.body += '\nMy note.';
+	await run(root, there);
+	assert.equal(there.trees.length, 1, 'nothing to write again');
+	commit(root, 'b.js', line);
+	const marked = await run(root, there);
+	assert.deepEqual(there.trees[1].tree.map((entry) => entry.path), ['a.js', 'b.js']);
+	assert.match(marked.pulls.join(), /written again: #1 .*, it was open without every mark of b\.js/);
+	assert.match(pull.body, /\| `a\.js:1` \| `12\.31` \| `12\.51` \|\n\| `b\.js:1` \| `12\.31` \| `12\.51` \|\n\n[\s\S]*My note\.$/);
+	commit(root, 'a.js', `const hours = 35;\n${line}`);
+	await run(root, there);
+	assert.equal(there.trees.length, 2, 'a branch only left behind is not written again');
+	Object.assign(pull, { mergeable_state: 'dirty', pending: true });
+	assert.match((await run(root, there)).pulls.join(), /it conflicted with main/);
+	assert.match(there.trees[2].tree[0].content, /hours = 35;\nconst smic = 12\.51/);
+	assert.match(pull.body, /`a\.js:2`/);
+	assert.equal(there.pulls.length, 1);
+	there.commits.set('hand', { message: 'chore: set fr-smic-hourly-gross to 12.51' });
+	const own = there.branches.get(pull.branch);
+	there.branches.set(pull.branch, 'hand');
+	assert.match((await run(root, there)).summary, /#1 conflicts with main and holds other commits/, 'an amended commit is someone else\'s');
+	there.branches.set(pull.branch, own);
+	pull.base.ref = 'develop';
+	await run(root, there);
+	assert.equal(there.trees.length, 3, 'another target is left to who chose it');
+});
+
+test('a commit pushed while the action writes its own is kept', async (t) => {
+	const line = `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
+	const root = repository(t, { 'a.js': line });
+	const there = world(root);
+	await run(root, there);
+	commit(root, 'b.js', line);
+	const { fetch } = there;
+	const pushed = { ...there, fetch: async (url, options = {}) => {
+		if (options.method === 'POST' && url.endsWith('/git/commits')) there.branches.set(there.pulls[0].branch, 'hand');
+		return fetch(url, options);
+	} };
+	assert.match((await run(root, pushed)).summary, /holds other commits/);
+	assert.equal(there.branches.get(there.pulls[0].branch), 'hand');
+});
+
+test('a description saved by the editor of GitHub is followed, one without its table is left', async (t) => {
+	const line = `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n`;
+	const root = repository(t, { 'a.js': line });
+	const there = world(root);
+	await run(root, there);
+	const [pull] = there.pulls;
+	pull.body = pull.body.replaceAll('\n', '\r\n');
+	commit(root, 'b.js', line);
+	await run(root, there);
+	await run(root, there);
+	assert.equal(there.trees.length, 2);
+	assert.match(pull.body, /`b\.js:1`/);
+	pull.body = pull.body.replace(/^\|.*$/gm, '');
+	assert.match((await run(root, there)).summary, /its table was taken out/);
+	assert.equal(there.trees.length, 2);
+});
+
+test('a pull request tells the value before and the next one the publisher has dated', async (t) => {
+	const root = repository(t, { 'a.js': `const wage = 12.21; // ${MARK} gb-minimum-wage\n` });
+	const there = world(root, { values: { ...VALUES, 'gb-minimum-wage': { ...VALUES['gb-minimum-wage'], previous: { value: '12.21' } } } });
+	const result = await run(root, there);
+	assert.match(there.pulls[0].body, /is `12\.71` since 2026-04-01; before: `12\.21`; next: `13\.21` from 2027-04-01\./);
+	assert.match(result.summary, /2026-04-01; before: 12\.21; next: 13\.21 from 2027-04-01 \|/);
+	assert.deepEqual([result.changes[0].before, result.changes[0].next], ['12.21', { value: '13.21', from: '2027-04-01' }]);
+});
+
+test('a label GitHub refuses does not stop the pull request, and two writes are a second apart', async (t) => {
+	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
+	const there = world(root, { refuse: (route) => (route.endsWith('/labels') ? 403 : null) });
+	const waits = [];
+	const result = await watch({ INPUT_ISSUE: 'true', INPUT_PULL_REQUEST: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_WORKSPACE: root }, { fetch: there.fetch, now: NOW, wait: async (ms) => waits.push(ms) });
+	assert.deepEqual([there.pulls.length, result.failed, result.errors], [1, false, []]);
+	assert.deepEqual(waits, [1000, 1000, 1000, 1000]);
+});
+
+test('an input that is neither true nor false is refused', async (t) => {
+	const root = repository(t, { 'a.js': 'const a = 1;\n' });
+	const there = world(root);
+	for (const [name, input] of [['INPUT_DRY_RUN', 'dry-run'], ['INPUT_PULL_REQUEST', 'pull-request'], ['INPUT_ISSUE', 'issue'], ['INPUT_FAIL_ON_CHANGE', 'fail-on-change']]) await assert.rejects(run(root, there, { [name]: 'yes' }), new RegExp(`${input} must be true or false`));
+	assert.deepEqual(there.asked, []);
+	assert.equal((await run(root, there, { INPUT_DRY_RUN: 'True' })).summary.startsWith('Dry run'), true);
 });

@@ -121,13 +121,14 @@ export async function rangeDates(product, options) {
 	const { rows, proof } = await rowsOf(source, options);
 	const ends = new Map(rows.map((row) => [row.name ?? row.cycle, endOfRow(row)]));
 	const cycles = new Map([...ends].map(([cycle, end]) => [cycle, end?.date ?? null]));
-	return (range, today) => {
+	const elementOf = (range, today) => {
 		const end = endOf(range, cycles, today);
 		if (!end) return null;
 		const [first, last] = [end.cycles[0], end.cycles.at(-1)];
 		const versions = first === last ? first : `${first} to ${last}`;
 		return { key: `${source}/${first === last ? first : `${first}-${last}`}`, kind: 'runtime', name: `${PRODUCTS[product]} ${versions}`, publisher: 'endoflife.date', date: end.date, period: end.cycles.map((cycle) => ends.get(cycle)).find(({ date }) => date === end.date).period, replacement: null, page: `https://changedon.com/${source}/`, proof };
 	};
+	return Object.assign(elementOf, { dated: [...cycles].filter(([, date]) => date).map(([cycle]) => `${source}/${cycle}`) });
 }
 
 /** The end of support of each cycle of a product. For AWS Lambda, the day AWS deprecates the runtime, not the day it blocks updates. */

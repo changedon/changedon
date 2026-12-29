@@ -32,14 +32,53 @@ async function moveIssue(known, finding, issue, github) {
 	await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: finding.precision ? `The publisher gives no day: ${before.slice(3)} becomes ${now.slice(3)}.` : `The day moved from ${before.slice(3)} to ${now.slice(3)}.` }) });
 }
 
+const PLACE = /^\| \[?`(.+?):\d+`/gm;
+
+/** The version or the model of a fact as a word of its own, whatever way of writing it the readers know. */
+function nameOf(fact) {
+	const id = fact.slice(fact.indexOf('/') + 1).replace(/-(\d{8}|\d{4}-\d{2}-\d{2})$/, '');
+	return new RegExp(`(?<![\\w.-])v?${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`);
+}
+
+/** Whether an issue tells an end the repository no longer holds: its date is still published, no file uses it, and each file it lists was deleted, or read without its name. */
+function isGone({ body }, { unused, texts, tracked }) {
+	const fact = /<!-- changedon:(\S+) -->/.exec(body ?? '')?.[1];
+	if (!unused.has(fact) || !body.includes('<!-- ends ') || / more places? \|/.test(body)) return false;
+	return [...body.matchAll(PLACE)].every(([, path]) => (texts.has(path) ? !nameOf(fact).test(texts.get(path)) : !tracked.has(path)));
+}
+
+/** Whether the files read are the last commit of the default branch: another branch says nothing of what the repository holds. */
+async function isOnDefault({ head }, github) {
+	const { default_branch: base } = await github('');
+	return (await github(`/git/ref/heads/${base}`)).object.sha === head;
+}
+
+/** Closes the open issues of an end that left the files. The mark changes with it: opened again by someone, an issue is theirs. */
+async function closeGone(existing, files, { github, wait }) {
+	const gone = existing.filter((issue) => issue.state === 'open' && isGone(issue, files));
+	const done = [];
+	if (!gone.length || !(await isOnDefault(files, github))) return done;
+	for (const issue of gone) {
+		await wait();
+		try {
+			await github(`/issues/${issue.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed', body: issue.body.replace('<!-- changedon:', '<!-- changedon-gone:') }) });
+			await wait();
+			await github(`/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body: 'Closed: the files read no longer hold it.' }) });
+			done.push(`closed: #${issue.number} ${issue.title}`);
+		} catch (error) {
+			done.push(`not closed: #${issue.number} ${issue.title}: ${error.message}`);
+		}
+	}
+	return done;
+}
+
 /**
- * Opens the issue of each finding once. When the publisher moved the day, the open issue is corrected; a closed one stays closed.
+ * Opens the issue of each finding once, and closes the one of an end that left the files. When the publisher moved the day, the open issue is corrected; a closed one stays closed.
  * A `far` finding opens nothing: it only corrects the issue opened when its day was closer.
  */
-export async function tellUses(findings, today, context, { github, label, wait }) {
-	if (!findings.length) return [];
+export async function tellUses(findings, files, today, context, { github, label, wait }) {
 	const existing = await everyIssue(github, label);
-	const done = [];
+	const done = await closeGone(existing, files, { github, wait });
 	for (const { far, ...finding } of findings) {
 		const issue = issueOf(finding, today, context);
 		const known = existing.find((e) => e.body?.includes(markOf(finding.fact)));

@@ -2,7 +2,7 @@
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { trackedFiles } from '../client/src/check/files.mjs';
+import { headOf, trackedFiles, trackedNames } from '../client/src/check/files.mjs';
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
@@ -20,7 +20,12 @@ const PAUSE_MS = 1000;
 const ANSWER_MAX_MS = 30_000;
 const DRY_RUN = 'Dry run: nothing is opened, closed or changed.\n\n';
 
-const isTrue = (value) => String(value ?? '').trim().toLowerCase() === 'true';
+/** Whether an input is on; a word that is neither true nor false is refused, not read as false. */
+function isOn(name, value) {
+	const written = String(value ?? '').trim().toLowerCase();
+	if (!['', 'true', 'false'].includes(written)) throw new Error(`${name} must be true or false`);
+	return written === 'true';
+}
 
 /** A whole number between two bounds, or its default when the input is empty. */
 function wholeBetween(name, value, [min, max], fallback) {
@@ -34,9 +39,11 @@ export function readInputs(vars) {
 	const sources = String(vars.INPUT_SOURCE ?? '').split(/[\s,]+/).filter(Boolean);
 	if (sources.length > SOURCES_MAX) throw new Error(`${sources.length} sources: ${SOURCES_MAX} at most in one step`);
 	const days = wholeBetween('days', vars.INPUT_DAYS, [1, DAYS_MAX], 1);
-	if (isTrue(vars.INPUT_AUTOMERGE) && !isTrue(vars.INPUT_PULL_REQUEST)) throw new Error('automerge merges the pull requests of the action: it needs "pull-request: true"');
-	const dryRun = isTrue(vars.INPUT_DRY_RUN);
-	const issue = isTrue(vars.INPUT_ISSUE) && !dryRun;
+	const pullAsked = isOn('pull-request', vars.INPUT_PULL_REQUEST);
+	const automerge = isOn('automerge', vars.INPUT_AUTOMERGE);
+	if (automerge && !pullAsked) throw new Error('automerge merges the pull requests of the action: it needs "pull-request: true"');
+	const dryRun = isOn('dry-run', vars.INPUT_DRY_RUN);
+	const issue = isOn('issue', vars.INPUT_ISSUE) && !dryRun;
 	return {
 		sources: [...new Set(sources)],
 		days,
@@ -45,14 +52,14 @@ export function readInputs(vars) {
 		root: vars.GITHUB_WORKSPACE || process.cwd(),
 		dryRun,
 		issue,
-		pull: issue && isTrue(vars.INPUT_PULL_REQUEST),
-		pullAsked: isTrue(vars.INPUT_PULL_REQUEST),
-		automerge: isTrue(vars.INPUT_AUTOMERGE),
+		pull: issue && pullAsked,
+		pullAsked,
+		automerge,
 		automergeDays: wholeBetween('automerge-days', vars.INPUT_AUTOMERGE_DAYS, [1, 30], DAYS_DEFAULT),
 		maxGap: wholeBetween('automerge-max-gap', vars.INPUT_AUTOMERGE_MAX_GAP, [0, 100], GAP_DEFAULT),
 		token: vars.INPUT_TOKEN ?? '',
-		failOnChange: isTrue(vars.INPUT_FAIL_ON_CHANGE),
-		failOnError: isTrue(vars.INPUT_FAIL_ON_ERROR),
+		failOnChange: isOn('fail-on-change', vars.INPUT_FAIL_ON_CHANGE),
+		failOnError: isOn('fail-on-error', vars.INPUT_FAIL_ON_ERROR),
 		repository: vars.GITHUB_REPOSITORY ?? '',
 		github: vars.GITHUB_API_URL ?? 'https://api.github.com'
 	};
@@ -90,11 +97,12 @@ async function github(inputs, path, { fetch: send = fetch, ...options } = {}) {
 }
 
 /** Opens the issues that do not exist yet; returns the titles opened. */
-export async function openIssues(inputs, changes, { fetch: send = fetch } = {}) {
+export async function openIssues(inputs, changes, { fetch: send = fetch, wait = pause } = {}) {
 	const listed = await everyIssue((path) => github(inputs, path, { fetch: send }), LABEL);
 	const existing = new Set(listed.map((issue) => issue.title));
 	const opened = [];
 	for (const issue of changes.map(issueOf).filter((i) => !existing.has(i.title))) {
+		if (opened.length) await wait(PAUSE_MS);
 		await github(inputs, '/issues', { fetch: send, method: 'POST', body: JSON.stringify(issue) });
 		opened.push(`opened: ${issue.title}`);
 	}
@@ -119,10 +127,11 @@ function filesOf(root, ignore, isWanted) {
 }
 
 /** Opens the issues of the facts known by their name; with nothing near, a token that cannot read the issues is no failure. */
-async function openNamed({ findings, far }, inputs, vars, { github: ask, today, wait }) {
-	if (!inputs.issue) return [];
+async function openNamed({ findings, far, unused }, files, inputs, vars, { github: ask, today, wait }) {
+	if (!inputs.issue || !unused) return [];
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '' };
-	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], today, context, { github: ask, label: LABEL, wait });
+	const seen = { unused, texts: new Map(files.map((file) => [file.path, file.text])), tracked: new Set(trackedNames(inputs.root)), head: headOf(inputs.root) };
+	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], seen, today, context, { github: ask, label: LABEL, wait });
 	return findings.length ? tell() : tell().catch(() => []);
 }
 
@@ -143,14 +152,14 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 		return { findings: [], far: [], aside: [] };
 	});
 	const ask = (path, request) => github(inputs, path, { fetch: send, ...request });
-	const opened = await openNamed(named, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
+	const opened = await openNamed(named, files, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
 		errors.push(error.message);
 		return [];
 	});
 	const findings = [...marked.findings, ...named.findings];
 	const aside = [...marked.aside, ...named.aside];
 	const hasSummary = findings.length || aside.length || marked.right || !(errors.length || unread.length);
-	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld }) : '';
+	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld, isPartial: unread.length > 0 }) : '';
 	return {
 		changed: findings.length > 0,
 		changes: findings,
@@ -173,7 +182,7 @@ async function watchSources(inputs, { fetch: send, now, wait }) {
 		if (index) await wait(PAUSE_MS);
 		changes.push(...(await changesOf(source, from, { fetch: send }).catch((error) => (unread.push(error.message), []))));
 	}
-	const opened = inputs.issue && changes.length ? await openIssues(inputs, changes, { fetch: send }) : [];
+	const opened = inputs.issue && changes.length ? await openIssues(inputs, changes, { fetch: send, wait }) : [];
 	const summary = changes.length || !unread.length ? summaryOf(inputs, changes, from) : '';
 	return { changed: changes.length > 0, changes, opened, unread, summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Not read', unread)}`, failed: (inputs.failOnChange && changes.length > 0) || (inputs.failOnError && unread.length > 0) };
 }

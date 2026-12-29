@@ -11,8 +11,8 @@ const LOSS_MAX = 0.25;
 const DAY_MS = 86_400_000;
 /** A check of an app that has not reported yet cannot be seen: every one gets the time to start. */
 const AGE_MIN_MS = 3_600_000;
-const STATE_TRIES = 4;
-const STATE_PAUSE_MS = 3000;
+export const STATE_TRIES = 4;
+export const STATE_PAUSE_MS = 3000;
 
 const DAY = '\\d{4}-\\d{2}-\\d{2}';
 const MARKER = new RegExp(`<!-- read (?:never|(${DAY}) to (${DAY})), commit (\\w+) -->`);
