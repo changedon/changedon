@@ -1,5 +1,5 @@
 // Brings this repository to the published release: server.json from the official MCP registry,
-// client/ from the npm package that entry names, and the tool table and limit of the README files from client/README.md.
+// client/ from the npm package that entry names, and the tool table and the limit written in FACT_FILES from client/README.md.
 // Usage: node scripts/sync-release.mjs          writes the files, prints the npm version
 //        node scripts/sync-release.mjs --check  reads the files only, exits 1 when two of them disagree
 import { execFileSync } from 'node:child_process';
@@ -13,10 +13,12 @@ const REGISTRY = 'https://registry.modelcontextprotocol.io/v0.1/servers/com.chan
 const NPM = 'https://registry.npmjs.org/changedon';
 const TABLE = /\| Tool \| Returns \|\n(?:\|.*\n)+/;
 const LIMIT = /Limit: \d[^\n]*/;
+/** Where the tool table or the limit of the client README is repeated. */
+const FACT_FILES = { 'docs/mcp.md': TABLE, 'docs/api.md': LIMIT, 'llms-install.md': LIMIT };
 
 const npmVersion = (server) => server.packages.find((p) => p.registryType === 'npm').version;
 
-/** The text of a README with the tool table and the limit line of the client README. */
+/** The text of a page with the tool table and the limit line of the client README. */
 export function withClientFacts(text, clientReadme) {
 	const [table] = TABLE.exec(clientReadme) ?? [];
 	const [limit] = LIMIT.exec(clientReadme) ?? [];
@@ -24,18 +26,21 @@ export function withClientFacts(text, clientReadme) {
 	return text.replace(TABLE, () => table).replace(LIMIT, () => limit);
 }
 
-/** What disagrees between server.json, client/ and README.md; empty when all is aligned. */
+/** What disagrees between server.json, client/ and FACT_FILES; empty when all is aligned. */
 export function mismatches(root) {
 	const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 	const server = JSON.parse(read('server.json'));
 	const client = JSON.parse(read('client/package.json'));
 	const tools = JSON.parse(read('client/src/tools.json')).tools.map((t) => t.name);
-	const readme = read('README.md');
+	const page = read('docs/mcp.md');
 	const out = [];
 	if (npmVersion(server) !== client.version) out.push(`server.json names npm ${npmVersion(server)}, client/package.json says ${client.version}`);
 	if (server.name !== client.mcpName) out.push(`server.json is ${server.name}, client/package.json says ${client.mcpName}`);
-	for (const name of tools) if (!readme.includes(`| \`${name}\` |`)) out.push(`README.md does not list ${name}`);
-	for (const file of ['README.md', 'llms-install.md']) if (read(file) !== withClientFacts(read(file), read('client/README.md'))) out.push(`${file} differs from client/README.md`);
+	for (const name of tools) if (!page.includes(`| \`${name}\` |`)) out.push(`docs/mcp.md does not list ${name}`);
+	for (const [file, fact] of Object.entries(FACT_FILES)) {
+		if (!fact.test(read(file))) out.push(`${file} lost its tool table or its limit line`);
+		else if (read(file) !== withClientFacts(read(file), read('client/README.md'))) out.push(`${file} differs from client/README.md`);
+	}
 	return out;
 }
 
@@ -67,7 +72,7 @@ async function sync(root) {
 	}
 	fs.writeFileSync(path.join(root, 'server.json'), `${JSON.stringify(server, null, 2)}\n`);
 	const clientReadme = fs.readFileSync(path.join(root, 'client/README.md'), 'utf8');
-	for (const file of ['README.md', 'llms-install.md']) {
+	for (const file of Object.keys(FACT_FILES)) {
 		const target = path.join(root, file);
 		fs.writeFileSync(target, withClientFacts(fs.readFileSync(target, 'utf8'), clientReadme));
 	}
