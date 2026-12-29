@@ -11,7 +11,7 @@ On the GitHub Marketplace: [ChangedOn public facts](https://github.com/marketpla
 - [Automatic merge](#let-it-merge-by-itself)
 - [What is left as it is](#what-is-left-as-it-is)
 - [What leaves the runner](#what-leaves-the-runner) and [when something goes wrong](#when-something-goes-wrong)
-- [Inputs](#inputs), [permissions](#permissions), [versions](#versions)
+- [Inputs](#inputs), [permissions](#permissions), [versions](#versions), [a badge](badge.md)
 - [GitLab, Jenkins and the command line](#anywhere-else), [other tools](#other-tools)
 
 ## The workflow
@@ -263,6 +263,8 @@ Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form 
 An issue is recognised by the label `changedon` and a hidden mark in its text, a pull request by its branch: keep them, and the same fact is never opened twice. Two runs at the same moment could each open one, so give the workflow a [concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency), as in the example at the top.
 
 ## Versions
+
+What each one changes: [CHANGELOG.md](../CHANGELOG.md).
 
 Releases follow [semantic versioning](https://semver.org). An input, an output or a default that changes in a way that breaks a workflow comes with a new major version.
 
