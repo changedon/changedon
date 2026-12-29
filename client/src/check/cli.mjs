@@ -20,7 +20,8 @@ Nothing is written in the repository and no code hosting platform is called.
   --fail-on-finding    exit with code 1 when there is something to tell
   --fail-on-error      exit with code 1 when changedon.com could not be read
 
-Exit code: 0, unless one of the two options above says otherwise; 2 for a wrong option or no git repository.`;
+Exit code: 0, unless one of the two options above says otherwise; 2 for a wrong option or no git repository.
+What --format json prints: https://github.com/changedon/changedon/blob/main/docs/coding-agents.md`;
 
 /** The options every command that reads a repository takes. */
 export const READ_OPTIONS = {
@@ -42,12 +43,14 @@ function textOf({ findings, aside, right, filesRead, within, errors }) {
 	return plain(`${lines.join('\n').trimEnd()}\n`);
 }
 
+/** The form of the JSON output: a key is added without changing it, and none is removed or renamed under the same number. */
+export const JSON_FORMAT = 1;
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 export const FORMATS = {
 	text: textOf,
 	markdown: (result) => `${result.findings.length || !result.errors.length ? summaryOf(result) : ''}${result.errors.map((e) => `\nNot read: ${e}\n`).join('')}`,
-	json: (result, { today }) => json({ ...result, findings: result.findings.map((f) => ({ ...f, ...told(f, today) })) }),
+	json: (result, { today }) => json({ format: JSON_FORMAT, ...result, findings: result.findings.map((f) => ({ ...f, ...told(f, today) })) }),
 	sarif: (result, { version }) => json(sarifOf(result, version)),
 	'gitlab-codequality': (result) => json(qualityOf(result))
 };

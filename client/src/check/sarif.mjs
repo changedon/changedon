@@ -6,7 +6,7 @@ const RULES = [
 	{ id: 'outdated-value', name: 'OutdatedValue', shortDescription: { text: 'A marked public value or list is no longer the one its publisher gives' } },
 	{ id: 'end-of-support', name: 'EndOfSupport', shortDescription: { text: 'An AI model or a version the code names has an end date' } },
 	{ id: 'price-rise', name: 'PriceRise', shortDescription: { text: 'An AI model the code calls costs more' } }
-].map((rule) => ({ ...rule, fullDescription: rule.shortDescription, help: { text: 'Each finding gives the old, the new, the day, the publisher and a proof page. What is read and how to mark a value: https://github.com/changedon/changedon#github-action' }, helpUri: 'https://github.com/changedon/changedon#github-action', defaultConfiguration: { level: 'warning' } }));
+].map((rule) => ({ ...rule, fullDescription: rule.shortDescription, help: { text: 'Each finding gives the old, the new, the day, the publisher and a proof page. What is read and how to mark a value: https://github.com/changedon/changedon/blob/main/docs/action.md' }, helpUri: 'https://github.com/changedon/changedon/blob/main/docs/action.md', defaultConfiguration: { level: 'warning' } }));
 
 const ruleOf = ({ ends, gesture }) => (ends ? 'end-of-support' : gesture === 'pull request' ? 'outdated-value' : 'price-rise');
 /** The same finding keeps its fingerprint when the line moves. */
