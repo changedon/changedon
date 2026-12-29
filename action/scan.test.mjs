@@ -30,6 +30,8 @@ const LISTS = {
 		['claude-3-5-sonnet-20241022', 'true', '2025-10-28', 'claude-sonnet-5-5'],
 		['claude-3-5-sonnet-20240620', 'true', '2025-10-28', 'claude-sonnet-5-5']
 	]],
+	'ia-openai-specification-api': [['Model ID', 'Retirement date'], [['gpt-4o', '2027-01-14']]],
+	'ia-anthropic-sdk-modeles': [['Model ID', 'Retirement date'], [['claude-opus-4-5-20251101', '2027-01-22']]],
 	'ia-google-cloud-retraits': [['Model ID', 'Retirement date', 'Replacement model ID'], [
 		['gemini-3.8-flash', 'September 2, 2027 or later', ''],
 		['gemini-2.5-flash-lite', 'October 20, 2026', 'gemini-3.8-flash']
@@ -165,6 +167,30 @@ test('a day moved far away still corrects the open issue, and what was written t
 	assert.equal(issue.title, 'gpt-4o ends on 2028-01-14 (Bob)');
 	assert.match(issue.body, /ends on 2028-01-14 \([\s\S]*<!-- ends on 2028-01-14 -->[\s\S]*My note\./);
 	assert.deepEqual(issue.comments, ['The day moved from 2027-01-14 to 2028-01-14.']);
+});
+
+test('a day given by the publisher itself is told like the one repeated by a list, and keeps the issue already open', async (t) => {
+	const scheduled = [
+		{ source: 'ia-openai-specification-api', id: 'gpt-4o', date: '2027-01-14' },
+		{ source: 'ia-openai-specification-api', id: 'gpt-4o-2024-11-20', date: '2027-02-14' },
+		{ source: 'ia-anthropic-sdk-modeles', id: 'claude-opus-4-5-20251101', date: '2027-01-22', replacement: 'claude-opus-5-6' }
+	];
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n", 'b.js': "const model = 'claude-opus-4-5-20251101';\n", 'c.js': "const model = 'gpt-4o-2024-11-20';\n" });
+	const there = world();
+	await run(root, there);
+	assert.equal(there.issues.length, 1, 'read in the list that repeats: gpt-4o alone');
+	const result = await run(root, world({ scheduled, issues: there.issues }));
+	assert.deepEqual(names(result).sort(), ['claude-opus-4-5-20251101', 'gpt-4o', 'gpt-4o-2024-11-20']);
+	assert.deepEqual(there.issues.map((i) => i.title).sort(), ['claude-opus-4-5-20251101 ends on 2027-01-22', 'gpt-4o ends on 2027-01-14', 'gpt-4o-2024-11-20 ends on 2027-02-14']);
+	assert.ok(there.issues.every((i) => i.state === 'open'));
+	const claude = result.changes.find((c) => c.name === 'claude-opus-4-5-20251101');
+	assert.deepEqual([claude.publisher, claude.new, claude.page], ['Anthropic', 'claude-opus-5-6', 'https://changedon.com/ia-anthropic-sdk-modeles/']);
+});
+
+test('two names of one model given with the same day are one issue', async (t) => {
+	const scheduled = ['gpt-4.1', 'gpt-4.1-2025-04-14'].map((id) => ({ source: 'ia-openai-specification-api', id, date: '2027-01-14' }));
+	const root = repository(t, { 'a.js': "const model = 'gpt-4.1';\n", 'b.js': "const model = 'gpt-4.1-2025-04-14';\n" });
+	for (const order of [scheduled, scheduled.toReversed()]) assert.deepEqual(names(await run(root, world({ scheduled: order }))), ['gpt-4.1']);
 });
 
 test('a file name writes no mention, no comment and no broken link', () => {
