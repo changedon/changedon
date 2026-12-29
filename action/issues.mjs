@@ -34,24 +34,30 @@ async function moveIssue(known, finding, issue, github) {
 
 const PLACE = /^\| \[?`(.+?):\d+`/gm;
 
-/** Whether an issue tells an end the repository no longer holds: its date is still published, no file names it, and each file it lists was read or deleted. */
-function isGone({ body }, { unused, read, tracked }) {
-	const fact = /<!-- changedon:(\S+) -->/.exec(body ?? '')?.[1];
-	if (!unused.has(fact) || !body.includes('<!-- ends ') || / more places? \|/.test(body)) return false;
-	return [...body.matchAll(PLACE)].every(([, path]) => read.has(path) || !tracked.has(path));
+/** The version or the model of a fact as a word of its own, whatever way of writing it the readers know. */
+function nameOf(fact) {
+	const id = fact.slice(fact.indexOf('/') + 1).replace(/-(\d{8}|\d{4}-\d{2}-\d{2})$/, '');
+	return new RegExp(`(?<![\\w.-])v?${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`);
 }
 
-/** Whether the run reads the last commit of the default branch: another branch says nothing of what the repository holds. */
-async function isOnDefault({ sha }, github) {
+/** Whether an issue tells an end the repository no longer holds: its date is still published, no file uses it, and each file it lists was deleted, or read without its name. */
+function isGone({ body }, { unused, texts, tracked }) {
+	const fact = /<!-- changedon:(\S+) -->/.exec(body ?? '')?.[1];
+	if (!unused.has(fact) || !body.includes('<!-- ends ') || / more places? \|/.test(body)) return false;
+	return [...body.matchAll(PLACE)].every(([, path]) => (texts.has(path) ? !nameOf(fact).test(texts.get(path)) : !tracked.has(path)));
+}
+
+/** Whether the files read are the last commit of the default branch: another branch says nothing of what the repository holds. */
+async function isOnDefault({ head }, github) {
 	const { default_branch: base } = await github('');
-	return (await github(`/git/ref/heads/${base}`)).object.sha === sha;
+	return (await github(`/git/ref/heads/${base}`)).object.sha === head;
 }
 
 /** Closes the open issues of an end that left the files. The mark changes with it: opened again by someone, an issue is theirs. */
-async function closeGone(existing, files, context, { github, wait }) {
+async function closeGone(existing, files, { github, wait }) {
 	const gone = existing.filter((issue) => issue.state === 'open' && isGone(issue, files));
 	const done = [];
-	if (!gone.length || !(await isOnDefault(context, github))) return done;
+	if (!gone.length || !(await isOnDefault(files, github))) return done;
 	for (const issue of gone) {
 		await wait();
 		try {
@@ -72,7 +78,7 @@ async function closeGone(existing, files, context, { github, wait }) {
  */
 export async function tellUses(findings, files, today, context, { github, label, wait }) {
 	const existing = await everyIssue(github, label);
-	const done = await closeGone(existing, files, context, { github, wait });
+	const done = await closeGone(existing, files, { github, wait });
 	for (const { far, ...finding } of findings) {
 		const issue = issueOf(finding, today, context);
 		const known = existing.find((e) => e.body?.includes(markOf(finding.fact)));

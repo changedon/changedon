@@ -26,6 +26,15 @@ export function trackedNames(root) {
 	}
 }
 
+/** The commit checked out, or null before the first one. */
+export function headOf(root) {
+	try {
+		return execFileSync('git', [...safeGit(root), 'rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+	} catch {
+		return null;
+	}
+}
+
 /** The tracked files the scan reads, with their text. */
 export function trackedFiles(root, ignore = [], isWanted = isRead) {
 	const skipped = ignore.map(ignored);
