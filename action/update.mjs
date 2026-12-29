@@ -1,6 +1,7 @@
 // Opens one pull request per marked fact that changed. What the marks call for is read by client/src/check, the core shared with "changedon check".
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { signed } from './attribution.mjs';
 import { automerge, memoryOf, OTHER_COMMITS, readingsOf, withSection } from './automerge.mjs';
 import { doubtOf } from './confirm.mjs';
 import { safeGit } from '../client/src/check/files.mjs';
@@ -17,8 +18,8 @@ const waits = (from) => `Announced, not in force yet: this stays a draft until $
 const dayMark = (from) => `<!-- from ${from} -->`;
 
 /** The pull request of one change; an announced one says that it waits, and the day stays readable for the next run. */
-export function pullOf(change, today) {
-	return told(change, today, { after: [...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] });
+export function pullOf(change, today, { attribution } = {}) {
+	return signed(told(change, today, { after: [...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] }), { attribution });
 }
 
 const gitIn = (root) => (...args) => execFileSync('git', [...safeGit(root), ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -141,27 +142,27 @@ async function commitOf(change, { github, head, files, git }) {
 }
 
 /** The publisher moved the day: the pull request follows, unless someone added a commit to it. */
-async function moveOpen(pull, change, { github, branch, head, files, git, today }) {
+async function moveOpen(pull, change, { github, branch, head, files, git, today, inputs }) {
 	const last = await github(`/git/ref/heads/${branch}`);
 	const { message } = await github(`/git/commits/${last.object.sha}`);
 	if (!isOwn(pull, last.object.sha, message === messageOf(change))) return { aside: `#${pull.number} holds other commits and tells another day: the publisher now gives ${change.from}` };
 	const commit = await commitOf(change, { github, head, files, git });
 	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
 	if (isWaiting(pull) && !change.announced) await github('/graphql', { query: READY, variables: { id: pull.node_id } });
-	const { title, body } = pullOf(change, today);
+	const { title, body } = pullOf(change, today, inputs);
 	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
 	return { said: `moved to ${change.from}: #${pull.number} ${title}`, number: pull.number, commit: commit.sha };
 }
 
 /** Opens the pull request of a change, once; on the day an announced value takes effect, takes its draft out of draft. */
 async function propose(change, context) {
-	const { github, branches, owner, base, head, files, git, today } = context;
+	const { github, branches, owner, base, head, files, git, today, inputs } = context;
 	const branch = branchOf(change);
-	const pull = pullOf(change, today);
+	const pull = pullOf(change, today, inputs);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
 	const undone = known.find((p) => p.merged_at && isSameChange(p, change))?.number;
-	if (open) return { number: open.number, undone, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, { ...context, branch }))) };
+	if (open) return { number: open.number, undone, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today, inputs }) : followOpen(open, change, { ...context, branch }))) };
 	const settled = known.find((p) => !p.merged_at && isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was closed: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
