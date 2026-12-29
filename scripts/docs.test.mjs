@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { anchors, blocks, DOCS, links, read, ROOT } from './docs.mjs';
 
-const LINKING = [...DOCS, 'SECURITY.md', 'CONTRIBUTING.md', 'llms-install.md', 'client/README.md', 'client/src/check/sarif.mjs', 'python/changedon/README.md'];
+const LINKING = [...DOCS, 'SECURITY.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'llms-install.md', 'client/README.md', 'client/src/check/sarif.mjs', 'python/changedon/README.md'];
 
 /** What a link of a page points to and is not there; null for another site or a target that exists. */
 function dead(file, target) {

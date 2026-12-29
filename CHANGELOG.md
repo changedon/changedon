@@ -1,0 +1,38 @@
+# Changelog
+
+The versions of the [GitHub action](docs/action.md), newest first. The npm and Python packages have their own numbers.
+
+## Unreleased
+
+### Added
+
+- Each issue and pull request ends with a line that names the action. `attribution: false` removes it.
+- A pull request tells the value before, and the next one when the publisher has dated it. The `changes` output has them too, as `before` and `next`.
+- Pull requests take the label `changedon`.
+
+### Changed
+
+- A value is asked for again right before it is written, and written only when it is confirmed by two official sources or was read twice at one.
+- A pull request that conflicts, or lacks a mark added since, is written again, unless someone added a commit to it.
+- The issue of an end is closed once the files no longer hold the name.
+- An input that is neither `true` nor `false` is refused. `dry-run: yes` was read as false.
+
+### Fixed
+
+- A model named in an `examples` folder, or inside a comment of several lines, is no longer told.
+
+## 1.0.3 - 2026-12-29
+
+### Added
+
+- `pull-request: true` opens a pull request that corrects a marked value or list. Off by default: the job summary shows the correction.
+- `automerge: true` merges that pull request when four conditions hold. Off by default.
+- `dry-run: true` shows the findings and changes nothing. `fail-on-error: true` fails the job when changedon.com could not be read.
+
+### Changed
+
+- The action is now called ChangedOn public facts.
+- Models and versions are still told when a list the action does not use cannot be read.
+- The `changes` output has new fields since 1.0.1: `fact`, `name`, `publisher`, `old`, `new`, `from`, `page`, `proof`, `gesture` and `places`.
+
+Earlier versions: [the releases](https://github.com/changedon/changedon/releases).

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const DOCS = ['README.md', 'docs/action.md', 'docs/use-cases.md', 'docs/mcp.md', 'docs/api.md'];
+export const DOCS = ['README.md', 'docs/action.md', 'docs/use-cases.md', 'docs/mcp.md', 'docs/api.md', 'docs/badge.md'];
 
 export const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
