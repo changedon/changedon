@@ -32,14 +32,30 @@ async function moveIssue(known, finding, issue, github) {
 	await github(`/issues/${known.number}/comments`, { method: 'POST', body: JSON.stringify({ body: finding.precision ? `The publisher gives no day: ${before.slice(3)} becomes ${now.slice(3)}.` : `The day moved from ${before.slice(3)} to ${now.slice(3)}.` }) });
 }
 
+const goneMark = (fact) => markOf(fact).replace('changedon:', 'changedon-gone:');
+
+/** Closes the open issues of an end the files no longer hold. The mark changes with it: opened again by someone, an issue is theirs. */
+async function closeGone(existing, findings, { github, wait }) {
+	const held = new Set(findings.map(({ fact }) => fact));
+	const done = [];
+	for (const issue of existing.filter((e) => e.state === 'open')) {
+		const fact = /<!-- changedon:(\S+) -->/.exec(issue.body ?? '')?.[1];
+		if (!fact || held.has(fact) || !issue.body.includes('<!-- ends ')) continue;
+		await wait();
+		await github(`/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body: 'Closed: the files read no longer hold it.' }) });
+		await github(`/issues/${issue.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed', body: issue.body.replace(markOf(fact), goneMark(fact)) }) });
+		done.push(`closed: #${issue.number} ${issue.title}`);
+	}
+	return done;
+}
+
 /**
- * Opens the issue of each finding once. When the publisher moved the day, the open issue is corrected; a closed one stays closed.
+ * Opens the issue of each finding once, and closes the one of an end that left the files. When the publisher moved the day, the open issue is corrected; a closed one stays closed.
  * A `far` finding opens nothing: it only corrects the issue opened when its day was closer.
  */
 export async function tellUses(findings, today, context, { github, label, wait }) {
-	if (!findings.length) return [];
 	const existing = await everyIssue(github, label);
-	const done = [];
+	const done = await closeGone(existing, findings, { github, wait });
 	for (const { far, ...finding } of findings) {
 		const issue = issueOf(finding, today, context);
 		const known = existing.find((e) => e.body?.includes(markOf(finding.fact)));

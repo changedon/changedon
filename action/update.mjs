@@ -7,7 +7,7 @@ import { safeGit } from '../client/src/check/files.mjs';
 import { code, WRITTEN_MAX, told } from '../client/src/check/finding.mjs';
 import { edited } from '../client/src/check/marked.mjs';
 import { findingsOf } from '../client/src/check/repository.mjs';
-import { branchOf, homeOf, messageOf, OWN_MESSAGE, PREFIX } from '../client/src/check/telling.mjs';
+import { branchOf, homeOf, LABEL, messageOf, OWN_MESSAGE, PREFIX } from '../client/src/check/telling.mjs';
 
 const WORKFLOWS = /^\.github\/workflows\//;
 const PERMISSIONS = 'the job needs "permissions: contents: write" and "pull-requests: write"';
@@ -32,9 +32,17 @@ function entriesOf(change, files, git) {
 	});
 }
 
-function githubFor(inputs, send, userAgent) {
+const PAUSE_MS = 1000;
+
+/** GitHub asks for a second between two writes. */
+function githubFor(inputs, send, userAgent, wait) {
+	let hasWritten = false;
 	const headers = { accept: 'application/vnd.github+json', authorization: `Bearer ${inputs.token}`, 'user-agent': userAgent, 'content-type': 'application/json' };
 	return async (path, body, method = body ? 'POST' : 'GET') => {
+		if (method !== 'GET' && path !== '/graphql') {
+			if (hasWritten) await wait(PAUSE_MS);
+			hasWritten = true;
+		}
 		const response = await send(path === '/graphql' ? inputs.github.replace(/\/api\/v3$|$/, (end) => (end ? '/api/graphql' : '/graphql')) : `${inputs.github}/repos/${inputs.repository}${path}`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
 		const answer = response.status === 204 ? {} : await response.json().catch(() => ({}));
 		if (response.ok && !answer.errors) return answer;
@@ -87,11 +95,36 @@ function isSameChange(pull, { from }) {
 const toldDay = (pull) => /<!-- from (\d{4}-\d{2}-\d{2}) -->/.exec(pull.body ?? '')?.[1];
 const timesIn = (text, part) => text.split(part).length - 1;
 
-/** An open pull request is never rewritten, someone may have worked on it: its draft ends on the day, and what it lacks is told. */
-async function followOpen(pull, change, github) {
+/** What an open pull request lacks, or null; automerge finds a conflict by itself and keeps the days read. */
+async function staleOf(pull, change, { github, inputs, base }) {
 	const shown = change.places.slice(0, WRITTEN_MAX);
 	const missing = shown.find(({ path }) => timesIn(pull.body ?? '', `| ${code(`${path}:`).slice(0, -1)}`) < shown.filter((p) => p.path === path).length);
-	const done = missing ? { aside: `#${pull.number} is open without every mark of ${missing.path}: write it there by hand` } : {};
+	if (missing) return `is open without every mark of ${missing.path}`;
+	const isConflicted = !inputs.automerge && (await github(`/pulls/${pull.number}`)).mergeable_state === 'dirty';
+	return isConflicted ? `conflicts with ${base}` : null;
+}
+
+const TABLE = /\| Where \| Old \| New \|\n(?:\|.*\n)+/;
+
+/** Writes an open pull request again when it lacks a mark or conflicts, unless someone added a commit to it. */
+async function refresh(pull, change, context) {
+	const { github, branch, today } = context;
+	const stale = await staleOf(pull, change, context);
+	if (!stale) return {};
+	const last = await github(`/git/ref/heads/${branch}`);
+	const { message } = await github(`/git/commits/${last.object.sha}`);
+	if (!isOwn(pull, last.object.sha, message === messageOf(change))) return { aside: `#${pull.number} ${stale} and holds other commits: write it there by hand` };
+	const commit = await commitOf(change, context);
+	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
+	pull.body = (pull.body ?? '').replace(TABLE, () => TABLE.exec(pullOf(change, today).body)[0]);
+	await github(`/pulls/${pull.number}`, { body: pull.body }, 'PATCH');
+	return { said: `written again: #${pull.number} ${pull.title}, it ${stale.replace('is open', 'was open').replace('conflicts', 'conflicted')}`, commit: commit.sha };
+}
+
+/** Keeps an open pull request in line with the marks; its draft ends on the day. */
+async function followOpen(pull, change, context) {
+	const { github } = context;
+	const done = await refresh(pull, change, context);
 	if (!isWaiting(pull) || change.announced) return done;
 	await github('/graphql', { query: READY, variables: { id: pull.node_id } });
 	const title = pull.title.replace(', in force from ', ', since ');
@@ -121,13 +154,14 @@ async function moveOpen(pull, change, { github, branch, head, files, git, today 
 }
 
 /** Opens the pull request of a change, once; on the day an announced value takes effect, takes its draft out of draft. */
-async function propose(change, { github, branches, owner, base, head, files, git, today }) {
+async function propose(change, context) {
+	const { github, branches, owner, base, head, files, git, today } = context;
 	const branch = branchOf(change);
 	const pull = pullOf(change, today);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
 	const undone = known.find((p) => p.merged_at && isSameChange(p, change))?.number;
-	if (open) return { number: open.number, undone, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github))) };
+	if (open) return { number: open.number, undone, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, { ...context, branch }))) };
 	const settled = known.find((p) => !p.merged_at && isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was closed: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
@@ -135,6 +169,8 @@ async function propose(change, { github, branches, owner, base, head, files, git
 	await github('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
 	try {
 		const opened = await github('/pulls', { ...pull, head: branch, base, draft: change.announced });
+		// A label is a way to find it: without the right to set one, the pull request stands.
+		await github(`/issues/${opened.number}/labels`, { labels: [LABEL] }).catch(() => {});
 		return { said: `opened: #${opened.number} ${pull.title}`, number: opened.number, undone, commit: commit.sha };
 	} catch (error) {
 		await github(`/git/refs/heads/${branch}`, null, 'DELETE');
@@ -238,7 +274,7 @@ async function tellChanges({ changes, read }, context) {
 /** Tells the marked facts that were read; returns the findings, what was done and what could not be. */
 export async function tellMarked(found, files, root, inputs, { fetch: send, now, userAgent, wait }) {
 	const today = now.toISOString().slice(0, 10);
-	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), fetch: send, userAgent, inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [] };
+	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent, wait), fetch: send, userAgent, inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [] };
 	const findings = findingsOf(found.changes);
 	return { findings, aside: [...found.aside, ...done.aside], right: found.right, withheld: inputs.pullAsked ? 0 : findings.length, told: done.told, errors: done.errors };
 }

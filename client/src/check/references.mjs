@@ -2,7 +2,7 @@
 // A reference that may mean something else is returned in "aside" with its reason, never as a finding.
 import { isManifest } from './frameworks.mjs';
 
-const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
+const NOT_READ = /(^|\/)([^/]*[-_]tests?|tests?|__tests__|specs?|e2e|[^/]*[-_]e2e|([^/]*[-_])?fixtures?|testdata|test[-_]?utils?|testing|[^/]*test[-_]support|_data|__mocks__|mocks?|__data__|ISSUE_TEMPLATE|\.agents|\.claude|\.cursor|cassettes|snapshots?|__snapshots__|docs?|node_modules|vendor|third_party|dist|changelogs?|release[-_]?notes?|migrations|results?|[^/]*[-_]results|recorded[^/]*|outputs?|seeds?|seed(er|ers|ing)|samples?|examples?|traces?|[^/]*[-_]traces?)\/|(^|\/)((tests?|e2e|smoke)[-_][^/]*|conftest\.py|tests?\.[^/]+|testing\.[^/]+|[^/]*mock[^/]*|examples\.[^/]+|[^/]*test[-_]?(utils?|helpers?|data|kit)\.[^/]+|[^/]*(\.|_|-)(test|tests|vitest|spec|e2e|smoke|stories|browser|generated|examples)\.[^/]+|[^/]*\.(client|server|unit|integration)tests?\.[^/]+|[^/]*\.min\.js|[^/]*(results?|outputs?)\.jsonl?|[^/]*(tiktoken|tokeni[sz]er)[^/]*|[^/]*lock(file)?\.(json|yaml|yml|toml)|[^/]*\.lock)$/i;
 const TEST_CLASSES = /(^|\/)[^/]*Tests?(\.[^/]+)?\/|[^/]*Tests?\.(cs|java|kt|scala|php|swift)$/;
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|astro|py|go|rb|java|kt|cs|rs|php|swift|scala|ex|exs|dart|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|bicep|sh|bash|ps1)$/i;
 const ENV = /(^|\/)\.env(\.[^/]+)?$|\.env$/i;
@@ -164,6 +164,23 @@ function withoutTemplates(text) {
 	});
 }
 
+const C_LIKE = /\.([cm]?[jt]s|[jt]sx|vue|svelte|astro|go|java|kt|cs|rs|php|swift|scala|dart)$/;
+
+/** The lines emptied inside a comment that spans several of them; one that never closes is no comment. */
+function withoutBlockComments(lines) {
+	const read = [...lines];
+	for (let from = 0; from < read.length; from += 1) {
+		const at = read[from].lastIndexOf('/*');
+		if (at < 0 || read[from].includes('*/', at + 2) || isComment(read[from].slice(0, at)) || insideText(read[from], at)) continue;
+		const to = read.findIndex((line, index) => index > from && line.includes('*/'));
+		if (to < 0) return read;
+		read[from] = read[from].slice(0, at);
+		read.fill('', from + 1, to);
+		read[to] = read[to].slice(read[to].indexOf('*/') + 2);
+	}
+	return read;
+}
+
 /** The lines of a Rust file, emptied from its test module on. */
 function withoutRustTests(text) {
 	const lines = text.split('\n');
@@ -171,11 +188,13 @@ function withoutRustTests(text) {
 	return from < 0 ? lines : lines.map((line, index) => (index < from ? line : ''));
 }
 
-function linesOf(path, text) {
+function codeLines(path, text) {
 	if (/\.rs$/.test(path)) return withoutRustTests(text);
 	if (/\.py$/.test(path)) return withoutDocstrings(text);
 	return /\.([cm]?[jt]s|[jt]sx|vue|svelte|astro)$/.test(path) ? withoutTemplates(text) : text.split('\n');
 }
+
+const linesOf = (path, text) => (C_LIKE.test(path) ? withoutBlockComments(codeLines(path, text)) : codeLines(path, text));
 
 /** Whether a source file gives many values to the same key of a model: it describes a choice of models. */
 function listsModels(lines) {

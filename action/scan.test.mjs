@@ -359,3 +359,45 @@ test('a labelled pull request never stands for an issue, and a title says ends a
 	await run(repository(t, files), late);
 	assert.equal(late.issues[0].title, 'gpt-4o ends on 2027-01-14');
 });
+
+test('the issue of an end that left the files is closed, one someone opens again is theirs, and a new use is told', async (t) => {
+	const there = world();
+	const old = repository(t, { '.nvmrc': '20\n', 'a.js': "const model = 'gpt-4o';\n" });
+	await run(old, there);
+	const [node, model] = there.issues.map((issue) => issue.title);
+	assert.deepEqual([node, model], ['Node.js 20 ended on 2026-04-30', 'gpt-4o ends on 2027-01-14']);
+	there.issues.push({ number: 3, state: 'open', title: 'price', body: '<!-- changedon:price/openai/gpt-4o/input:1-2 -->', comments: [] });
+	const fixed = repository(t, { '.nvmrc': '26\n', 'a.js': "const model = 'gpt-4o';\n" });
+	const result = await run(fixed, there);
+	assert.deepEqual(there.issues.map((issue) => issue.state), ['closed', 'open', 'open']);
+	assert.deepEqual(result.opened, ['closed: #1 Node.js 20 ended on 2026-04-30']);
+	assert.deepEqual(there.issues[0].comments, ['Closed: the files read no longer hold it.']);
+	there.issues[0].state = 'open';
+	await run(fixed, there);
+	assert.equal(there.issues[0].state, 'open');
+	there.issues[0].state = 'closed';
+	await run(old, there);
+	assert.deepEqual([there.issues.length, there.issues[3].title], [4, 'Node.js 20 ended on 2026-04-30']);
+});
+
+test('no issue is closed when the lists or the files could not be read', async (t) => {
+	const there = world();
+	await run(repository(t, { 'a.js': "const model = 'gpt-4o';\n" }), there);
+	const fixed = repository(t, { 'a.js': "const model = 'gpt-6-luna';\n" });
+	await run(fixed, world({ issues: there.issues, unread: ['ia-retraits-modeles-openai'] }));
+	await run(repository(t, { 'README.md': 'x\n' }), there);
+	assert.equal(there.issues[0].state, 'open');
+	await run(fixed, there);
+	assert.equal(there.issues[0].state, 'closed');
+});
+
+test('a model in an examples folder or in a comment of several lines is not a call', async (t) => {
+	const call = "const model = 'gpt-4o';\n";
+	const told = async (name, text) => names(await run(repository(t, { [name]: text }), world()));
+	assert.deepEqual(await told('examples/chat/a.js', call), []);
+	assert.deepEqual(await told('a.ts', `/*\nconst old = {\n${call}};\n*/\n`), []);
+	assert.deepEqual(await told('a.ts', `/*\nold\n*/ ${call}`), ['gpt-4o']);
+	assert.deepEqual(await told('a.go', `x := 1 /* old\n${call}*/\n`), []);
+	for (const before of ["const files = 'src/**/*.ts';\n", '// src/**/*.ts\n', '/* never closed\n', '/* one line */\n']) assert.deepEqual(await told('a.ts', before + call), ['gpt-4o'], before);
+	assert.deepEqual(await told('a.ts', `const files = 'src/**/*.ts';\n${call}/** says\n * more\n */\n`), ['gpt-4o']);
+});
