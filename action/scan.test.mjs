@@ -436,3 +436,16 @@ test('a version still written where it is not read keeps its issue, whatever the
 	await run(ci('uses: a/b@ab20c4\nruns-on: ubuntu-20.04\nnode-version: 26\n'), there);
 	assert.equal(there.issues[0].state, 'closed');
 });
+
+test('a day OpenAI writes itself is told, once, under the fact of the older issue', async (t) => {
+	const own = (id, date) => ({ source: 'ia-openai-specification-api', id, date });
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n" });
+	const there = world({ scheduled: [own('gpt-4o', '2027-01-14')] });
+	await run(root, there);
+	assert.equal(there.issues[0].title, 'gpt-4o ends on 2027-01-14');
+	assert.match(there.issues[0].body, /\(OpenAI\) ends on[\s\S]*changedon\.com\/ia-openai-specification-api\/[\s\S]*<!-- changedon:ia-retraits-modeles-openai\/gpt-4o -->/);
+	await run(root, world({ issues: there.issues, scheduled: [SCHEDULED[0], own('gpt-4o', '2027-01-20')] }));
+	assert.deepEqual(there.issues.map((issue) => issue.title), ['gpt-4o ends on 2027-01-20']);
+	const blind = await run(root, world({ unread: ['ia-openai-specification-api'] }));
+	assert.match(blind.unread.join(), /ia-openai-specification-api: its dates cannot be read today/);
+});

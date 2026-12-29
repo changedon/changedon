@@ -6,6 +6,8 @@ const API = 'https://changedon.com/api/v1';
 const OPENAI = 'ia-retraits-modeles-openai';
 const CLAUDE = 'ia-retraits-modeles-claude';
 const GOOGLE = 'ia-google-cloud-retraits';
+/** Where OpenAI itself writes the days to come of its models. */
+const OPENAI_OWN = 'ia-openai-specification-api';
 const HOSTS = { [OPENAI]: 'openai', [CLAUDE]: 'claude', [GOOGLE]: 'google-cloud' };
 const PUBLISHERS = { openai: 'OpenAI, read on endoflife.date', claude: 'Anthropic, read on endoflife.date', 'google-cloud': 'Google Cloud' };
 const LONGEST_WAIT_S = 60;
@@ -86,21 +88,25 @@ function replacementOf(source, id, rows) {
 /** Every model with a retirement day, by identifier: { key, name, publisher, date, replacement, page, proof, host }. */
 export async function modelDates(today, options) {
 	const scheduled = [];
+	let ownProof = null;
 	let offset = 0;
 	while (offset !== null) {
 		const page = await ask('list_scheduled_changes', { topic: 'ai-models', kind: 'model_retirement', from: today, limit: 100, offset }, options);
-		const unread = page.sources_not_read?.find(({ source }) => HOSTS[source]);
+		const unread = page.sources_not_read?.find(({ source }) => HOSTS[source] || source === OPENAI_OWN);
 		if (unread) throw new Error(`${unread.source}: its dates cannot be read today`);
 		scheduled.push(...page.scheduled);
+		ownProof ??= page.sources_read?.find(({ source }) => source === OPENAI_OWN)?.proof?.page ?? null;
 		offset = page.next_offset ?? null;
 	}
 	const models = new Map();
 	for (const [source, host] of Object.entries(HOSTS)) {
 		const { rows, proof } = await rowsOf(source, options);
-		const ahead = scheduled.filter((s) => s.source === source && s.id).map(({ id, date, precision, last_day }) => ({ id, ...dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null) }));
-		const dated = [...pastOf(source, rows, today), ...ahead];
-		for (const { id, date, period = null } of dated) {
-			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: PUBLISHERS[host], date, period, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${source}/`, proof, host };
+		const aheadIn = (list) => scheduled.filter((s) => s.source === list && s.id).map(({ id, date, precision, last_day }) => ({ id, list, ...dateOf(date, precision && precision !== 'day' ? { period: date, precision, last_day } : null) }));
+		// The publisher comes last: its day replaces the one of the list that repeats it.
+		const dated = [...pastOf(source, rows, today), ...aheadIn(source), ...(source === OPENAI ? aheadIn(OPENAI_OWN) : [])];
+		for (const { id, date, period = null, list = source } of dated) {
+			const isOwn = list === OPENAI_OWN;
+			const element = { key: `${source}/${id}`, kind: 'model', name: id, publisher: isOwn ? 'OpenAI' : PUBLISHERS[host], date, period, replacement: replacementOf(source, id, rows), page: `https://changedon.com/${list}/`, proof: isOwn ? ownProof : proof, host };
 			for (const spelling of [id, ...spellingsOf(source, id, rows)]) models.set(spelling, element);
 		}
 	}
