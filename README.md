@@ -14,11 +14,12 @@ ChangedOn reads public registers and official values each day, week or month, an
 | 11 December 2026 | [FDA drug shortages](https://changedon.com/sante-fda-penuries/2026-12-11/) | Doxercalciferol injections of Sanofi-Aventis removed |
 | 1 December 2026 | [French minimum wage](https://changedon.com/fr-insee-smic-horaire-brut/) | EUR 12.51 an hour, before EUR 12.31 |
 
-It keeps each version of more than 4,000 lists: licences, recalls, medicine shortages, new laws, interest rates, minimum wages, retirement dates of AI models. Each version has a proof page: the day it was read, and the SHA-256 of the file. Reading is free within [these limits](docs/api.md#limits), with no key and no account.
+It keeps each version of more than 4,000 lists: licences, recalls, medicine shortages, new laws, interest rates, minimum wages, retirement dates of AI models. Each version has a proof page, to show later what the publisher said that day. Reading is free within [these limits](docs/api.md#limits), with no key and no account.
 
-- **Follow a list**: find it among the [lists kept](https://changedon.com/sources/), its page has an RSS feed of its changes.
-- **Follow a company, a word or an identifier** by email: [changedon.com/alerts](https://changedon.com/alerts/).
-- **Check your code**: the [GitHub action](#github-action) below.
+With nothing to install:
+
+- **To follow a whole list**, open its page from the [lists kept](https://changedon.com/sources/) and take the RSS feed of its changes.
+- **To follow a company, a word or an identifier** in all the lists, by email: [changedon.com/alerts](https://changedon.com/alerts/).
 
 [![npm](https://img.shields.io/npm/v/changedon)](https://www.npmjs.com/package/changedon)
 [![PyPI](https://img.shields.io/pypi/v/changedon)](https://pypi.org/project/changedon/)
@@ -50,7 +51,7 @@ The answer on 22 December 2026, shortened (`believed` is the value you gave):
 
 ## GitHub action
 
-Create the file `.github/workflows/public-facts.yml` with this text and commit it:
+It checks the code of your repository. Create the file `.github/workflows/public-facts.yml` with this text and commit it:
 
 ```yaml
 on:
@@ -58,9 +59,8 @@ on:
     - cron: "40 9 * * 1"
   workflow_dispatch:
 permissions:
-  contents: read # write, for pull requests
+  contents: read
   issues: write
-  # pull-requests: write
 concurrency: public-facts
 jobs:
   public-facts:
@@ -68,19 +68,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: changedon/changedon@v1.0.3
-        # with:
-        #   pull-request: true
 ```
 
-It runs every Monday at 09:40 UTC. To try it now: Actions tab, `public-facts.yml`, "Run workflow". The summary of the run lists what it found, or says "Nothing to tell" with the number of files read.
+It runs every Monday at 09:40 UTC. To try it now: Actions tab, `public-facts.yml`, "Run workflow".
 
-- **AI models and versions** are recognised by their name: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow. An issue opens 180 days before the end ([example](https://github.com/changedon/model-retirement-alert/issues/2)).
-- **A number needs a mark** <a id="mark-a-fact"></a>in a comment: `const MIN_WAGE = 12.71; // changedon: gb-minimum-wage`, the adult rate. This command gives the names to write: `npx -y changedon check_reference_value reference="minimum wage"`.
-- **The new value of a number** is shown in the summary of the run. To receive it as a pull request, as soon as it is announced ([example](https://github.com/changedon/marked-value-update/pull/2)): in the file above, put `contents` to `write` and remove `#` and the space after it on the three other lines, then tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General.
+| In your code | What you do | What you receive |
+| --- | --- | --- |
+| An AI model or a software version: `gpt-4o`, `node:22`, `.nvmrc` | Nothing, the name is recognised | An issue, 180 days before its end ([example](https://github.com/changedon/model-retirement-alert/issues/2)) |
+| An official number | <a id="mark-a-fact"></a>A comment on its line: `const MIN_WAGE = 12.71; // changedon: gb-minimum-wage` | The new value in the summary of the run, no issue |
+| The same number, with [pull requests turned on](docs/action.md#the-workflow-with-pull-requests) | The same comment | A pull request, kept as a draft until the day the new value takes effect ([example](https://github.com/changedon/marked-value-update/pull/2)) |
 
-Your code stays on GitHub: changedon.com receives the names of the lists and marks to look up, [never a file, a path or a value](docs/action.md#what-leaves-the-runner).
+When nothing changed, nothing opens and the summary says "Nothing to tell". To find the name of a number: `npx -y changedon check_reference_value reference="minimum wage"`, or [how to mark](docs/action.md#mark-a-fact).
 
-[All it recognises, inputs, permissions, automatic merge](docs/action.md). The same check runs [on Jenkins, from the command line, and on GitLab where no version is released yet](docs/action.md#anywhere-else).
+Your code stays on GitHub: the action asks changedon.com for public lists by their name, and [never sends a file, a path or a value](docs/action.md#what-leaves-the-runner).
+
+[All it recognises, inputs, permissions, automatic merge](docs/action.md). The same check runs [on Jenkins, on GitLab and from the command line](docs/action.md#anywhere-else).
 
 ## Use cases
 
@@ -105,5 +107,5 @@ Each one has its commands and a template repository to copy.
 ## Licence, citing, contributing
 
 - The client and the examples are under the MIT licence ([LICENSE](LICENSE)). Each source stays under the licence of its publisher, named on the page of the source.
-- To cite a fact, give the address in the `cite` field of the answer: the page that shows the change. To cite the whole data set: [CITATION.cff](CITATION.cff).
+- To cite a fact, give the page that shows the change: its address is in the `cite` field of each full answer. To cite the whole data set: [CITATION.cff](CITATION.cff).
 - A register to add, a wrong row, a bug: [open an issue](https://github.com/changedon/changedon/issues/new/choose). To change this repository: [CONTRIBUTING.md](CONTRIBUTING.md). A security problem: [SECURITY.md](SECURITY.md).

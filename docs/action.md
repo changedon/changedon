@@ -40,6 +40,31 @@ The issues are on from the first run. The [pull requests](#mark-a-fact) and the 
 - **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request once you [turn them on](#mark-a-fact), and in the job summary until then.
 - **Nothing to tell, nothing opened.** What is not certain is left as it is, and the job summary says why.
 
+### The workflow with pull requests
+
+```yaml
+# .github/workflows/public-facts.yml
+on:
+  schedule:
+    - cron: "40 9 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+concurrency: public-facts
+jobs:
+  public-facts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: changedon/changedon@v1.0.3
+        with:
+          pull-request: true
+```
+
+Then tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General, of the organization too when there is one.
+
 ## Facts known by their name
 
 | In your repository | Read from |
@@ -87,14 +112,7 @@ The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32`
 - the file holds a whole number and does not show how it writes decimals
 - the mark is in a workflow file, which the token of a workflow cannot change
 
-Pull requests are off by default: the job summary shows each correction. To have them opened, give the job these permissions, set `pull-request: true`, and tick "Allow GitHub Actions to create and approve pull requests" in Settings > Actions > General, of the organization too when there is one:
-
-```yaml
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-```
+Pull requests are off by default: the job summary shows each correction. To have them opened, use [the workflow with pull requests](#the-workflow-with-pull-requests): it gives the job the permissions and sets `pull-request: true`.
 
 The run must be on the last commit of the default branch.
 
