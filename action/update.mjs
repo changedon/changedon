@@ -1,13 +1,14 @@
 // Opens one pull request per marked fact that changed. What the marks call for is read by client/src/check, the core shared with "changedon check".
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { automerge, memoryOf, OTHER_COMMITS, readingsOf, withSection } from './automerge.mjs';
+import { signed } from './attribution.mjs';
+import { automerge, memoryOf, OTHER_COMMITS, readingsOf, STATE_PAUSE_MS, STATE_TRIES, withSection } from './automerge.mjs';
 import { doubtOf } from './confirm.mjs';
 import { safeGit } from '../client/src/check/files.mjs';
 import { code, WRITTEN_MAX, told } from '../client/src/check/finding.mjs';
 import { edited } from '../client/src/check/marked.mjs';
 import { findingsOf } from '../client/src/check/repository.mjs';
-import { branchOf, homeOf, messageOf, OWN_MESSAGE, PREFIX } from '../client/src/check/telling.mjs';
+import { branchOf, homeOf, LABEL, messageOf, OWN_MESSAGE, PREFIX } from '../client/src/check/telling.mjs';
 
 const WORKFLOWS = /^\.github\/workflows\//;
 const PERMISSIONS = 'the job needs "permissions: contents: write" and "pull-requests: write"';
@@ -20,8 +21,8 @@ const dayMark = (from) => `<!-- from ${from} -->`;
 const reportOf = (change) => `https://github.com/changedon/changedon/issues/new?title=${encodeURIComponent(`Wrong value: ${change.fact}, ${change.new}`)}`;
 
 /** The pull request of one change; an announced one says that it waits, and the day stays readable for the next run. */
-export function pullOf(change, today) {
-	return told(change, today, { after: ['', `Is this value wrong? [Report it](${reportOf(change)}).`, ...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] });
+export function pullOf(change, today, { attribution } = {}) {
+	return signed(told(change, today, { after: ['', `Is this value wrong? [Report it](${reportOf(change)}).`, ...(change.announced ? ['', waits(change.from)] : []), ...(change.from ? ['', dayMark(change.from)] : [])] }), { attribution });
 }
 
 const gitIn = (root) => (...args) => execFileSync('git', [...safeGit(root), ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -35,9 +36,17 @@ function entriesOf(change, files, git) {
 	});
 }
 
-function githubFor(inputs, send, userAgent) {
+const PAUSE_MS = 1000;
+
+/** GitHub asks for a second between two writes. */
+function githubFor(inputs, send, userAgent, wait) {
+	let hasWritten = false;
 	const headers = { accept: 'application/vnd.github+json', authorization: `Bearer ${inputs.token}`, 'user-agent': userAgent, 'content-type': 'application/json' };
 	return async (path, body, method = body ? 'POST' : 'GET') => {
+		if (method !== 'GET' && path !== '/graphql') {
+			if (hasWritten) await wait(PAUSE_MS);
+			hasWritten = true;
+		}
 		const response = await send(path === '/graphql' ? inputs.github.replace(/\/api\/v3$|$/, (end) => (end ? '/api/graphql' : '/graphql')) : `${inputs.github}/repos/${inputs.repository}${path}`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
 		const answer = response.status === 204 ? {} : await response.json().catch(() => ({}));
 		if (response.ok && !answer.errors) return answer;
@@ -51,8 +60,11 @@ async function close(pull, why, github) {
 	await github(`/pulls/${pull.number}`, { state: 'closed' }, 'PATCH');
 }
 
+const commitMark = (sha) => `<!-- commit ${sha} -->`;
+/** The commits the action wrote, as the text of the pull request keeps them. */
+const writtenIn = ({ body }) => [memoryOf(body)?.commit, /<!-- commit (\w+) -->/.exec(body ?? '')?.[1]].filter(Boolean);
 /** Whether the last commit of a pull request is the one the action wrote: by its name when the text keeps it, else by its message. */
-const isOwn = (pull, sha, isOurs) => (memoryOf(pull.body) ? memoryOf(pull.body).commit === sha : isOurs);
+const isOwn = (pull, sha, isOurs) => (writtenIn(pull).length ? writtenIn(pull).includes(sha) : isOurs);
 /** A draft the action opened to wait for a day; any other draft was made by someone, to stop it. */
 const WAITING = /^Announced, not in force yet: .*$/m;
 const isWaiting = (pull) => pull.draft && WAITING.test(pull.body ?? '');
@@ -90,11 +102,50 @@ function isSameChange(pull, { from }) {
 const toldDay = (pull) => /<!-- from (\d{4}-\d{2}-\d{2}) -->/.exec(pull.body ?? '')?.[1];
 const timesIn = (text, part) => text.split(part).length - 1;
 
-/** An open pull request is never rewritten, someone may have worked on it: its draft ends on the day, and what it lacks is told. */
-async function followOpen(pull, change, github) {
+/** Whether a pull request conflicts; GitHub works it out after the first question, so it is asked again. */
+async function isConflicting(number, { github, wait }) {
+	for (let tries = 1; ; tries += 1) {
+		const { mergeable_state: state } = await github(`/pulls/${number}`);
+		if (state !== 'unknown' || tries === STATE_TRIES) return state === 'dirty';
+		await wait(STATE_PAUSE_MS);
+	}
+}
+
+/** What an open pull request lacks, or null; automerge finds a conflict by itself and keeps the days read. */
+async function staleOf(pull, change, context) {
+	const { inputs, base } = context;
+	if (pull.base.ref !== base) return null;
 	const shown = change.places.slice(0, WRITTEN_MAX);
 	const missing = shown.find(({ path }) => timesIn(pull.body ?? '', `| ${code(`${path}:`).slice(0, -1)}`) < shown.filter((p) => p.path === path).length);
-	const done = missing ? { aside: `#${pull.number} is open without every mark of ${missing.path}: write it there by hand` } : {};
+	if (missing) return `is open without every mark of ${missing.path}`;
+	return !inputs.automerge && (await isConflicting(pull.number, context)) ? `conflicts with ${base}` : null;
+}
+
+const TABLE = /\| Where \| Old \| New \|\r?\n(?:\|.*\r?\n)+/;
+
+/** Writes an open pull request again when it lacks a mark or conflicts, unless someone added a commit to it. */
+async function refresh(pull, change, context) {
+	const { github, branch, today } = context;
+	const stale = await staleOf(pull, change, context);
+	if (!stale) return {};
+	const lastOf = async () => (await github(`/git/ref/heads/${branch}`)).object.sha;
+	const other = { aside: `#${pull.number} ${stale} and holds other commits: write it there by hand` };
+	const own = await lastOf();
+	if (!isOwn(pull, own, false)) return other;
+	if (!TABLE.test(pull.body)) return { aside: `#${pull.number} ${stale} and its table was taken out: write it there by hand` };
+	const commit = await commitOf(change, context);
+	// Writing the commit takes seconds: someone may have pushed meanwhile.
+	if ((await lastOf()) !== own) return other;
+	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
+	pull.body = pull.body.replace(TABLE, () => TABLE.exec(pullOf(change, today).body)[0]).replaceAll(`commit ${own} -->`, `commit ${commit.sha} -->`);
+	await github(`/pulls/${pull.number}`, { body: pull.body }, 'PATCH');
+	return { said: `written again: #${pull.number} ${pull.title}, it ${stale.replace('is open', 'was open').replace('conflicts', 'conflicted')}`, commit: commit.sha };
+}
+
+/** Keeps an open pull request in line with the marks; its draft ends on the day. */
+async function followOpen(pull, change, context) {
+	const { github } = context;
+	const done = await refresh(pull, change, context);
 	if (!isWaiting(pull) || change.announced) return done;
 	await github('/graphql', { query: READY, variables: { id: pull.node_id } });
 	const title = pull.title.replace(', in force from ', ', since ');
@@ -111,33 +162,36 @@ async function commitOf(change, { github, head, files, git }) {
 }
 
 /** The publisher moved the day: the pull request follows, unless someone added a commit to it. */
-async function moveOpen(pull, change, { github, branch, head, files, git, today }) {
+async function moveOpen(pull, change, { github, branch, head, files, git, today, inputs }) {
 	const last = await github(`/git/ref/heads/${branch}`);
 	const { message } = await github(`/git/commits/${last.object.sha}`);
 	if (!isOwn(pull, last.object.sha, message === messageOf(change))) return { aside: `#${pull.number} holds other commits and tells another day: the publisher now gives ${change.from}` };
 	const commit = await commitOf(change, { github, head, files, git });
 	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
 	if (isWaiting(pull) && !change.announced) await github('/graphql', { query: READY, variables: { id: pull.node_id } });
-	const { title, body } = pullOf(change, today);
-	await github(`/pulls/${pull.number}`, { title, body }, 'PATCH');
+	const { title, body } = pullOf(change, today, inputs);
+	await github(`/pulls/${pull.number}`, { title, body: `${body}\n${commitMark(commit.sha)}` }, 'PATCH');
 	return { said: `moved to ${change.from}: #${pull.number} ${title}`, number: pull.number, commit: commit.sha };
 }
 
 /** Opens the pull request of a change, once; on the day an announced value takes effect, takes its draft out of draft. */
-async function propose(change, { github, branches, owner, base, head, files, git, today }) {
+async function propose(change, context) {
+	const { github, branches, owner, base, head, files, git, today, inputs } = context;
 	const branch = branchOf(change);
-	const pull = pullOf(change, today);
+	const pull = pullOf(change, today, inputs);
 	const known = (await github(`/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`)).sort((a, b) => b.number - a.number);
 	const open = known.find((p) => p.state === 'open');
 	const undone = known.find((p) => p.merged_at && isSameChange(p, change))?.number;
-	if (open) return { number: open.number, undone, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today }) : followOpen(open, change, github))) };
+	if (open) return { number: open.number, undone, ...(await (hasMoved(open, change) ? moveOpen(open, change, { github, branch, head, files, git, today, inputs }) : followOpen(open, change, { ...context, branch }))) };
 	const settled = known.find((p) => !p.merged_at && isSameChange(p, change));
 	if (settled) return { aside: `#${settled.number} was closed: the same change is not proposed again` };
 	if (branches.includes(branch)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 	const commit = await commitOf(change, { github, head, files, git });
 	await github('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
 	try {
-		const opened = await github('/pulls', { ...pull, head: branch, base, draft: change.announced });
+		const opened = await github('/pulls', { ...pull, body: `${pull.body}\n${commitMark(commit.sha)}`, head: branch, base, draft: change.announced });
+		// A label is a way to find it: without the right to set one, the pull request stands.
+		await github(`/issues/${opened.number}/labels`, { labels: [LABEL] }).catch(() => {});
 		return { said: `opened: #${opened.number} ${pull.title}`, number: opened.number, undone, commit: commit.sha };
 	} catch (error) {
 		await github(`/git/refs/heads/${branch}`, null, 'DELETE');
@@ -241,7 +295,7 @@ async function tellChanges({ changes, read }, context) {
 /** Tells the marked facts that were read; returns the findings, what was done and what could not be. */
 export async function tellMarked(found, files, root, inputs, { fetch: send, now, userAgent, wait }) {
 	const today = now.toISOString().slice(0, 10);
-	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent), fetch: send, userAgent, inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [] };
+	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent, wait), fetch: send, userAgent, inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [] };
 	const findings = findingsOf(found.changes);
 	return { findings, aside: [...found.aside, ...done.aside], right: found.right, withheld: inputs.pullAsked ? 0 : findings.length, told: done.told, errors: done.errors };
 }

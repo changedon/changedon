@@ -33,6 +33,9 @@ export const TOOL_DEFINITIONS = CATALOG.tools.map((tool) => ({
 }));
 export const INSTRUCTIONS = CATALOG.instructions;
 
+/** What a model gets when it does not ask otherwise, as on changedon.com/mcp: the REST API alone would send every row and file proof. */
+const MODEL_DEFAULTS = { check_entity_status: { detail: "short" } };
+
 const result = (id, value) => ({ jsonrpc: "2.0", id, result: value });
 const failure = (id, code, message) => ({
   jsonrpc: "2.0",
@@ -43,7 +46,11 @@ const failure = (id, code, message) => ({
 /** Run one tool through the REST API; an error answer becomes an MCP tool error, not a protocol error. */
 export async function runTool(params = {}, options) {
   try {
-    const answer = await call(params.name, params.arguments ?? {}, options);
+    const answer = await call(
+      params.name,
+      { ...MODEL_DEFAULTS[params.name], ...params.arguments },
+      options,
+    );
     return {
       content: [{ type: "text", text: JSON.stringify(answer, null, 2) }],
       structuredContent: answer,

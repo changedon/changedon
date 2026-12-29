@@ -13,7 +13,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: node --test scripts/sync-release.test.mjs action/*.test.mjs
+      - run: node --test scripts/*.test.mjs action/*.test.mjs
       - run: node scripts/sync-release.mjs --check
       - run: docker build -q -t changedon .
       - name: The server lists every tool of client/src/tools.json

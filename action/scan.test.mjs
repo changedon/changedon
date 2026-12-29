@@ -30,6 +30,8 @@ const LISTS = {
 		['claude-3-5-sonnet-20241022', 'true', '2025-10-28', 'claude-sonnet-5-5'],
 		['claude-3-5-sonnet-20240620', 'true', '2025-10-28', 'claude-sonnet-5-5']
 	]],
+	'ia-openai-specification-api': [['Model ID', 'Retirement date'], [['gpt-4o', '2027-01-14']]],
+	'ia-anthropic-sdk-modeles': [['Model ID', 'Retirement date'], [['claude-opus-4-5-20251101', '2027-01-22']]],
 	'ia-google-cloud-retraits': [['Model ID', 'Retirement date', 'Replacement model ID'], [
 		['gemini-3.8-flash', 'September 2, 2027 or later', ''],
 		['gemini-2.5-flash-lite', 'October 20, 2026', 'gemini-3.8-flash']
@@ -46,8 +48,9 @@ const SCHEDULED = [
 ];
 
 /** changedon.com and GitHub answered from memory; `issues` is the state of the tracker, `asked` every address called. */
-function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [] } = {}) {
+function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [], main = null, refuse = () => false } = {}) {
 	const asked = [];
+	const there = { root: null };
 	const json = (value) => ({ ok: true, status: 200, json: async () => value });
 	const changedon = (url) => {
 		if (url.pathname.endsWith('/list_scheduled_changes')) return json({ result: { scheduled, sources_not_read: unread.map((source) => ({ source, reason: 'not_read_row_by_row' })), next_offset: null } });
@@ -60,6 +63,9 @@ function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [
 		return json({ result: { readable: true, columns, rows: page, ...(date_precisions.length && { date_precisions }), proof: { page: 'https://changedon.com/proof/abc/' }, next_offset: offset + 4 < rows.length ? offset + 4 : null } });
 	};
 	const github = (url, { method = 'GET', body } = {}) => {
+		if (refuse(method, url.pathname)) return { ok: false, status: 502, json: async () => ({}) };
+		if (url.pathname === '/repos/o/r') return json({ default_branch: 'main' });
+		if (url.pathname.endsWith('/git/ref/heads/main')) return json({ object: { sha: main ?? there.root } });
 		if (method === 'GET') return json(issues.slice((url.searchParams.get('page') - 1) * 100, url.searchParams.get('page') * 100));
 		const sent = JSON.parse(body);
 		const number = Number(url.pathname.split('/')[5]);
@@ -73,7 +79,7 @@ function world({ scheduled = SCHEDULED, issues = [], precisions = {}, unread = [
 		asked.push(url);
 		return url.hostname === 'changedon.com' ? changedon(url) : github(url, options);
 	};
-	return { fetch, issues, asked };
+	return Object.assign(there, { fetch, issues, asked });
 }
 
 function repository(t, files) {
@@ -85,10 +91,13 @@ function repository(t, files) {
 	}
 	execFileSync('git', ['init', '-q'], { cwd: root });
 	execFileSync('git', ['add', '-A'], { cwd: root });
+	execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x', '--no-verify', '--allow-empty'], { cwd: root });
 	return root;
 }
 
-const run = (root, there, vars = {}) => watch({ INPUT_ISSUE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc', GITHUB_WORKSPACE: root, ...vars }, { fetch: there.fetch, now: NOW, wait: async () => {} });
+const headOf = (root) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+/** One run on a repository whose last commit is the one of the default branch, unless `main` says another. */
+const run = (root, there, vars = {}) => (there.root = headOf(root)) && watch({ INPUT_ISSUE: 'true', INPUT_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc', GITHUB_WORKSPACE: root, ...vars }, { fetch: there.fetch, now: NOW, wait: async () => {} });
 const names = (result) => result.changes.map((c) => c.name);
 
 test('a retired model opens one issue, with the line, the day, the replacement and the proof', async (t) => {
@@ -158,6 +167,30 @@ test('a day moved far away still corrects the open issue, and what was written t
 	assert.equal(issue.title, 'gpt-4o ends on 2028-01-14 (Bob)');
 	assert.match(issue.body, /ends on 2028-01-14 \([\s\S]*<!-- ends on 2028-01-14 -->[\s\S]*My note\./);
 	assert.deepEqual(issue.comments, ['The day moved from 2027-01-14 to 2028-01-14.']);
+});
+
+test('a day given by the publisher itself is told like the one repeated by a list, and keeps the issue already open', async (t) => {
+	const scheduled = [
+		{ source: 'ia-openai-specification-api', id: 'gpt-4o', date: '2027-01-14' },
+		{ source: 'ia-openai-specification-api', id: 'gpt-4o-2024-11-20', date: '2027-02-14' },
+		{ source: 'ia-anthropic-sdk-modeles', id: 'claude-opus-4-5-20251101', date: '2027-01-22', replacement: 'claude-opus-5-6' }
+	];
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n", 'b.js': "const model = 'claude-opus-4-5-20251101';\n", 'c.js': "const model = 'gpt-4o-2024-11-20';\n" });
+	const there = world();
+	await run(root, there);
+	assert.equal(there.issues.length, 1, 'read in the list that repeats: gpt-4o alone');
+	const result = await run(root, world({ scheduled, issues: there.issues }));
+	assert.deepEqual(names(result).sort(), ['claude-opus-4-5-20251101', 'gpt-4o', 'gpt-4o-2024-11-20']);
+	assert.deepEqual(there.issues.map((i) => i.title).sort(), ['claude-opus-4-5-20251101 ends on 2027-01-22', 'gpt-4o ends on 2027-01-14', 'gpt-4o-2024-11-20 ends on 2027-02-14']);
+	assert.ok(there.issues.every((i) => i.state === 'open'));
+	const claude = result.changes.find((c) => c.name === 'claude-opus-4-5-20251101');
+	assert.deepEqual([claude.publisher, claude.new, claude.page], ['Anthropic', 'claude-opus-5-6', 'https://changedon.com/ia-anthropic-sdk-modeles/']);
+});
+
+test('two names of one model given with the same day are one issue', async (t) => {
+	const scheduled = ['gpt-4.1', 'gpt-4.1-2025-04-14'].map((id) => ({ source: 'ia-openai-specification-api', id, date: '2027-01-14' }));
+	const root = repository(t, { 'a.js': "const model = 'gpt-4.1';\n", 'b.js': "const model = 'gpt-4.1-2025-04-14';\n" });
+	for (const order of [scheduled, scheduled.toReversed()]) assert.deepEqual(names(await run(root, world({ scheduled: order }))), ['gpt-4.1']);
 });
 
 test('a file name writes no mention, no comment and no broken link', () => {
@@ -358,4 +391,83 @@ test('a labelled pull request never stands for an issue, and a title says ends a
 	const late = world({ issues: [{ number: 1, state: 'open', comments: [], title: 'gpt-4o ended on 2026-12-01', body: body.replaceAll('2027-01-14', '2026-12-01') }] });
 	await run(repository(t, files), late);
 	assert.equal(late.issues[0].title, 'gpt-4o ends on 2027-01-14');
+});
+
+test('the issue of an end that left the files is closed, one someone opens again is theirs, and a new use is told', async (t) => {
+	const there = world();
+	const old = repository(t, { '.nvmrc': '20\n', 'a.js': "const model = 'gpt-4o';\n" });
+	await run(old, there);
+	const [node, model] = there.issues.map((issue) => issue.title);
+	assert.deepEqual([node, model], ['Node.js 20 ended on 2026-04-30', 'gpt-4o ends on 2027-01-14']);
+	there.issues.push({ number: 3, state: 'open', title: 'price', body: '<!-- changedon:price/openai/gpt-4o/input:1-2 -->', comments: [] });
+	const fixed = repository(t, { '.nvmrc': '26\n', 'a.js': "const model = 'gpt-4o';\n" });
+	const result = await run(fixed, there);
+	assert.deepEqual(there.issues.map((issue) => issue.state), ['closed', 'open', 'open']);
+	assert.deepEqual(result.opened, ['closed: #1 Node.js 20 ended on 2026-04-30']);
+	assert.deepEqual(there.issues[0].comments, ['Closed: the files read no longer hold it.']);
+	there.issues[0].state = 'open';
+	await run(fixed, there);
+	assert.equal(there.issues[0].state, 'open');
+	there.issues[0].state = 'closed';
+	await run(old, there);
+	assert.deepEqual([there.issues.length, there.issues[3].title], [4, 'Node.js 20 ended on 2026-04-30']);
+});
+
+test('no issue is closed in doubt: a list or a file not read, another branch, a name left aside, a day withdrawn', async (t) => {
+	const there = world();
+	await run(repository(t, { 'a.js': "const model = 'gpt-4o';\n" }), there);
+	const fixed = repository(t, { 'a.js': "const model = 'gpt-6-luna';\n" });
+	await run(fixed, world({ issues: there.issues, unread: ['ia-retraits-modeles-openai'] }));
+	const open = async (root, world_ = there, vars = {}) => {
+		await run(root, world_, vars);
+		assert.equal(there.issues[0].state, 'open');
+	};
+	await open(fixed, world({ issues: there.issues, main: 'other' }));
+	await open(fixed, there, { INPUT_IGNORE: 'a.js' });
+	await open(repository(t, { 'a.js': "// or openrouter\nconst model = 'gpt-4o';\n" }));
+	await open(fixed, world({ issues: there.issues, scheduled: SCHEDULED.slice(1) }));
+	for (const held of ["s.replace(/`/g, '');\nconst model = 'gpt-4o';\n", "const model = pick(['gpt-4o']);\n"]) await open(repository(t, { 'a.js': held }));
+	const sparse = repository(t, { 'a.js': "const model = 'gpt-4o';\n", 'b.js': '' });
+	fs.rmSync(path.join(sparse, 'a.js'));
+	await open(sparse);
+	const failing = world({ issues: there.issues, refuse: (method) => method === 'PATCH' });
+	assert.match((await run(fixed, failing)).opened.join(), /^not closed: #1 .*502/);
+	assert.deepEqual([there.issues[0].state, there.issues[0].comments], ['open', []]);
+	await run(fixed, there);
+	assert.equal(there.issues[0].state, 'closed');
+});
+
+test('a model in an examples folder or in a comment of several lines is not a call', async (t) => {
+	const call = "const model = 'gpt-4o';\n";
+	const told = async (name, text) => names(await run(repository(t, { [name]: text }), world()));
+	assert.deepEqual(await told('examples/chat/a.js', call), []);
+	assert.deepEqual(await told('src/evals/a.js', call), []);
+	assert.deepEqual(await told('a.py', 'MODELS: tuple[Model, ...] = (\n    Model("openai:gpt-4o", n=1),\n)\n'), []);
+	assert.deepEqual(await told('a.py', 'reply = create(\n    model="gpt-4o",\n)\n'), ['gpt-4o']);
+	assert.deepEqual(await told('a.ts', `/*\nconst old = {\n${call}};\n*/\n`), []);
+	assert.deepEqual(await told('a.ts', `/*\nold\n*/ ${call}`), ['gpt-4o']);
+	assert.deepEqual(await told('a.go', `x := 1 /* old\n${call}*/\n`), []);
+	for (const before of ["const files = 'src/**/*.ts';\n", '// src/**/*.ts\n', '/* never closed\n', '/* one line */\n', "url.replace(/\\/*$/, '');\n"]) assert.deepEqual(await told('a.ts', before + call), ['gpt-4o'], before);
+	assert.deepEqual(await told('a.ts', `const files = 'src/**/*.ts';\n${call}/** says\n * more\n */\n`), ['gpt-4o']);
+});
+
+test('a version still written where it is not read keeps its issue, whatever the digits around', async (t) => {
+	const there = world();
+	const ci = (text) => repository(t, { '.nvmrc': '26\n', '.github/workflows/ci.yml': text });
+	await run(ci('node-version: 20\n'), there);
+	for (const text of ['node-version: [20, 26]\n', 'env:\n  NODE: v20\n']) {
+		await run(ci(text), there);
+		assert.equal(there.issues[0].state, 'open', text);
+	}
+	await run(ci('uses: a/b@ab20c4\nruns-on: ubuntu-20.04\nnode-version: 26\n'), there);
+	assert.equal(there.issues[0].state, 'closed');
+});
+
+test('a new model that ends as early as the old one is not named', async (t) => {
+	const ids = ['gpt-4o-mini-transcribe', 'gpt-4o-mini-transcribe-2025-12-15'].map((id) => ({ source: 'ia-openai-specification-api', id, date: '2027-02-26' }));
+	for (const { id } of ids) {
+		const there = world({ scheduled: ids });
+		await run(repository(t, { 'a.js': `const model = '${id}';\n` }), there);
+		assert.match(there.issues[0].body, /yours to choose/, id);
+	}
 });

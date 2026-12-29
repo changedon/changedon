@@ -107,7 +107,7 @@
 					},
 					"date": {
 						"type": "string",
-						"description": "YYYY-MM-DD, or today, yesterday, \"N days ago\" (UTC). One day: without query or id, every register that changed that day, most changed first. With topic alone, also an ISO week YYYY-Www (2026-W50, Monday to Sunday). Not with from or to."
+						"description": "YYYY-MM-DD, or today, yesterday, \"N days ago\" (UTC). One day: without query or id, every register that changed that day, topic registers first. With topic alone, also an ISO week YYYY-Www (2026-W50, Monday to Sunday). Not with from or to."
 					},
 					"from": {
 						"type": "string",

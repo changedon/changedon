@@ -37,6 +37,10 @@ inputs:
     description: Widest gap with the old value that merges by itself, in percent, 0 to 100.
     required: false
     default: "20"
+  attribution:
+    description: '"false" removes the last line of the issues and pull requests, which names the action and links to it.'
+    required: false
+    default: "true"
   token:
     description: Token used to open the issues and the pull requests.
     required: false
@@ -62,7 +66,7 @@ outputs:
     description: '"true" when there is something to tell.'
     value: ${{ steps.watch.outputs.changed }}
   changes:
-    description: "JSON list, one form for every fact: fact, name, publisher, old, new, from, announced, days, page, proof, gesture (issue or pull request), places; when the publisher gives no day, from is a period (2027-10, 2027-Q1), precision names it and days counts to until, its last day. With a source: source, name, publisher, date, added, modified, removed, page, proof."
+    description: "JSON list, one form for every fact: fact, name, publisher, old, new, from, before, next, announced, days, page, proof, gesture (issue or pull request), places; when the publisher gives no day, from is a period (2027-10, 2027-Q1), precision names it and days counts to until, its last day. With a source: source, name, publisher, date, added, modified, removed, page, proof."
     value: ${{ steps.watch.outputs.changes }}
 runs:
   using: composite
@@ -79,6 +83,7 @@ runs:
         INPUT_AUTOMERGE: ${{ inputs.automerge }}
         INPUT_AUTOMERGE_DAYS: ${{ inputs.automerge-days }}
         INPUT_AUTOMERGE_MAX_GAP: ${{ inputs.automerge-max-gap }}
+        INPUT_ATTRIBUTION: ${{ inputs.attribution }}
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_DRY_RUN: ${{ inputs.dry-run }}
         INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
