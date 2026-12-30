@@ -58,7 +58,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 			sinceIsMinimum: result.since_is_minimum === true,
 			previous: canonical(result.previous?.value),
 			next: next?.value ? next : null,
-			review: !next?.value && isDay(result.review?.from) && result.review.from > today ? result.review.from : null,
+			review: !next?.value && isDay(result.review?.from) && result.review.from > today ? { from: result.review.from, name: String(result.review.name ?? '').trim() || 'Next review' } : null,
 			page: result.cite?.url ?? '',
 			proof: result.proof?.page ?? null
 		};

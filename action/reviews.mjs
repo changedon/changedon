@@ -1,4 +1,4 @@
-// Opens one dated issue when a publisher is due to give the next value of a marked reference and has not published it yet. Nothing else: no file is changed.
+// Opens one dated issue when a publisher dated the next review of a marked reference and has not published its value yet. Nothing else: no file is changed.
 import { signed } from './attribution.mjs';
 import { everyIssue } from './issues.mjs';
 import { code } from '../client/src/check/finding.mjs';
@@ -6,6 +6,8 @@ import { code } from '../client/src/check/finding.mjs';
 /** How many days before the day the issue opens. */
 export const REVIEW_WITHIN = 30;
 const DAY_MS = 86_400_000;
+// The words of a review come from changedon.com: in an issue they stay plain text on one line.
+const oneLine = (text) => String(text).replace(/[\s|`<>[\]]+/g, ' ').trim();
 
 /** What recognises the issue of a day on the next run: the same reference due on another day is another issue. */
 export const reviewMark = ({ fact, from }) => `<!-- changedon-review:${fact} ${from} -->`;
@@ -14,13 +16,13 @@ export const reviewMark = ({ fact, from }) => `<!-- changedon-review:${fact} ${f
 export const dueOf = (reviews, today) => reviews.filter(({ from }) => (Date.parse(from) - Date.parse(today)) / DAY_MS <= REVIEW_WITHIN);
 
 /** One line of the job summary for a value that is due. */
-export const dueLine = ({ name, value, from, places }) => `${name}: ${value} today, the next value is due on ${from} and not published yet (${places.map((p) => `${p.path}:${p.line}`).join(', ')})`;
+export const dueLine = ({ name, value, what, from, places }) => `${name}: ${value} today; ${what}: ${from}, no value published for it yet (${places.map((p) => `${p.path}:${p.line}`).join(', ')})`;
 
 /** The issue of a value that is due, with each place that holds the one in force. */
 export function reviewIssueOf(review, today, { attribution }) {
-	const { name, publisher, value, from, page, proof, places } = review;
+	const { name, publisher, value, what, from, page, proof, places } = review;
 	const lines = [
-		`**${name}** (${publisher}) is ${code(value)} today. The publisher is due to give the next value for ${from}, and has not published it yet.`,
+		`**${name}** (${publisher}) is ${code(value)} today. ${oneLine(what)}: ${from}. No value is published for it yet.`,
 		'',
 		'| Where | Value |',
 		'| --- | --- |',
@@ -29,8 +31,8 @@ export function reviewIssueOf(review, today, { attribution }) {
 		`Read on ${today}: ${page}`
 	];
 	if (proof) lines.push(`Proof of the version read: ${proof}`);
-	lines.push('', `Nothing is changed. Once the publisher gives the value, the action tells it before ${from}. Closing this issue changes nothing: it is not opened again for that day.`, '', reviewMark(review));
-	return signed({ title: `${name}: next value due on ${from}`, body: lines.join('\n') }, { attribution });
+	lines.push('', `Nothing is changed. Once the publisher gives a new value, the action tells it. Closing this issue changes nothing: it is not opened again for that day.`, '', reviewMark(review));
+	return signed({ title: `${name}: ${oneLine(what)}, ${from}`, body: lines.join('\n') }, { attribution });
 }
 
 /** Opens the issue of each review once; closed, it is not opened again for the same day. Returns what was done. */
