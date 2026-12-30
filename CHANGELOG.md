@@ -11,6 +11,7 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 - Each issue and pull request ends with a line that names the action. `attribution: false` removes it.
 - A pull request tells the value before, and the next one when the publisher has dated it. The `changes` output has them too, as `before` and `next`.
 - Pull requests take the label `changedon`.
+- `url` reads pages online: a value marked in the page, `data-changedon="fr-smic-hourly-gross"` on its element, that is no longer the one in force opens an issue. Never a pull request.
 - Each pull request has a link to report a wrong value. It opens a new issue in this repository, which names the public reference and the value, never your repository.
 
 ### Changed

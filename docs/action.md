@@ -7,7 +7,7 @@ A public fact is anything your code copied from a publisher who can change it: a
 On the GitHub Marketplace: [ChangedOn public facts](https://github.com/marketplace/actions/changedon-public-facts).
 
 - The workflow, [with issues alone](#the-workflow) or [with pull requests too](#the-workflow-with-pull-requests)
-- What it reads: [facts known by their name](#facts-known-by-their-name), [a mark on a value](#mark-a-fact), [a mark on a list](#mark-a-list), [a whole register](#follow-a-whole-register)
+- What it reads: [facts known by their name](#facts-known-by-their-name), [a mark on a value](#mark-a-fact), [a page online](#read-a-page-online), [a mark on a list](#mark-a-list), [a whole register](#follow-a-whole-register)
 - [Automatic merge](#let-it-merge-by-itself)
 - [What is left as it is](#what-is-left-as-it-is)
 - [What leaves the runner](#what-leaves-the-runner) and [when something goes wrong](#when-something-goes-wrong)
@@ -92,6 +92,21 @@ const SMIC = 12.31; // changedon: fr-smic-hourly-gross
 
 The correction is in the job summary, or in a pull request with `pull-request: true`. [Mark a value](mark-a-value.md): each kind of file, the references, and when nothing is written. For the values most often written in code: [keep a value up to date](keep/README.md).
 
+## Read a page online
+
+The number a visitor reads can differ from the one in your code: a page built last month, a text kept in a database. Give the addresses in `url`, and mark the value in the page, on its element:
+
+```html
+<strong data-changedon="fr-smic-hourly-gross">12,31 €</strong>
+```
+
+```yaml
+        with:
+          url: https://example.com/smic
+```
+
+A comment `<!-- changedon: fr-smic-hourly-gross -->` alone on the line before works too, when the page keeps its lines and its comments. A value that is no longer the one in force opens an issue with the address, the old and the new value, the day and the proof. Never a pull request: the page does not say which file holds its number. A page that does not answer, or a value changedon.com could not confirm today, is written "Not read" in the summary: neither right nor wrong. Ten pages at most, https only, after `actions/checkout`. In the version after 1.0.4.
+
 ## Mark a list
 
 The same comment opens the list and `changedon: end` closes it. Six lists, among them AI crawlers, public holidays and VAT rates: [mark a list](mark-a-list.md).
@@ -123,6 +138,7 @@ Measured on 28 December 2026 on three public repositories the rules had not been
 The files are read on the runner. These requests go out, and no other:
 
 - To `https://changedon.com/api/v1/`: the names of public lists, the references you wrote in your marks, and the version of the action. One list is read per product found, so a request for `fin-support-django` tells that some repository names Django. Never a file, a path, a line, a value you hold, a secret, or the name of the repository. As with any request, the server sees the IP address of the runner.
+- To each address you gave in `url`, one request that reads the page, with the version of the action and nothing else.
 - To the API of GitHub, with the token of the job, to list and open the issues and the pull requests. The token goes nowhere else and is not written in the log.
 
 The job log and the job summary hold the findings: path, line, old and new value. In a public repository they are public, as the repository is.
@@ -130,6 +146,7 @@ The job log and the job summary hold the findings: path, line, old and new value
 ## When something goes wrong
 
 - changedon.com does not answer, or refuses: a warning, and the job stays green. What was read is still told, and the summary never says that all is well. `fail-on-error: true` fails the job instead.
+- A page given in `url` does not answer, or holds no mark: a warning, the job stays green, and nothing is said of its values. `fail-on-error: true` fails the job instead.
 - An input that cannot be read, no checkout, or a permission missing to open what you asked for: the job fails and says what to change.
 - Each request to changedon.com is given up after 30 seconds.
 
@@ -152,6 +169,7 @@ None is required.
 | `agent-rules` | `false` | `true` opens one pull request that adds [the rule for coding agents](coding-agents.md#a-rule-in-your-repository) to `AGENTS.md` or `CLAUDE.md`. Needs `pull-request: true`. In the version after 1.0.4. |
 | `attribution` | `true` | `false` removes the last line of the issues and pull requests, which names the action and links to it. |
 | `token` | the token of the job | Opens the issues and the pull requests. |
+| `url` | | Pages online to read as well, 10 at most. See [Read a page online](#read-a-page-online). In the version after 1.0.4. |
 | `source` | | Registers to follow instead of the facts of your repository, 10 at most. See [Follow a whole register](#follow-a-whole-register). |
 | `days` | `1` | With `source`: how many days back to look, 1 to 30. |
 

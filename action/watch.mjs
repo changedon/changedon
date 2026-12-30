@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { headOf, trackedFiles, trackedNames } from '../client/src/check/files.mjs';
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
+import { pagesOf, readPages } from '../client/src/check/pages.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
 import { proposeRule } from './agent-rules.mjs';
 import { signed } from './attribution.mjs';
 import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { everyIssue, tellUses } from './issues.mjs';
+import { tellPages } from './pages.mjs';
 import { tellMarked } from './update.mjs';
 
 export const VERSION = '1.0.4';
@@ -40,6 +42,8 @@ function wholeBetween(name, value, [min, max], fallback) {
 export function readInputs(vars) {
 	const sources = String(vars.INPUT_SOURCE ?? '').split(/[\s,]+/).filter(Boolean);
 	if (sources.length > SOURCES_MAX) throw new Error(`${sources.length} sources: ${SOURCES_MAX} at most in one step`);
+	const pages = pagesOf(vars.INPUT_URL);
+	if (pages.length && sources.length) throw new Error('url reads the pages of your repository: give it in a step without a source');
 	const days = wholeBetween('days', vars.INPUT_DAYS, [1, DAYS_MAX], 1);
 	const pullAsked = isOn('pull-request', vars.INPUT_PULL_REQUEST);
 	const automerge = isOn('automerge', vars.INPUT_AUTOMERGE);
@@ -49,6 +53,7 @@ export function readInputs(vars) {
 	const issue = isOn('issue', vars.INPUT_ISSUE) && !dryRun;
 	return {
 		sources: [...new Set(sources)],
+		pages,
 		days,
 		within: withinOf(vars.INPUT_WITHIN),
 		ignore: String(vars.INPUT_IGNORE ?? '').split(/[\n,]+/).map((p) => p.trim()).filter(Boolean),
@@ -140,6 +145,15 @@ async function openNamed({ findings, far, unused }, files, inputs, vars, { githu
 	return findings.length ? tell() : tell().catch(() => []);
 }
 
+/** The marked values of the pages given in "url", and their issues; a page or an answer that could not be read is `unread`, never a finding. */
+async function watchPages(inputs, reader, { fetch: send, userAgent, github: ask, today, wait }) {
+	if (!inputs.pages.length) return { findings: [], aside: [], right: 0, unread: [], opened: [], errors: [] };
+	const read = await readPages(inputs.pages, reader, { fetch: send, userAgent });
+	const errors = [];
+	const opened = inputs.issue ? await tellPages(read.findings, today, inputs, { github: ask, label: LABEL, wait }).catch((error) => (errors.push(error.message), [])) : [];
+	return { ...read, opened, errors };
+}
+
 const linesOf = (word, errors) => errors.map((error) => `\n${word}: ${error}\n`).join('');
 
 /** One pass over the repository. What changedon.com did not answer is `unread`: told, and no failure unless asked. */
@@ -157,21 +171,27 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 		return { findings: [], far: [], aside: [] };
 	});
 	const ask = (path, request) => github(inputs, path, { fetch: send, ...request });
-	const opened = await openNamed(named, files, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
+	const today = now.toISOString().slice(0, 10);
+	const pages = await watchPages(inputs, read.reader, { fetch: send, userAgent: USER_AGENT, github: ask, today, wait: () => wait(PAUSE_MS) });
+	errors.push(...pages.errors);
+	unread.push(...pages.unread);
+	const openedNamed = await openNamed(named, files, inputs, vars, { github: ask, today, wait: () => wait(PAUSE_MS) }).catch((error) => {
 		errors.push(error.message);
 		return [];
 	});
 	const rule = inputs.agentRules ? await proposeRule(inputs, { github: ask }).catch((error) => (errors.push(`agent-rules: ${error.message}`), null)) : null;
-	const findings = [...marked.findings, ...named.findings];
-	const aside = [...marked.aside, ...named.aside];
-	const hasSummary = findings.length || aside.length || marked.right || !(errors.length || unread.length);
-	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld, isPartial: unread.length > 0 }) : '';
+	const opened = [...pages.opened, ...openedNamed];
+	const right = marked.right + pages.right;
+	const findings = [...marked.findings, ...pages.findings, ...named.findings];
+	const aside = [...marked.aside, ...pages.aside, ...named.aside];
+	const hasSummary = findings.length || aside.length || right || !(errors.length || unread.length);
+	const summary = hasSummary ? summaryOfFindings({ findings, aside, right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld, isPartial: unread.length > 0 }) : '';
 	return {
 		changed: findings.length > 0,
 		changes: findings,
 		opened,
 		pulls: rule ? [...marked.told, rule] : marked.told,
-		warnings: marked.aside,
+		warnings: [...marked.aside, ...pages.aside],
 		unread,
 		errors,
 		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
