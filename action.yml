@@ -61,6 +61,10 @@ inputs:
     description: Follow whole registers of changedon.com instead of the facts of your repository, by identifier, e.g. amf-psan, separated by commas or new lines (10 at most).
     required: false
     default: ""
+  url:
+    description: 'Pages online to read as well, by https address, separated by commas or new lines (10 at most). A value marked in the page, data-changedon="fr-smic-hourly-gross" on its element or the comment <!-- changedon: fr-smic-hourly-gross --> on the line before, that is no longer the one in force opens an issue, never a pull request.'
+    required: false
+    default: ""
   days:
     description: With a source, how many days back to look, 1 to 30. Give the interval of your schedule.
     required: false
@@ -81,6 +85,7 @@ runs:
         INPUT_SOURCE: ${{ inputs.source }}
         INPUT_WITHIN: ${{ inputs.within }}
         INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_URL: ${{ inputs.url }}
         INPUT_DAYS: ${{ inputs.days }}
         INPUT_ISSUE: ${{ inputs.issue }}
         INPUT_PULL_REQUEST: ${{ inputs.pull-request }}
