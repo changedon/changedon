@@ -11,7 +11,7 @@ from importlib import resources
 from ._table import Table
 
 BASE = "https://changedon.com"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 USER_AGENT = f"changedon-python/{VERSION}"
 #: The days the API reads row by row; before them a comparison gives counts and proofs, not rows.
 SERIES_DAYS = 30

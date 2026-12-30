@@ -4,14 +4,17 @@ import json
 import changedon
 from langchain_core.tools import StructuredTool, ToolException
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 USER_AGENT = f"langchain-changedon/{__version__}"
+
+# What a model gets when it does not ask otherwise, as on changedon.com/mcp: the REST API alone would send every row and file proof.
+MODEL_DEFAULTS = {"check_entity_status": {"detail": "short"}}
 
 
 def _runner(client, name):
     def run(**arguments):
         try:
-            return json.dumps(client.call(name, **arguments), ensure_ascii=False)
+            return json.dumps(client.call(name, **{**MODEL_DEFAULTS.get(name, {}), **arguments}), ensure_ascii=False)
         except (changedon.ChangedOnError, ValueError) as error:
             raise ToolException(str(error)) from error
 
