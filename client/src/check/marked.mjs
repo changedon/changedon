@@ -120,11 +120,11 @@ function changeOf(reference, official, judged) {
 	return finding(official.next.value, official.next.from, true, judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later })));
 }
 
-/** A next value its publisher is due to give on a day and has not published yet, for marks that all hold the value in force; null otherwise. */
+/** The next review its publisher dated (`what`: a decision, a release, a yearly review) while no next value is published, for marks that all hold the value in force; null otherwise. */
 function reviewOf(reference, official, judged) {
 	const values = judged.filter((j) => !j.mark.asked.since);
 	if (!official.review || !values.length || !judged.every((j) => j.same)) return null;
-	return { fact: reference, name: official.name, publisher: official.publisher, value: official.value, from: official.review, page: official.page, proof: official.proof, places: values.map(({ mark }) => ({ path: mark.path, line: mark.line })) };
+	return { fact: reference, name: official.name, publisher: official.publisher, value: official.value, from: official.review.from, what: official.review.name, page: official.page, proof: official.proof, places: values.map(({ mark }) => ({ path: mark.path, line: mark.line })) };
 }
 
 /** What the marks call for: the changes, `reviews`, the next values due on a day and not published yet, and the places left as they are with the reason; `unread` counts the marks changedon.com did not answer for. */

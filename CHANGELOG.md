@@ -12,7 +12,7 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 - A pull request tells the value before, and the next one when the publisher has dated it. The `changes` output has them too, as `before` and `next`.
 - Pull requests take the label `changedon`.
 - `url` reads pages online: a value marked in the page, `data-changedon="fr-smic-hourly-gross"` on its element, that is no longer the one in force opens an issue. Never a pull request.
-- A marked value whose publisher is due to give the next one on a day, and has not published it yet, opens one dated issue in the 30 days before that day. Nothing is changed, and no pull request opens for it.
+- A marked value whose publisher dated its next review (a decision, a release, a yearly review) and has not published the value yet opens one dated issue in the 30 days before that day. The issue names the review. Nothing is changed, and no pull request opens for it.
 - Each pull request has a link to report a wrong value. It opens a new issue in this repository, which names the public reference and the value, never your repository.
 
 ### Changed

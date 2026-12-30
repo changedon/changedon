@@ -9,7 +9,7 @@ import { REVIEW_WITHIN, reviewMark } from './reviews.mjs';
 import { watch } from './watch.mjs';
 
 const NOW = new Date('2027-01-10T10:00:00Z');
-const LIVRET = { unit: 'percent per year', value: '1.7', since: '2026-08-01', previous: { value: '1.5' }, review: { from: '2027-02-01' } };
+const LIVRET = { unit: 'percent per year', value: '1.7', since: '2026-08-01', previous: { value: '1.5' }, review: { name: 'Next half-yearly review', from: '2027-02-01' } };
 const RIGHT = 'export const LIVRET_A_RATE = 1.7; // changedon: fr-livret-a-rate\n';
 
 /** changedon.com and one GitHub repository; `issues` is the state of the repository, `asked` every address called. */
@@ -52,10 +52,10 @@ const run = (t, there, { text = RIGHT, now = NOW, ...vars } = {}) => watch({ INP
 test('a next value due on a day and not published yet opens one dated issue, and nothing else', async (t) => {
 	const there = world();
 	const result = await run(t, there, { INPUT_PULL_REQUEST: 'true' });
-	assert.deepEqual(result.opened, ['opened: Name of fr-livret-a-rate: next value due on 2027-02-01']);
+	assert.deepEqual(result.opened, ['opened: Name of fr-livret-a-rate: Next half-yearly review, 2027-02-01']);
 	const [issue] = there.issues;
 	assert.deepEqual(issue.labels, ['changedon']);
-	assert.match(issue.body, /\*\*Name of fr-livret-a-rate\*\* \(Publisher\) is `1\.7` today\. The publisher is due to give the next value for 2027-02-01, and has not published it yet\./);
+	assert.match(issue.body, /\*\*Name of fr-livret-a-rate\*\* \(Publisher\) is `1\.7` today\. Next half-yearly review: 2027-02-01\. No value is published for it yet\./);
 	assert.match(issue.body, /\| `livret\.js:1` \| `1\.7` \|/);
 	assert.match(issue.body, /Proof of the version read: https:\/\/changedon\.com\/proof\/v\//);
 	assert.ok(issue.body.includes(reviewMark({ fact: 'fr-livret-a-rate', from: '2027-02-01' })));
@@ -64,7 +64,7 @@ test('a next value due on a day and not published yet opens one dated issue, and
 	assert.deepEqual(result.pulls, []);
 	assert.equal(result.failed, false);
 	assert.match(result.summary, /Marked and up to date: 1\./);
-	assert.match(result.summary, /Due: Name of fr-livret-a-rate: 1\.7 today, the next value is due on 2027-02-01 and not published yet \(livret\.js:1\)/);
+	assert.match(result.summary, /Due: Name of fr-livret-a-rate: 1\.7 today; Next half-yearly review: 2027-02-01, no value published for it yet \(livret\.js:1\)/);
 	assert.ok(there.asked.every((url) => !url.pathname.includes('/pulls') && !url.pathname.includes('/git/')));
 });
 
@@ -124,6 +124,15 @@ test('a token that cannot open the issue is told, and the job fails', async (t) 
 	const result = await run(t, { ...there, fetch: refused });
 	assert.equal(result.failed, true);
 	assert.match(result.summary, /Not done: GitHub answered 403/);
+});
+
+test('a review without a name is a "Next review", and its words stay plain text in the issue', async (t) => {
+	const bare = world({ values: { 'fr-livret-a-rate': { ...LIVRET, review: { from: '2027-02-01' } } } });
+	assert.deepEqual((await run(t, bare)).opened, ['opened: Name of fr-livret-a-rate: Next review, 2027-02-01']);
+	const odd = world({ values: { 'fr-livret-a-rate': { ...LIVRET, review: { name: 'Next [x](y)\n| <!-- z -->', from: '2027-02-01' } } } });
+	await run(t, odd);
+	assert.match(odd.issues[0].title, /: Next x \(y\) !-- z --, 2027-02-01$/);
+	assert.doesNotMatch(odd.issues[0].body.split('\n')[0], /[<>|[\]]/);
 });
 
 test('"attribution: false" removes the last line of the issue', async (t) => {
