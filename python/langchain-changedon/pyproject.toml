@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "langchain-changedon"
-version = "0.1.0"
+version = "0.1.1"
 description = "LangChain tools for changedon.com: what changed in a public register, on which day, with the proof. The same tools as the MCP server, no key."
 readme = "README.md"
 requires-python = ">=3.9"

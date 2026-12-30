@@ -41,12 +41,19 @@ class Tools(unittest.TestCase):
         self.assertFalse(output.is_error)
         self.assertEqual(wire.seen, ["https://changedon.com/api/v1/compare_source_days?source=amf-psan&from=2026-12-01&to=2026-12-09"])
 
+    def test_a_status_comes_short_unless_the_model_asks_for_the_rows(self):
+        wire = Wire()
+        (status,) = tools_on(wire, ["check_entity_status"])
+        status.call(value="Coinbase", topic="banks")
+        status.call(value="Coinbase", topic="banks", detail="full")
+        self.assertEqual([url.split("detail=")[1].split("&")[0] for url in wire.seen], ["short", "full"])
+
     def test_an_error_answer_comes_back_as_text_for_the_model(self):
         (source,) = tools_on(Wire(404, {"error": "unknown source nope"}), ["get_source"])
         self.assertEqual(source.call(source="nope").content, "Error: unknown source nope")
 
     def test_the_default_client_names_this_package(self):
-        self.assertEqual(USER_AGENT, "llama-index-tools-changedon/0.1.0")
+        self.assertEqual(USER_AGENT, "llama-index-tools-changedon/0.1.1")
         self.assertEqual(ChangedOnToolSpec().client.user_agent, USER_AGENT)
 
     def test_an_unknown_name_is_refused(self):

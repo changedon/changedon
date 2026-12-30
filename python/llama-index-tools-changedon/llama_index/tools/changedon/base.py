@@ -7,7 +7,7 @@ import changedon
 from llama_index.core.tools import FunctionTool, ToolMetadata
 from pydantic import Field, create_model
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 USER_AGENT = f"llama-index-tools-changedon/{__version__}"
 _TYPES = {"string": str, "integer": int, "number": float, "boolean": bool}
 
@@ -39,11 +39,14 @@ class _DoorMetadata(ToolMetadata):
     def get_parameters_dict(self) -> dict:
         return {key: value for key, value in self.parameters.items() if key in ("type", "properties", "required")}
 
+# What a model gets when it does not ask otherwise, as on changedon.com/mcp: the REST API alone would send every row and file proof.
+MODEL_DEFAULTS = {"check_entity_status": {"detail": "short"}}
+
 
 def _runner(client, name):
     def run(**arguments):
         try:
-            return json.dumps(client.call(name, **arguments), ensure_ascii=False)
+            return json.dumps(client.call(name, **{**MODEL_DEFAULTS.get(name, {}), **arguments}), ensure_ascii=False)
         except (changedon.ChangedOnError, ValueError) as error:
             return f"Error: {error}"
 
