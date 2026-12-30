@@ -12,6 +12,7 @@ import { signed } from './attribution.mjs';
 import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { everyIssue, tellUses } from './issues.mjs';
 import { tellPages } from './pages.mjs';
+import { dueLine, dueOf, tellReviews } from './reviews.mjs';
 import { tellMarked } from './update.mjs';
 
 export const VERSION = '1.0.4';
@@ -175,12 +176,14 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const pages = await watchPages(inputs, read.reader, { fetch: send, userAgent: USER_AGENT, github: ask, today, wait: () => wait(PAUSE_MS) });
 	errors.push(...pages.errors);
 	unread.push(...pages.unread);
+	const due = dueOf(read.reviews, today);
+	const openedDue = inputs.issue ? await tellReviews(due, today, inputs, { github: ask, label: LABEL, wait: () => wait(PAUSE_MS) }).catch((error) => (errors.push(error.message), [])) : [];
 	const openedNamed = await openNamed(named, files, inputs, vars, { github: ask, today, wait: () => wait(PAUSE_MS) }).catch((error) => {
 		errors.push(error.message);
 		return [];
 	});
 	const rule = inputs.agentRules ? await proposeRule(inputs, { github: ask }).catch((error) => (errors.push(`agent-rules: ${error.message}`), null)) : null;
-	const opened = [...pages.opened, ...openedNamed];
+	const opened = [...pages.opened, ...openedDue, ...openedNamed];
 	const right = marked.right + pages.right;
 	const findings = [...marked.findings, ...pages.findings, ...named.findings];
 	const aside = [...marked.aside, ...pages.aside, ...named.aside];
@@ -194,7 +197,8 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 		warnings: [...marked.aside, ...pages.aside],
 		unread,
 		errors,
-		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
+		due,
+		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Due', due.map(dueLine))}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
 		failed: errors.length > 0 || (inputs.failOnError && unread.length > 0) || (inputs.failOnChange && findings.length > 0)
 	};
 }

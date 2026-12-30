@@ -120,7 +120,14 @@ function changeOf(reference, official, judged) {
 	return finding(official.next.value, official.next.from, true, judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later })));
 }
 
-/** What the marks call for: the changes, and the places left as they are with the reason; `unread` counts the marks changedon.com did not answer for. */
+/** A next value its publisher is due to give on a day and has not published yet, for marks that all hold the value in force; null otherwise. */
+function reviewOf(reference, official, judged) {
+	const values = judged.filter((j) => !j.mark.asked.since);
+	if (!official.review || !values.length || !judged.every((j) => j.same)) return null;
+	return { fact: reference, name: official.name, publisher: official.publisher, value: official.value, from: official.review, page: official.page, proof: official.proof, places: values.map(({ mark }) => ({ path: mark.path, line: mark.line })) };
+}
+
+/** What the marks call for: the changes, `reviews`, the next values due on a day and not published yet, and the places left as they are with the reason; `unread` counts the marks changedon.com did not answer for. */
 export async function changesOfMarks(marks, reader) {
 	const aside = [];
 	const leave = (mark, reason) => aside.push({ fact: mark.reference, path: mark.path, line: mark.line, reason });
@@ -134,6 +141,7 @@ export async function changesOfMarks(marks, reader) {
 		}
 	}
 	const changes = [];
+	const reviews = [];
 	const read = [];
 	let right = 0;
 	let unread = 0;
@@ -157,8 +165,10 @@ export async function changesOfMarks(marks, reader) {
 		right += judged.filter((j) => j.same).length;
 		const change = changeOf(reference, official, judged);
 		if (change) changes.push(change);
+		const review = change ? null : reviewOf(reference, official, judged);
+		if (review) reviews.push(review);
 	}
-	return { changes, aside, read, right, unread };
+	return { changes, reviews, aside, read, right, unread };
 }
 
 /** The text with every edit written. */

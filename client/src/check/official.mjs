@@ -1,4 +1,4 @@
-// Reads on changedon.com the value in force of a reference, the one announced next, and the days dated ahead.
+// Reads on changedon.com the value in force of a reference, the one announced next or the day it is due, and the days dated ahead.
 // A request names a public reference or a public list, never the value the repository holds.
 import { ask as askApi } from './calendar.mjs';
 import { inWords } from './period.mjs';
@@ -58,6 +58,7 @@ export function officialReader({ fetch: send, userAgent, today }) {
 			sinceIsMinimum: result.since_is_minimum === true,
 			previous: canonical(result.previous?.value),
 			next: next?.value ? next : null,
+			review: !next?.value && isDay(result.review?.from) && result.review.from > today ? result.review.from : null,
 			page: result.cite?.url ?? '',
 			proof: result.proof?.page ?? null
 		};

@@ -17,13 +17,13 @@ export function withinOf(written) {
 	return within;
 }
 
-/** The marked values and lists: { changes, aside, read, right, unread, reader }, each place of a change with the edit that corrects it; `reader` answers again without asking twice. */
+/** The marked values and lists: { changes, reviews, aside, read, right, unread, reader }, each place of a change with the edit that corrects it; `reader` answers again without asking twice. */
 export async function readMarked(files, { fetch: send, now, userAgent }) {
 	const today = now.toISOString().slice(0, 10);
 	const reader = officialReader({ fetch: send, userAgent, today });
 	const values = await changesOfMarks(marksOf(files).filter((mark) => !isListMark(mark)), reader);
 	const lists = await changesOfLists(files, { fetch: send, userAgent, today });
-	return { changes: [...values.changes, ...lists.changes], aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right, unread: values.unread + lists.unread, reader };
+	return { changes: [...values.changes, ...lists.changes], reviews: values.reviews, aside: [...values.aside, ...lists.aside], read: [...values.read, ...lists.read], right: values.right + lists.right, unread: values.unread + lists.unread, reader };
 }
 
 /** The facts known by their name: the findings within the days asked, those further ahead, what is left aside, `unused`, the dated ones no file read holds, and `unread`, the lists of versions that could not be read. */
