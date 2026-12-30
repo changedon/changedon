@@ -2,7 +2,7 @@
 
 export const BASE = "https://changedon.com";
 export const MCP_ENDPOINT = `${BASE}/mcp`;
-export const VERSION = "0.1.19";
+export const VERSION = "0.1.20";
 export const USER_AGENT = `changedon-npm/${VERSION}`;
 export const TOOLS = [
   "list_sources",
@@ -126,11 +126,28 @@ export function parseArgs(name, argv) {
   return args;
 }
 
-/** Call one tool of the REST API; returns the parsed answer, throws on an error answer. */
+/** The longest wait the server asks for when calls come too fast; the hourly and daily limits ask for more. */
+const SHORT_WAIT_S = 10;
+const TRIES_MAX = 6;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Send a request, and send it again after a 429 that asks for a short wait: a few calls at a time are served, the others wait their turn. An hourly or daily limit is returned at once. */
+async function sendInTurn(send, url, init, wait) {
+  for (let tries = 1; ; tries += 1) {
+    const response = await send(url, init);
+    if (response.status !== 429 || tries === TRIES_MAX) return response;
+    const seconds = Number(response.headers.get("retry-after") || Infinity);
+    if (!(seconds <= SHORT_WAIT_S)) return response;
+    await response.body?.cancel();
+    await wait((seconds + (tries - 1) + Math.random()) * 1000);
+  }
+}
+
+/** Call one tool of the REST API; returns the parsed answer, throws on an error answer. Calls made too fast wait their turn. */
 export async function call(
   name,
   args = {},
-  { fetch: send = fetch, base = BASE } = {},
+  { fetch: send = fetch, base = BASE, wait = pause } = {},
 ) {
   const tool = toolName(name);
   if (!TOOLS.includes(tool) && !FOLDED_TOOLS.includes(tool))
@@ -142,9 +159,11 @@ export async function call(
       .filter(([, v]) => v !== undefined && v !== null && v !== "")
       .map(([k, v]) => [k, String(v)]),
   );
-  const response = await send(
+  const response = await sendInTurn(
+    send,
     `${base}/api/v1/${tool}${query.size ? `?${query}` : ""}`,
     { headers: { accept: "application/json", "user-agent": USER_AGENT } },
+    wait,
   );
   const answer = await response.json();
   if (!response.ok || answer.error)

@@ -61,6 +61,8 @@ npx changedon check_value_presence --source amf-psan --value coinbase
 
 Arguments are `key=value`, `--key value`, or plain values in the order of the tool (`get_source_version source date`, `check_value_presence source value date`, `compare_source_days source from to`). Without `date`, `get_source_version`, `get_source_rows` and `check_value_presence` read the version kept today.
 
+Too many calls at once wait their turn and are sent again (from version 0.1.20). The hourly and daily limits are returned as an error that says when calls are accepted again.
+
 ## Check a repository
 
 ```sh
