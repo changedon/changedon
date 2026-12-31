@@ -43,10 +43,10 @@ function nameOf(fact) {
 }
 
 /** Whether an issue tells an end the repository no longer holds: its date is still published, no file uses it, and each file it lists was deleted, or read without its name. */
-function isGone({ body }, { unused, texts, tracked }) {
+function isGone({ body }, { unused, files, tracked }) {
 	const fact = /<!-- changedon:(\S+) -->/.exec(body ?? '')?.[1];
 	if (!unused.has(fact) || !body.includes('<!-- ends ') || / more places? \|/.test(body)) return false;
-	return [...body.matchAll(PLACE)].every(([, path]) => (texts.has(path) ? !nameOf(fact).test(texts.get(path)) : !tracked.has(path)));
+	return [...body.matchAll(PLACE)].every(([, path]) => (files.has(path) ? !nameOf(fact).test(files.get(path).text) : !tracked.has(path)));
 }
 
 /** Whether the files read are the last commit of the default branch: another branch says nothing of what the repository holds. */

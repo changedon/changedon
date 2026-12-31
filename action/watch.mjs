@@ -2,7 +2,7 @@
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { headOf, trackedFiles, trackedNames } from '../client/src/check/files.mjs';
+import { headOf, skippedCounts, skippedLine, trackedFiles, trackedNames } from '../client/src/check/files.mjs';
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
 import { pagesOf, readPages } from '../client/src/check/pages.mjs';
@@ -129,9 +129,9 @@ export function summaryOf(inputs, changes, from) {
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** The tracked files, or what to put in the workflow to have some. */
-function filesOf(root, ignore, isWanted) {
+function filesOf(root, ignore, isWanted, skipped) {
 	try {
-		return trackedFiles(root, ignore, isWanted);
+		return trackedFiles(root, ignore, isWanted, skipped);
 	} catch {
 		throw new Error('no repository to read: put "uses: actions/checkout" before this step, or give a source');
 	}
@@ -141,7 +141,7 @@ function filesOf(root, ignore, isWanted) {
 async function openNamed({ findings, far, unused }, files, inputs, vars, { github: ask, today, wait }) {
 	if (!inputs.issue || !unused) return [];
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '', attribution: inputs.attribution };
-	const seen = { unused, texts: new Map(files.map((file) => [file.path, file.text])), tracked: new Set(trackedNames(inputs.root)), head: headOf(inputs.root) };
+	const seen = { unused, files: new Map(files.map((file) => [file.path, file])), tracked: new Set(trackedNames(inputs.root)), head: headOf(inputs.root) };
 	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], seen, today, context, { github: ask, label: LABEL, wait });
 	return findings.length ? tell() : tell().catch(() => []);
 }
@@ -161,8 +161,9 @@ const linesOf = (word, errors) => errors.map((error) => `\n${word}: ${error}\n`)
 async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const { root, ignore, within } = inputs;
 	const options = { fetch: send, now, userAgent: USER_AGENT };
-	const files = filesOf(root, ignore);
-	const markable = filesOf(root, ignore, mayHoldMarks);
+	const skipped = new Map();
+	const files = filesOf(root, ignore, undefined, skipped);
+	const markable = filesOf(root, ignore, mayHoldMarks, skipped);
 	const read = await readMarked(markable, options);
 	const marked = await tellMarked(read, markable, root, inputs, { ...options, wait });
 	const errors = [...marked.errors];
@@ -189,6 +190,7 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const aside = [...marked.aside, ...pages.aside, ...named.aside];
 	const hasSummary = findings.length || aside.length || right || !(errors.length || unread.length);
 	const summary = hasSummary ? summaryOfFindings({ findings, aside, right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld, isPartial: unread.length > 0 }) : '';
+	const notRead = skippedLine(skippedCounts(skipped));
 	return {
 		changed: findings.length > 0,
 		changes: findings,
@@ -198,7 +200,7 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 		unread,
 		errors,
 		due,
-		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Due', due.map(dueLine))}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
+		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${notRead && `\n${notRead}\n`}${linesOf('Due', due.map(dueLine))}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
 		failed: errors.length > 0 || (inputs.failOnError && unread.length > 0) || (inputs.failOnChange && findings.length > 0)
 	};
 }
