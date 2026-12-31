@@ -11,6 +11,9 @@ const PUBLISHERS = { openai: 'OpenAI, read on endoflife.date', claude: 'Anthropi
 /** The lists where the publisher itself dates its models, by the list that repeats them: a day to come is given under either one. */
 const AT_PUBLISHER = { 'ia-openai-specification-api': { list: OPENAI, publisher: 'OpenAI' }, 'ia-anthropic-sdk-modeles': { list: CLAUDE, publisher: 'Anthropic' } };
 const listOf = (source) => AT_PUBLISHER[source]?.list ?? source;
+/** changedon.com renamed its lists on 2026-12-29. The keys keep the former names: an issue already open is found by them. */
+const FORMER_NAMES = { 'ai-model-retirements-openai': OPENAI, 'ai-model-retirements-claude': CLAUDE, 'ai-google-cloud-retirements': GOOGLE, 'ai-openai-api-specification': 'ia-openai-specification-api', 'ai-anthropic-sdk-models': 'ia-anthropic-sdk-modeles' };
+const formerName = (source) => FORMER_NAMES[source] ?? source;
 const LONGEST_WAIT_S = 60;
 const TRIES_MAX = 6;
 const ANSWER_MAX_MS = 30_000;
@@ -92,11 +95,12 @@ export async function modelDates(today, options) {
 	let offset = 0;
 	while (offset !== null) {
 		const page = await ask('list_scheduled_changes', { topic: 'ai-models', kind: 'model_retirement', from: today, limit: 100, offset }, options);
-		const unread = page.sources_not_read?.find(({ source }) => HOSTS[listOf(source)]);
+		const unread = page.sources_not_read?.find(({ source }) => HOSTS[listOf(formerName(source))]);
 		if (unread) throw new Error(`${unread.source}: its dates cannot be read today`);
 		scheduled.push(...page.scheduled);
 		offset = page.next_offset ?? null;
 	}
+	for (const row of scheduled) row.source = formerName(row.source);
 	const proofs = new Map();
 	for (const source of Object.keys(AT_PUBLISHER)) if (scheduled.some((s) => s.source === source)) proofs.set(source, (await ask('get_source_rows', { source, limit: 1, offset: 0 }, options)).proof?.page ?? null);
 	const models = new Map();
