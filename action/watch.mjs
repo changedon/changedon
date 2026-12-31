@@ -2,7 +2,7 @@
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { trackedFiles } from '../client/src/check/files.mjs';
+import { skippedCounts, skippedLine, trackedFiles } from '../client/src/check/files.mjs';
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
@@ -10,7 +10,7 @@ import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { everyIssue, tellUses } from './issues.mjs';
 import { tellMarked } from './update.mjs';
 
-export const VERSION = '1.0.4';
+export const VERSION = '1.0.5';
 export const USER_AGENT = `changedon-action/${VERSION}`;
 export const SOURCES_MAX = 10;
 export const DAYS_MAX = 30;
@@ -110,9 +110,9 @@ export function summaryOf(inputs, changes, from) {
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** The tracked files, or what to put in the workflow to have some. */
-function filesOf(root, ignore, isWanted) {
+function filesOf(root, ignore, isWanted, skipped) {
 	try {
-		return trackedFiles(root, ignore, isWanted);
+		return trackedFiles(root, ignore, isWanted, skipped);
 	} catch {
 		throw new Error('no repository to read: put "uses: actions/checkout" before this step, or give a source');
 	}
@@ -132,8 +132,9 @@ const linesOf = (word, errors) => errors.map((error) => `\n${word}: ${error}\n`)
 async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const { root, ignore, within } = inputs;
 	const options = { fetch: send, now, userAgent: USER_AGENT };
-	const files = filesOf(root, ignore);
-	const markable = filesOf(root, ignore, mayHoldMarks);
+	const skipped = new Map();
+	const files = filesOf(root, ignore, undefined, skipped);
+	const markable = filesOf(root, ignore, mayHoldMarks, skipped);
 	const read = await readMarked(markable, options);
 	const marked = await tellMarked(read, markable, root, inputs, { ...options, wait });
 	const errors = [...marked.errors];
@@ -151,6 +152,7 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const aside = [...marked.aside, ...named.aside];
 	const hasSummary = findings.length || aside.length || marked.right || !(errors.length || unread.length);
 	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld }) : '';
+	const notRead = skippedLine(skippedCounts(skipped));
 	return {
 		changed: findings.length > 0,
 		changes: findings,
@@ -159,7 +161,7 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 		warnings: marked.aside,
 		unread,
 		errors,
-		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
+		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${notRead && `\n${notRead}\n`}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
 		failed: errors.length > 0 || (inputs.failOnError && unread.length > 0) || (inputs.failOnChange && findings.length > 0)
 	};
 }

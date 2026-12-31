@@ -1,6 +1,6 @@
 // Reads the public facts written in a repository and compares them with what their publishers say today.
 // It calls changedon.com and no code hosting platform; the GitHub action and the command "changedon check" are built on it.
-import { trackedFiles } from './files.mjs';
+import { skippedCounts, trackedFiles } from './files.mjs';
 import { plural } from './finding.mjs';
 import { changesOfLists, isListMark } from './lists.mjs';
 import { changesOfMarks, marksOf, mayHoldMarks } from './marked.mjs';
@@ -46,8 +46,9 @@ export const unreadOf = ({ unread }) => `${plural(unread, 'marked fact')} not re
 /** Reads a repository once: the marked changes with their edits, the named facts, the files, and what could not be read. */
 export async function readRepository({ root, within = WITHIN_DEFAULT, ignore = [] }, { fetch: send = fetch, now = new Date(), userAgent }) {
 	const options = { fetch: send, now, userAgent };
-	const named = trackedFiles(root, ignore);
-	const markable = trackedFiles(root, ignore, mayHoldMarks);
+	const skipped = new Map();
+	const named = trackedFiles(root, ignore, undefined, skipped);
+	const markable = trackedFiles(root, ignore, mayHoldMarks, skipped);
 	const marked = await readMarked(markable, options);
 	const errors = [];
 	const facts = await readNamed(named, within, options).catch((error) => {
@@ -55,11 +56,14 @@ export async function readRepository({ root, within = WITHIN_DEFAULT, ignore = [
 		return { findings: [], far: [], aside: [] };
 	});
 	if (marked.unread) errors.push(unreadOf(marked));
-	return { marked, named: facts, files: markable, filesRead: named.length, within, errors };
+	// The edits are offsets in the text read above: a file to correct keeps that text, whatever happens to it later.
+	const toEdit = new Set(marked.changes.flatMap(({ places }) => places.map((place) => place.path)));
+	const files = markable.map((file) => (toEdit.has(file.path) ? { path: file.path, text: file.text } : file));
+	return { marked, named: facts, files, filesRead: named.length, skipped: skippedCounts(skipped), within, errors };
 }
 
 /** What was read, as it is told. */
-export const resultOf = ({ marked, named, filesRead, within, errors }) => ({ findings: [...findingsOf(marked.changes), ...named.findings], aside: [...marked.aside, ...named.aside], right: marked.right, filesRead, within, errors });
+export const resultOf = ({ marked, named, filesRead, skipped, within, errors }) => ({ findings: [...findingsOf(marked.changes), ...named.findings], aside: [...marked.aside, ...named.aside], right: marked.right, filesRead, skipped, within, errors });
 
 /** One pass over a repository. `errors` says what could not be read at changedon.com; what was read is still given. */
 export const check = async (asked, options) => resultOf(await readRepository(asked, options));
