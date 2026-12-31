@@ -17,7 +17,7 @@ Each answer gives the value, the day it runs from, and the page to cite.
 
 ## What it sends
 
-The server receives the words, values and names that Claude looks up, never your files. The check of a repository runs on your machine with the npm package `changedon` (Node.js 18.11 or later), and sends only the names it looks up. See the [privacy policy](https://changedon.com/privacy/).
+The server receives the words, values and names that Claude looks up, never your files. The plugin installs and runs nothing on your machine. See the [privacy policy](https://changedon.com/privacy/).
 
 ## Help
 
