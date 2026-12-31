@@ -133,6 +133,13 @@ test('the marketplace, the plugin, its skill and the Gemini extension agree, and
 	assert.match(fs.readFileSync(new URL('../plugin/skills/official-values/SKILL.md', import.meta.url), 'utf8'), /^---\nname: official-values\ndescription: .{50,}\n---\n/);
 });
 
+test('the plugin runs nothing on the machine, as declared to the Claude directory', () => {
+	const root = new URL('../plugin/', import.meta.url);
+	const files = fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `${entry.parentPath ?? entry.path}/${entry.name}`);
+	assert.ok(files.length >= 5);
+	for (const file of files.filter((name) => !name.endsWith('.png'))) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\b(npx|npm|uvx|pipx|bunx|curl)\b|"command"/, file);
+});
+
 test('every configuration of docs/mcp.md is JSON that names the server', () => {
 	const page = fs.readFileSync(new URL('../docs/mcp.md', import.meta.url), 'utf8');
 	const found = [...page.matchAll(/`(\{ "(?:mcpServers|servers)".*?\})`/g)].map(([, text]) => JSON.parse(text));

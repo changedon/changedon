@@ -1,7 +1,7 @@
 {
   "name": "changedon",
   "displayName": "ChangedOn",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Checks an official value (minimum wage, tax rate, central bank rate, AI model, runtime version) at changedon.com before it is written in code",
   "author": { "name": "ChangedOn", "url": "https://changedon.com" },
   "homepage": "https://changedon.com",
