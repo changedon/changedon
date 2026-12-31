@@ -484,7 +484,7 @@
 		{
 			"name": "check_reference_value",
 			"title": "Is a reference value still right",
-			"description": "Check a reference value (a minimum wage, a policy rate, an index) on a day, and whether yours is still right.\nUse when: you are about to state a rate or an amount from memory, or to write one in code.\nNot for: a value in registers you name (use check_value_presence instead), a firm (use check_entity_status instead).\nArguments: value is only compared. Without reference, or with words that fit several, you get codes to choose from.\nReturns: the value, the day it runs from (as published), the value before, and \"believed\" with matches true or false.\nExample: reference=fr-smic-hourly-gross value=11.88.",
+			"description": "Check a reference value (a minimum wage, a policy rate, an index) on a day, and whether yours is still right.\nUse when: you are about to state a rate or an amount, or to write one in code.\nNot for: a value in registers you name (use check_value_presence instead), a firm (use check_entity_status instead).\nArguments: value is only compared. Without reference, or with words that fit several, you get codes. changed_since: changes after a day, of one value or all.\nReturns: the value, the day it runs from (as published), the value before, and \"believed\" with matches true or false.\nExample: reference=fr-smic-hourly-gross value=11.88.",
 			"inputSchema": {
 				"type": "object",
 				"properties": {
@@ -494,11 +494,22 @@
 					},
 					"value": {
 						"type": "string",
-						"description": "The value you hold, to check: a number, with or without unit, e.g. 11.88 or \"2,5 %\". At most 40 characters."
+						"description": "The value you hold, to check: a number, unit or not, e.g. 11.88 or \"2,5 %\"."
 					},
 					"date": {
 						"type": "string",
 						"description": "YYYY-MM-DD, or today, yesterday, \"N days ago\" (UTC). A day to come answers only what the publisher has already dated. Default: today."
+					},
+					"changed_since": {
+						"type": "string",
+						"description": "A day or a month: what changed after it, for the reference, or for every value without one."
+					},
+					"offset": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 2000,
+						"description": "With changed_since: values to skip.",
+						"default": 0
 					}
 				},
 				"additionalProperties": false

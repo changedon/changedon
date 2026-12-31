@@ -84,6 +84,8 @@ Without the last two options the exit code is 0, also when changedon.com does no
 
 `--format json` prints one object, the same from one version to the next as long as `format` is 1: `findings` (each with `fact`, `name`, `publisher`, `ends`, `old`, `new`, `from`, `announced`, `days`, `page`, `proof`, `gesture`, `places`, `title`, `body`), `aside` (left as it is, with the `reason`), `right` (marked values up to date), `filesRead`, `within` and `errors` (what could not be read: when it is not empty, no finding does not mean that all is right). A key may be added. [For coding agents](https://github.com/changedon/changedon/blob/main/docs/coding-agents.md).
 
+Files are read one at a time. Left out, and counted on the error output with the reason: files over 1 MB, binary files, and JSON files in a folder that holds more than 500 of them, unless one carries a `changedon:` mark. `--format json` gives the counts under `skipped` (from version 0.1.21).
+
 | Exit code | Of `check` | Of a tool |
 | --- | --- | --- |
 | 0 | It ran | The answer is on the standard output |
