@@ -46,8 +46,9 @@ export function readInputs(vars) {
 	const pages = pagesOf(vars.INPUT_URL);
 	if (pages.length && sources.length) throw new Error('url reads the pages of your repository: give it in a step without a source');
 	const days = wholeBetween('days', vars.INPUT_DAYS, [1, DAYS_MAX], 1);
-	const pullAsked = isOn('pull-request', vars.INPUT_PULL_REQUEST);
-	const isPullLeftOut = !String(vars.INPUT_PULL_REQUEST ?? '').trim();
+	// Left out, the input is "auto"; an empty one, such as a variable that is not set, stays off.
+	const isPullAuto = String(vars.INPUT_PULL_REQUEST ?? '').trim().toLowerCase() === 'auto';
+	const pullAsked = !isPullAuto && isOn('pull-request', vars.INPUT_PULL_REQUEST);
 	const automerge = isOn('automerge', vars.INPUT_AUTOMERGE);
 	if (automerge && !pullAsked) throw new Error('automerge merges the pull requests of the action: it needs "pull-request: true"');
 	if (isOn('agent-rules', vars.INPUT_AGENT_RULES) && !pullAsked) throw new Error('agent-rules opens a pull request: it needs "pull-request: true"');
@@ -62,7 +63,7 @@ export function readInputs(vars) {
 		root: vars.GITHUB_WORKSPACE || process.cwd(),
 		dryRun,
 		issue,
-		pull: issue && (pullAsked || isPullLeftOut),
+		pull: issue && (pullAsked || isPullAuto),
 		pullAsked,
 		automerge,
 		automergeDays: wholeBetween('automerge-days', vars.INPUT_AUTOMERGE_DAYS, [1, 30], DAYS_DEFAULT),

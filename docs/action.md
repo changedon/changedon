@@ -159,7 +159,7 @@ None is required.
 | `within` | `180` | Days before the end of a fact known by its name, 0 to 730. |
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
 | `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
-| `pull-request` | | A pull request for each marked fact that changed. Left out, it opens when the job has [the permissions](#permissions), and the job summary shows the correction otherwise. `true` fails the job when a permission lacks. `false` opens none. In version 1.0.6, left out means `false`. |
+| `pull-request` | `auto` | A pull request for each marked fact that changed. With `auto`, it opens when the job has [the permissions](#permissions), and the job summary shows the correction otherwise. `true` fails the job when a permission lacks. `false` opens none. In version 1.0.6, the default is `false`. |
 | `dry-run` | `false` | `true` shows the findings in the job summary and opens, closes or changes nothing. |
 | `automerge` | `false` | `true` lets these pull requests [merge by themselves](#let-it-merge-by-itself) when four conditions hold. |
 | `automerge-days` | `2` | Days in a row the same value must be read at the publisher, 1 to 30. |

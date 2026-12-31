@@ -30,7 +30,7 @@ const DAYS = [
 ];
 
 /** changedon.com and one GitHub repository; `pulls` and `branches` are its state, `asked` every address called. */
-function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => null, moved = false, relay = null } = {}) {
+function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => null, moved = false, relay = null, refusal = 'refused' } = {}) {
 	const asked = [];
 	const branches = new Map(pulls.map((p) => [p.branch, /<!-- commit (\w+) -->/.exec(p.body)?.[1] ?? 'sha']));
 	const trees = [];
@@ -65,7 +65,7 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 		}
 		const route = `${method} ${url.pathname.replace('/repos/o/r', '')}`;
 		const refused = refuse(route, sent);
-		if (refused) return answer({ message: 'refused' }, refused);
+		if (refused) return answer({ message: refusal }, refused);
 		if (routes[route]) return answer(routes[route](sent));
 		if (route === 'GET /pulls') {
 			const branch = url.searchParams.get('head').replace('o:', '');
@@ -215,26 +215,30 @@ test('a page whose tag holds the same number is left as it is, and the end of a 
 test('a pull request opens without being asked for when the job may write, and "false" opens none', async (t) => {
 	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
 	const there = world(root);
-	const result = await run(root, there, { INPUT_PULL_REQUEST: '' });
+	const result = await run(root, there, { INPUT_PULL_REQUEST: 'auto' });
 	assert.deepEqual([there.pulls.length, there.pulls[0].merged_at ?? null, result.failed], [1, null, false]);
 	assert.doesNotMatch(result.summary, /Pull requests are off/);
-	const off = world(root);
-	const shown = await run(root, off, { INPUT_PULL_REQUEST: 'false' });
-	assert.deepEqual([off.pulls, off.trees, shown.changes[0].new], [[], [], '12.51']);
-	assert.match(shown.summary, /Pull requests are off: 1 correction shown here/);
+	for (const written of ['false', '']) {
+		const off = world(root);
+		const shown = await run(root, off, { INPUT_PULL_REQUEST: written });
+		assert.deepEqual([off.pulls, off.trees, shown.changes[0].new], [[], [], '12.51']);
+		assert.match(shown.summary, /Pull requests are off: 1 correction shown here/);
+	}
 });
 
 test('without the permissions, a job that did not ask for pull requests shows the correction and stays green', async (t) => {
 	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
 	for (const refused of ['GET /pulls', 'POST /git/trees', 'POST /pulls']) {
-		const there = world(root, { refuse: (route) => (route === refused ? 403 : null) });
-		const result = await run(root, there, { INPUT_PULL_REQUEST: '' });
+		const there = world(root, { refuse: (route) => (route === refused ? 403 : null), refusal: 'Resource not accessible by integration' });
+		const result = await run(root, there, { INPUT_PULL_REQUEST: 'auto' });
 		assert.deepEqual([there.pulls, there.branches.size, result.failed, result.errors], [[], 0, false, []], refused);
 		assert.match(result.summary, /Pull requests are off: 1 correction shown here/, refused);
 		assert.equal((await run(root, world(root, { refuse: (route) => (route === refused ? 403 : null) }))).failed, true, refused);
 	}
-	const down = await run(root, world(root, { refuse: (route) => (route === 'POST /git/trees' ? 500 : null) }), { INPUT_PULL_REQUEST: '' });
-	assert.equal(down.failed, true);
+	for (const [status, refusal] of [[500, 'down'], [403, 'Repository rule violations found'], [403, 'API rate limit exceeded']]) {
+		const result = await run(root, world(root, { refuse: (route) => (route === 'POST /git/trees' ? status : null), refusal }), { INPUT_PULL_REQUEST: 'auto' });
+		assert.equal(result.failed, true, refusal);
+	}
 });
 
 test('an issue and a pull request have the same shape, and so do their findings', async (t) => {

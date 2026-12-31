@@ -248,7 +248,7 @@ const CHECKS = 'the job needs "permissions: checks: read" and "statuses: read" t
 const explained = (error) => (/not accessible/.test(error.message) && error.message.includes('/graphql') ? `${error.message}: ${CHECKS}` : error.status === 403 || error.status === 404 ? `${error.message.replace(/\.$/, '')}. For a pull request ${PERMISSIONS}, and the repository, and its organization if any, must allow it: ${SETTING}` : error.message);
 
 /** Whether a job that did not ask for pull requests lacks the right to open one: the correction is then shown, and the job does not fail. */
-const isUnasked = (error, inputs) => !inputs.pullAsked && (error.status === 403 || error.status === 404) && !/rate limit/i.test(error.message);
+const isUnasked = (error, inputs) => !inputs.pullAsked && error.status === 403 && /not accessible by|not permitted to create/i.test(error.message);
 
 /** Brings the pull requests in line with the changes; returns what was done and what could not be. */
 async function tellChanges({ changes, read }, context) {

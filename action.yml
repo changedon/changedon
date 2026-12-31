@@ -20,7 +20,7 @@ inputs:
   pull-request:
     description: 'A pull request for each marked fact that changed. By default, when the job has the permissions to open one; else the job summary shows the correction. "true" fails the job when a permission lacks, "false" opens none.'
     required: false
-    default: ""
+    default: "auto"
   dry-run:
     description: '"true" shows the findings in the job summary and opens, closes or changes nothing.'
     required: false
