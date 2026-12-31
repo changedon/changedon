@@ -212,12 +212,29 @@ test('a page whose tag holds the same number is left as it is, and the end of a 
 	assert.match(await becomes(t, 'a.js', list), /12\.51/);
 });
 
-test('pull requests are off unless asked: the correction is shown, nothing is opened', async (t) => {
+test('a pull request opens without being asked for when the job may write, and "false" opens none', async (t) => {
 	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
 	const there = world(root);
 	const result = await run(root, there, { INPUT_PULL_REQUEST: '' });
-	assert.deepEqual([there.pulls, there.trees, result.changes[0].new], [[], [], '12.51']);
-	assert.match(result.summary, /Pull requests are off: 1 correction shown here/);
+	assert.deepEqual([there.pulls.length, there.pulls[0].merged_at ?? null, result.failed], [1, null, false]);
+	assert.doesNotMatch(result.summary, /Pull requests are off/);
+	const off = world(root);
+	const shown = await run(root, off, { INPUT_PULL_REQUEST: 'false' });
+	assert.deepEqual([off.pulls, off.trees, shown.changes[0].new], [[], [], '12.51']);
+	assert.match(shown.summary, /Pull requests are off: 1 correction shown here/);
+});
+
+test('without the permissions, a job that did not ask for pull requests shows the correction and stays green', async (t) => {
+	const root = repository(t, { 'a.js': `const smic = 12.31; // ${MARK} fr-smic-hourly-gross\n` });
+	for (const refused of ['GET /pulls', 'POST /git/trees', 'POST /pulls']) {
+		const there = world(root, { refuse: (route) => (route === refused ? 403 : null) });
+		const result = await run(root, there, { INPUT_PULL_REQUEST: '' });
+		assert.deepEqual([there.pulls, there.branches.size, result.failed, result.errors], [[], 0, false, []], refused);
+		assert.match(result.summary, /Pull requests are off: 1 correction shown here/, refused);
+		assert.equal((await run(root, world(root, { refuse: (route) => (route === refused ? 403 : null) }))).failed, true, refused);
+	}
+	const down = await run(root, world(root, { refuse: (route) => (route === 'POST /git/trees' ? 500 : null) }), { INPUT_PULL_REQUEST: '' });
+	assert.equal(down.failed, true);
 });
 
 test('an issue and a pull request have the same shape, and so do their findings', async (t) => {

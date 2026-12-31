@@ -273,7 +273,7 @@ test('false friends stay silent', async (t) => {
 	}), there);
 	assert.deepEqual(result.changes, []);
 	assert.deepEqual(there.issues, []);
-	assert.match(result.summary, /Left as they are, nothing opened/);
+	assert.match(result.summary, /Left as they are/);
 	assert.match(result.summary, /azure\.py:2: the file also names another platform/);
 	assert.match(result.summary, /gemini_api\.py:2: the date holds for Google Cloud/);
 });
