@@ -1,11 +1,16 @@
 {
   "name": "changedon",
-  "version": "1.0.0",
+  "displayName": "ChangedOn",
+  "version": "1.0.1",
   "description": "Checks an official value (minimum wage, tax rate, central bank rate, AI model, runtime version) at changedon.com before it is written in code",
   "author": { "name": "ChangedOn", "url": "https://changedon.com" },
-  "homepage": "https://github.com/changedon/changedon/blob/main/docs/coding-agents.md",
+  "homepage": "https://changedon.com",
   "repository": "https://github.com/changedon/changedon",
   "license": "MIT",
+  "keywords": ["official-values", "minimum-wage", "tax-rates", "central-bank-rates", "ai-models", "end-of-life"],
   "icon": "./.claude-plugin/icon.png",
-  "privacyPolicyUrl": "https://changedon.com/privacy/"
+  "documentationUrl": "https://github.com/changedon/changedon/blob/main/docs/coding-agents.md",
+  "supportUrl": "https://github.com/changedon/changedon/issues",
+  "privacyPolicyUrl": "https://changedon.com/privacy/",
+  "termsOfServiceUrl": "https://changedon.com/terms/"
 }

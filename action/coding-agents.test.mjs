@@ -127,6 +127,7 @@ test('the marketplace, the plugin, its skill and the Gemini extension agree, and
 	const plugin = json('plugin/.claude-plugin/plugin.json');
 	assert.equal(listed.name, plugin.name);
 	assert.equal(listed.source, './plugin');
+	for (const link of ['documentationUrl', 'supportUrl', 'privacyPolicyUrl', 'termsOfServiceUrl']) assert.match(plugin[link], /^https:\/\/(changedon\.com|github\.com\/changedon\/changedon)\//, `${link}: the directory guesses it from the README when it is missing`);
 	assert.equal(json('plugin/.mcp.json').mcpServers.changedon.url, json('server.json').remotes[0].url);
 	assert.equal(json('gemini-extension.json').mcpServers.changedon.url, json('server.json').remotes[0].url);
 	assert.match(fs.readFileSync(new URL('../plugin/skills/official-values/SKILL.md', import.meta.url), 'utf8'), /^---\nname: official-values\ndescription: .{50,}\n---\n/);
