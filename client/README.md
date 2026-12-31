@@ -4,6 +4,13 @@ Client, command line and MCP server for [changedon.com](https://changedon.com): 
 
 No key, no account. Read-only on the data: `request_source` alone keeps something, the name of a register you want. Limit: 1000 calls per hour per IP address, 30 per 10 seconds per /24 and 4 at a time; 20000 per hour, 300 per 10 seconds and 16 at a time for an address in the IP ranges published by an AI provider (OpenAI, Anthropic, Perplexity, Google, Microsoft (Bingbot), Mistral).
 
+Measured on 2026-12-30: one hundred questions on official values and dated changes, answers checked against the files of the publishers. One run per model; every question and answer is on [the benchmark page](https://changedon.com/benchmark/freshness-2026-12/).
+
+| Right answers out of 100 | Web search | Web search and changedon |
+| --- | --- | --- |
+| `claude-haiku-5-5` | 67 | 96 |
+| `claude-sonnet-5-5` | 94 | 99 |
+
 ## MCP server
 
 ```json
