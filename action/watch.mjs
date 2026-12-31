@@ -15,7 +15,7 @@ import { tellPages } from './pages.mjs';
 import { dueLine, dueOf, tellReviews } from './reviews.mjs';
 import { tellMarked } from './update.mjs';
 
-export const VERSION = '1.0.4';
+export const VERSION = '1.0.6';
 export const USER_AGENT = `changedon-action/${VERSION}`;
 export const SOURCES_MAX = 10;
 export const DAYS_MAX = 30;

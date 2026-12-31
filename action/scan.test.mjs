@@ -187,6 +187,18 @@ test('a day given by the publisher itself is told like the one repeated by a lis
 	assert.deepEqual([claude.publisher, claude.new, claude.page], ['Anthropic', 'claude-opus-5-6', 'https://changedon.com/ia-anthropic-sdk-modeles/']);
 });
 
+test('the lists under the names changedon.com gives since 2026-12-29 tell the same, and find the issue already open', async (t) => {
+	const PUBLIC = { 'ia-retraits-modeles-openai': 'ai-model-retirements-openai', 'ia-openai-specification-api': 'ai-openai-api-specification', 'ia-anthropic-sdk-modeles': 'ai-anthropic-sdk-models' };
+	const scheduled = [...SCHEDULED, { source: 'ia-openai-specification-api', id: 'gpt-4o-2024-11-20', date: '2027-02-14' }, { source: 'ia-anthropic-sdk-modeles', id: 'claude-opus-4-5-20251101', date: '2027-01-22' }];
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n", 'b.js': "const model = 'claude-opus-4-5-20251101';\n", 'c.js': "const model = 'gpt-4o-2024-11-20';\n" });
+	const there = world({ scheduled });
+	const before = await run(root, there);
+	assert.equal(before.changes.length, 3);
+	const after = await run(root, world({ scheduled: scheduled.map((row) => ({ ...row, source: PUBLIC[row.source] ?? row.source })), issues: there.issues }));
+	assert.deepEqual(after.changes, before.changes);
+	assert.deepEqual(after.opened, []);
+});
+
 test('two names of one model given with the same day are one issue', async (t) => {
 	const scheduled = ['gpt-4.1', 'gpt-4.1-2025-04-14'].map((id) => ({ source: 'ia-openai-specification-api', id, date: '2027-01-14' }));
 	const root = repository(t, { 'a.js': "const model = 'gpt-4.1';\n", 'b.js': "const model = 'gpt-4.1-2025-04-14';\n" });

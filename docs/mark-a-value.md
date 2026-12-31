@@ -48,7 +48,7 @@ It never writes on your default branch by itself: only a pull request does, your
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
 
-## In the version after 1.0.4
+## In the version after 1.0.6
 
 Not in the published version yet.
 
