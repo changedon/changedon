@@ -11,12 +11,15 @@ export const mayHoldMarks = (path) => !BINARY.has(extensionOf(path));
 
 /** Every mark of the repository, with the text of the file it points into. */
 export function marksOf(files) {
-	const byPath = new Map(files.map((f) => [f.path, f.text]));
-	return files.flatMap(({ path, text }) => {
+	const byPath = new Map(files.map((f) => [f.path, f]));
+	return files.flatMap((file) => {
+		const { path } = file;
+		const text = file.text;
 		if (!isMap(path)) return marksIn(path, text).map((mark) => ({ ...mark, path, text }));
 		const target = mappedBy(path);
 		if (!byPath.has(target)) return [{ reference: '', line: 1, path, text, reason: `${target} is not in the repository` }];
-		return marksOfMap(text, byPath.get(target)).map((mark) => ({ ...mark, path: target, text: byPath.get(target) }));
+		const mapped = byPath.get(target).text;
+		return marksOfMap(text, mapped).map((mark) => ({ ...mark, path: target, text: mapped }));
 	});
 }
 

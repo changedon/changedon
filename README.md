@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: changedon/changedon@v1.0.4
+      - uses: changedon/changedon@v1.0.5
 ```
 
 The issues are on from the first run. The [pull requests](#mark-a-fact) and the [automatic merge](#let-it-merge-by-itself) are off until you turn them on.
@@ -364,7 +364,7 @@ permissions:
   statuses: read
 steps:
   - uses: actions/checkout@v4
-  - uses: changedon/changedon@v1.0.4
+  - uses: changedon/changedon@v1.0.5
     with:
       pull-request: true
       automerge: true
@@ -501,7 +501,7 @@ Outputs: `changed` (`true` or `false`) and `changes`, a JSON list with one form 
 With `source`, the action opens an issue the day a register changes, whatever your repository holds:
 
 ```yaml
-- uses: changedon/changedon@v1.0.4
+- uses: changedon/changedon@v1.0.5
   with:
     source: amf-psan
 ```

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { skippedLine } from './files.mjs';
 import { summaryOf, titleOf, told } from './finding.mjs';
 import { qualityOf } from './quality.mjs';
 import { check, withinOf } from './repository.mjs';
@@ -85,6 +86,8 @@ export async function runCheck(args, { version, fetch: send = fetch, now = new D
 		}
 		const result = await check(asked, { fetch: send, now, userAgent: `changedon-check/${version}` });
 		for (const error of result.errors) err(`warning: ${error}\n`);
+		const notRead = skippedLine(result.skipped);
+		if (notRead) err(`${notRead}\n`);
 		const written = FORMATS[asked.format](result, { version, today: now.toISOString().slice(0, 10) });
 		if (asked.output) writeReport(asked.output, written, asked.root);
 		else out(written);
