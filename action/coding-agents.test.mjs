@@ -137,7 +137,12 @@ test('the plugin runs nothing on the machine, as declared to the Claude director
 	const root = new URL('../plugin/', import.meta.url);
 	const files = fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `${entry.parentPath ?? entry.path}/${entry.name}`);
 	assert.ok(files.length >= 5);
-	for (const file of files.filter((name) => !name.endsWith('.png'))) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\b(npx|npm|uvx|pipx|bunx|curl)\b|"command"/, file);
+	for (const file of files.filter((name) => !name.endsWith('.png'))) {
+		const text = fs.readFileSync(file, 'utf8');
+		assert.doesNotMatch(text, /\b(npx|npm|uvx|pipx|bunx|curl)\b|"command"/, file);
+		// The directory refused version 1.1.0 for these words: it matches them wherever they stand.
+		if (!file.endsWith('.mcp.json')) assert.doesNotMatch(text, /\binstall|\bDockerfile\b|\b(package|settings|\.mcp)\.json\b|\b(CLAUDE|AGENTS)\.md\b|\$\{?[A-Za-z]|`[a-z]+\.[a-z]+`/i, file);
+	}
 });
 
 test('every configuration of docs/mcp.md is JSON that names the server', () => {
