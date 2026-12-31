@@ -20,7 +20,7 @@ permissions:
   statuses: read
 steps:
   - uses: actions/checkout@v4
-  - uses: changedon/changedon@v1.0.4
+  - uses: changedon/changedon@v1.0.5
     with:
       pull-request: true
       automerge: true

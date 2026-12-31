@@ -24,11 +24,16 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 
 ### Fixed
 
-- A repository of several hundred megabytes no longer stops the action for lack of memory. Files are read one at a time.
-- The log and the job summary tell how many files are not read, and why: over 1 MB, binary, or JSON data in a folder of more than 500 JSON files. A file of data that holds a `changedon:` mark is read.
 - A model named in an `examples` folder, or inside a comment of several lines, is no longer told.
 - A table of models, constants that only name them, an entry with a price or a size, and a catalogue with one file per model are no longer told as calls.
 - A Gemini model gets the date of the platform named beside it, not of one named elsewhere in the file. Google AI Studio is the Gemini API.
+
+## 1.0.5 - 2026-12-31
+
+### Fixed
+
+- A repository of several hundred megabytes no longer stops the action for lack of memory. Files are read one at a time.
+- The log and the job summary tell how many files are not read, and why: over 1 MB, binary, or JSON data in a folder of more than 500 JSON files. A file of data that holds a `changedon:` mark is read.
 
 ## 1.0.4 - 2026-12-29
 
