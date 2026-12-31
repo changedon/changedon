@@ -34,10 +34,10 @@ jobs:
       - uses: changedon/changedon@v1.0.6
 ```
 
-The issues are on from the first run. The [pull requests](#mark-a-fact) and the [automatic merge](#let-it-merge-by-itself) are off until you turn them on.
+The issues are on from the first run. The [pull requests](#mark-a-fact) need `pull-request: true` in version 1.0.6, and only the permissions in the version after it. The [automatic merge](#let-it-merge-by-itself) is off until you turn it on.
 
 - **A name needs nothing.** `gpt-4o`, `node:22` or `postgres:13` is known on sight. Someone has to choose what replaces it, so it comes as an issue.
-- **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request once you [turn them on](#mark-a-fact), and in the job summary until then.
+- **A number needs a mark**, because it does not say what it is: `const SMIC = 12.31; // changedon: fr-smic-hourly-gross`. The correction is certain, so it comes as a pull request with [the workflow that allows them](#the-workflow-with-pull-requests), and in the job summary without.
 - **Nothing to tell, nothing opened.** What is not certain is left as it is, and the job summary says why.
 
 ### The workflow with pull requests
@@ -159,7 +159,7 @@ None is required.
 | `within` | `180` | Days before the end of a fact known by its name, 0 to 730. |
 | `ignore` | | Paths not to read, separated by commas or new lines: a folder, a file, or a pattern with `*` and `**`. |
 | `issue` | `true` | `false` writes the job summary only: no issue, no pull request. |
-| `pull-request` | `false` | `true` opens a pull request for each marked fact that changed. |
+| `pull-request` | `auto` | A pull request for each marked fact that changed. With `auto`, it opens when the job has [the permissions](#permissions), and the job summary shows the correction otherwise. `true` fails the job when a permission lacks. `false` opens none. In version 1.0.6, the default is `false`. |
 | `dry-run` | `false` | `true` shows the findings in the job summary and opens, closes or changes nothing. |
 | `automerge` | `false` | `true` lets these pull requests [merge by themselves](#let-it-merge-by-itself) when four conditions hold. |
 | `automerge-days` | `2` | Days in a row the same value must be read at the publisher, 1 to 30. |

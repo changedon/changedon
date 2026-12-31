@@ -38,7 +38,7 @@ The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32`
 - the file holds a whole number and does not show how it writes decimals
 - the mark is in a workflow file, which the token of a workflow cannot change
 
-Pull requests are off by default: the job summary shows each correction. To have them opened, use [the workflow with pull requests](action.md#the-workflow-with-pull-requests): it gives the job the permissions and sets `pull-request: true`.
+To have pull requests opened, use [the workflow with pull requests](action.md#the-workflow-with-pull-requests): it gives the job the permissions and sets `pull-request: true`. Without the permissions, the job summary shows each correction.
 
 The run must be on the last commit of the default branch.
 
