@@ -21,7 +21,7 @@ An AI model or a runtime version needs no mark. A public holiday: `list_schedule
 1. Search the files for `changedon:`. For each mark, call `check_reference_value` with that `reference` and the number of the line as `value`: `believed.matches` says whether it is still right.
 2. Search the files for AI model names, and call `list_scheduled_changes` with `topic=ai-models`, `query` set to the name and `from=2000-01-01`, so that a model already retired shows too. Keep the rows whose `label` is that exact name.
 3. Search the files for runtime versions (Dockerfile, CI, `package.json`, `pyproject.toml`), and call `list_scheduled_changes` with the source of that runtime (`end-of-life-nodejs`, `end-of-life-python`), `query` set to the version and `from=2000-01-01`. Keep the rows whose `label` is that exact version.
-4. Give each finding with its file, its line, the day and the page to cite. A row without `replacement` means the publisher names none: ask the user, or propose one and say why.
+4. Give each finding with its file, its line, the day and the page to cite. When a row has no `replacement`, the register read names none: ask the user, or propose one and say why.
 
 A call that fails, or no row at all, means that name could not be checked: say so, do not conclude that it is right.
 
