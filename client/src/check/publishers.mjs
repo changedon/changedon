@@ -33,8 +33,8 @@ const OWN = {
 	'US Department of the Treasury, Bureau of the Fiscal Service': ['api.fiscaldata.treasury.gov/'],
 	'World Bank': ['api.worldbank.org/']
 };
-/** Series a publisher repeats from another one: Eurostat behind the first four, Statistics Canada behind the last. */
-const REPEATED = new Set(['bce-chomage-pays', 'bce-inflation-pays', 'bce-inflation-zone-euro', 'bce-taux-reference-long-terme-pays', 'ca-banque-inflation']);
+/** Series a publisher repeats from another one: Eurostat behind the first four, Statistics Canada behind the last; then the same ones under their names since 2026-12-29. */
+const REPEATED = new Set(['bce-chomage-pays', 'bce-inflation-pays', 'bce-inflation-zone-euro', 'bce-taux-reference-long-terme-pays', 'ca-banque-inflation', 'ecb-unemployment-countries', 'ecb-inflation-countries', 'ecb-inflation-euro-area', 'ecb-reference-rates-long-term-countries', 'ca-bank-inflation']);
 
 /** Whether a source is read at the publisher it names. */
 export const isReadAtPublisher = ({ source, publisher, origin_url: origin }) =>
