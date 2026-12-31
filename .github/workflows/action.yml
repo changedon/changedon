@@ -71,3 +71,27 @@ jobs:
         env:
           CHANGES: ${{ steps.marks.outputs.changes }}
         run: node -e 'const c = JSON.parse(process.env.CHANGES).filter((x) => x.gesture === "pull request"); require("node:assert").deepStrictEqual(c.map((x) => [x.fact, x.places.map((p) => p.path)]), [["fr-aah-maximum", ["trial/a.js"]], ["ai-robots", ["trial/robots.txt"]]]); console.log(c[0].places[0], c[1].new)'
+  ahead:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Write the next model OpenAI and Anthropic end, as their own lists give it
+        run: |
+          mkdir trial
+          for list in ia-openai-specification-api ia-anthropic-sdk-modeles; do
+            curl -sf --retry 3 --retry-delay 15 "https://changedon.com/api/v1/list_scheduled_changes?source=$list&limit=1" | jq -r '.result.scheduled[]?.id' | while read -r id; do echo "model = \"$id\"" >> trial/ahead.py; done
+          done
+          cat trial/ahead.py
+          git add trial
+      - id: ahead
+        uses: ./
+        with:
+          within: "730"
+          issue: "false"
+      - name: The action found each of them
+        env:
+          CHANGES: ${{ steps.ahead.outputs.changes }}
+        run: node -e 'const found = JSON.parse(process.env.CHANGES).flatMap((x) => x.places).filter((p) => p.path === "trial/ahead.py").map((p) => p.line).sort(); const written = require("node:fs").readFileSync("trial/ahead.py", "utf8").trim().split("\n").map((l, i) => i + 1); require("node:assert").deepStrictEqual([...new Set(found)], written); console.log(found.length + " found")'
