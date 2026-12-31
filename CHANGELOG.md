@@ -28,6 +28,12 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 - A table of models, constants that only name them, an entry with a price or a size, and a catalogue with one file per model are no longer told as calls.
 - A Gemini model gets the date of the platform named beside it, not of one named elsewhere in the file. Google AI Studio is the Gemini API.
 
+## 1.0.6 - 2026-12-31
+
+### Fixed
+
+- An OpenAI or Claude model that ends on a day to come is told again. ChangedOn renamed its lists on 29 December 2026 and gives the new names to the action from 1.0.5 on, and 1.0.5 did not read them.
+
 ## 1.0.5 - 2026-12-31
 
 ### Fixed

@@ -15,7 +15,7 @@ For a public repository:
 [Shields.io](https://shields.io) draws it from the open issues and pull requests that carry the label `changedon`.
 
 - It says 0 when the action has never run: put it once a first run has passed.
-- Up to 1.0.5, the action puts the label on its issues only. Its pull requests are counted from the next version on.
+- Up to 1.0.6, the action puts the label on its issues only. Its pull requests are counted from the next version on.
 
 ## The fixed one
 

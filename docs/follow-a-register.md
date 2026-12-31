@@ -17,7 +17,7 @@ jobs:
   register:
     runs-on: ubuntu-latest
     steps:
-      - uses: changedon/changedon@v1.0.5
+      - uses: changedon/changedon@v1.0.6
         with:
           source: amf-psan
 ```
