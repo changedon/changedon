@@ -124,6 +124,17 @@ test('an unread list stops the reading only when the action uses it', async (t) 
 	assert.match(blind.unread.join(), /ia-retraits-modeles-openai: its dates cannot be read today/);
 });
 
+test('a list of versions that is closed is told, and does not hide the others', async (t) => {
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n", '.github/workflows/ci.yml': 'jobs:\n  a:\n    runs-on: ubuntu-22.04\n' });
+	const there = world();
+	const { fetch } = there;
+	there.fetch = async (url, options) => (String(url).includes('github-runners') ? new Response(JSON.stringify({ error: 'not an open source' }), { status: 404 }) : fetch(url, options));
+	const result = await run(root, there);
+	assert.deepEqual(names(result), ['gpt-4o']);
+	assert.match(result.unread.join(), /^versions not read: fin-support-github-runners-editeur: not an open source$/);
+	assert.match(result.summary, /Not read: versions not read/);
+});
+
 test('a second run opens nothing, and a closed issue stays closed', async (t) => {
 	const there = world();
 	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n" });
