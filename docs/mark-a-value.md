@@ -52,6 +52,13 @@ Template repository, with a pull request and a draft it opened: [marked-value-up
 
 Not in the published version yet.
 
+- A number inside a sentence is marked on its element, in an HTML, Markdown, Svelte, Astro or Vue file as in [a page online](action.md#read-a-page-online):
+
+  ```html
+  <p>From 15 000 to <span data-changedon="fr-micro-bnc-ceiling">83 600</span> euros of yearly receipts.</p>
+  ```
+
+  The mark goes around one number, and the rest of the line may hold others. A text that comes from the code, such as `{RATE}`, is marked where the code writes it. Version 1.0.6 does not see these marks: it says nothing of them.
 - A pull request that conflicts with the default branch, or that lacks a mark added since, is written again, unless you added a commit to it.
 - A pull request also gives the value before and the next one when the publisher has dated it: `12.71` since 2026-04-01; before: `12.21`; next: `13.21` from 2027-04-01. It takes the label `changedon`, as the issues do: `is:open label:changedon user:<you>` in the search of GitHub lists all that is open in your repositories. For reviewers, GitHub reads your [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) file. With the default token, GitHub signs the commits.
 - Right before it writes, the action asks for the value again, and writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.

@@ -83,9 +83,12 @@ function piecesOfCode(text, language) {
 
 const blank = (part) => part.replace(/[^\n]/g, ' ');
 
+/** A Markdown text, at the same length, without its code samples: they hold no mark. */
+export const withoutSamples = (text) => text.replace(/^[ \t>]*(?:[-*+] +|\d+[.)] +)?(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\1[^\n]*$|$(?![\s\S]))/gm, blank).replace(/`[^`\n]+`/g, blank);
+
 /** The pieces of a page: comments and the rest; the code samples of Markdown hold no mark. */
 function piecesOfMarkup(text, { markdown }) {
-	const read = markdown ? text.replace(/^[ \t>]*(?:[-*+] +|\d+[.)] +)?(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\1[^\n]*$|$(?![\s\S]))/gm, blank).replace(/`[^`\n]+`/g, blank) : text;
+	const read = markdown ? withoutSamples(text) : text;
 	const pieces = [];
 	let from = 0;
 	for (const match of read.matchAll(/<!--([\s\S]*?)-->/g)) {
@@ -131,7 +134,7 @@ function pieceKinds(text, piece, language) {
 export function marksIn(path, text) {
 	const language = LANGUAGES[extensionOf(path)];
 	const loose = [...text.matchAll(LOOSE)];
-	if (!language) return loose.map((m) => ({ reference: m[0].slice(10).trim(), line: lineAt(text, m.index), reason: 'marks are not read in this type of file' }));
+	if (!language) return loose.map((m) => ({ reference: m[0].slice(10).trim(), line: lineAt(text, m.index), reason: 'a mark in a comment is not read in this type of file' }));
 	if (!text.includes('changedon:')) return [];
 	const { pieces, read } = language.markup ? piecesOfMarkup(text, language) : { pieces: piecesOfCode(text, language), read: text };
 	const marks = [];

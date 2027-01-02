@@ -39,10 +39,13 @@ export function constantRows(lines, isModel) {
 		const [, value] = (at > 0 && HELD.exec(line.slice(at + 1).trim())) || [];
 		if (!value || !isModel(value)) continue;
 		const parts = value.toLowerCase().split(/[^a-z0-9]+/);
-		const names = line.slice(0, at).split(':')[0].toLowerCase().replaceAll('_', '').split(/\W+/);
-		if (names.some((name) => parts.every((part) => name.includes(part)))) rows.push({ index, value });
+		const constant = line.slice(0, at).split(':')[0].split(/\W+/).find((word) => parts.every((part) => word.toLowerCase().replaceAll('_', '').includes(part)));
+		if (constant) rows.push({ index, value, constant });
 	}
-	return new Set(rows.map((r) => r.value)).size > 1 ? rows.map((r) => r.index) : [];
+	// A constant the file itself passes on is a call: its name read on another line.
+	const isPassedOn = (row) => lines.some((line, index) => index !== row.index && new RegExp(`\\b${row.constant}\\b`).test(line));
+	const named = rows.filter((row) => !isPassedOn(row));
+	return new Set(rows.map((r) => r.value)).size > 1 ? named.map((r) => r.index) : [];
 }
 
 const FAMILY = /^(?=.*\d)(chatgpt|gpt|o\d|claude|gemini|text-embedding|dall-e|whisper|tts)[\w.-]*$/i;
@@ -61,5 +64,6 @@ export function cataloguesIn(paths, models) {
 		}
 	}
 	const isCatalogue = (entries) => new Set([...entries.values()].filter((name) => models.has(name))).size >= LISTED_FROM;
-	return new Set([...byParent.values()].filter(isCatalogue).flatMap((entries) => [...entries.keys()]));
+	// Only the entries named exactly after a model: an application beside them, gpt-4o-chat/, keeps its calls.
+	return new Set([...byParent.values()].filter(isCatalogue).flatMap((entries) => [...entries].filter(([, name]) => models.has(name)).map(([path]) => path)));
 }

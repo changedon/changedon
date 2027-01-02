@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { attributeMarks, pagesOf } from '../client/src/check/pages.mjs';
+import { attributeMarks } from '../client/src/check/attributes.mjs';
+import { pagesOf } from '../client/src/check/pages.mjs';
 import { pageMark } from './pages.mjs';
 import { watch } from './watch.mjs';
 

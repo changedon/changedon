@@ -105,6 +105,14 @@ Nothing is written in the repository and no code hosting platform is called. Wha
 
 How to mark a value: https://github.com/changedon/changedon/blob/main/docs/action.md#mark-a-fact
 
+From version 0.1.23, a number inside a sentence is marked on its element, in HTML, Markdown, Svelte, Astro and Vue files:
+
+```html
+<p>From 15 000 to <span data-changedon="fr-micro-bnc-ceiling">83 600</span> euros of yearly receipts.</p>
+```
+
+The mark goes around one number. A text that comes from the code, such as `{RATE}`, is marked where the code writes it.
+
 In a GitLab CI/CD job, `changedon gitlab` does the same reading, writes a Code Quality report with `--report <file>`, and opens issues (`--issues`) and merge requests (`--merge-requests`) with the token in `CHANGEDON_GITLAB_TOKEN`: `npx changedon gitlab --help`.
 
 ## Library
