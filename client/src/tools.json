@@ -293,7 +293,7 @@
 					},
 					"column": {
 						"type": "string",
-						"description": "A column name as \"columns\" gives it, case and accents ignored, e.g. classification. Requires value."
+						"description": "A column name as \"columns\" gives it, case and accents ignored. Requires value."
 					},
 					"value": {
 						"type": "string",
@@ -318,7 +318,7 @@
 					},
 					"date_column": {
 						"type": "string",
-						"description": "A column of dates, e.g. DECISIONDATE. Requires from, to or both; cells that are not dates are left out and counted."
+						"description": "A column of dates, e.g. DECISIONDATE. Requires from, to or both; other cells are left out, counted."
 					},
 					"from": {
 						"type": "string",
@@ -330,7 +330,7 @@
 					},
 					"fields": {
 						"type": "string",
-						"description": "Columns to return, comma-separated, e.g. key,input_cost_per_token. Default: every column. Filters still read every column."
+						"description": "Columns to return, comma-separated. Default: every column. Filters still read every column."
 					},
 					"limit": {
 						"type": "integer",
@@ -349,6 +349,10 @@
 					"facets": {
 						"type": "string",
 						"description": "1: count column values."
+					},
+					"group_by": {
+						"type": "string",
+						"description": "Column: rows per value."
 					},
 					"sort": {
 						"type": "string",
