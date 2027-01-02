@@ -110,6 +110,9 @@ function judge(mark, official) {
 
 const placeOf = ({ mark, edit }) => ({ path: mark.path, line: mark.line, old: mark.text.slice(edit.start, edit.end), new: edit.text, isSince: Boolean(mark.asked.since), edit });
 
+/** A number marked twice, by a comment and on its element, is one place: written twice, it would come out wrong. */
+const distinct = (places) => [...new Map(places.map((place) => [`${place.path} ${place.edit.start}`, place])).values()];
+
 const oldOf = (places) => [...new Set(places.filter((p) => !p.isSince).map((p) => p.old))].join(', ');
 
 /** The finding of one reference, from what its marks call for; null when every place is right. */
@@ -118,10 +121,10 @@ function changeOf(reference, official, judged) {
 	const outdated = judged.filter((j) => j.edit);
 	const around = official.day ? {} : { before: official.previous ?? null, next: official.next ?? null };
 	const finding = (value, from, announced, places) => ({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: oldOf(places), new: value, from, announced, ...(announced ? { before: official.value, next: null } : around), days: null, page: official.page, proof: official.proof, gesture: PULL, source: official.source, places });
-	if (outdated.length) return finding(official.day ?? official.value, official.day || official.sinceIsMinimum ? null : official.since, false, outdated.map(placeOf));
+	if (outdated.length) return finding(official.day ?? official.value, official.day || official.sinceIsMinimum ? null : official.since, false, distinct(outdated.map(placeOf)));
 	const isSettled = values.length > 0 && judged.every((j) => j.same);
 	if (!official.next || !isSettled || values.some((j) => !j.later)) return null;
-	return finding(official.next.value, official.next.from, true, judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later })));
+	return finding(official.next.value, official.next.from, true, distinct(judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later }))));
 }
 
 /** The next review its publisher dated (`what`: a decision, a release, a yearly review) while no next value is published, for marks that all hold the value in force; null otherwise. */

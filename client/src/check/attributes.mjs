@@ -2,10 +2,18 @@
 // and it names one number of a sentence, which a comment cannot do.
 import { extensionOf, withoutSamples } from './marks.mjs';
 
-const ATTRIBUTE = /<([a-z][\w-]*)\b[^<>]*?\sdata-changedon\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)')[^<>]*>/gi;
+// The other attributes may hold a ">", in quotes or in the arrow of a function; none holds a "<", which keeps the reading linear.
+const OTHERS = /(?:=>|[^<>"']|"[^"<]*"|'[^'<]*')*/.source;
+const ATTRIBUTE = new RegExp(`<([a-z][\\w-]*)\\b${OTHERS}?\\sdata-changedon\\s*=\\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\\s"'<>=\`{}]+?)(?=\\s|/?>))${OTHERS}>`, 'gi');
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 /** What a browser does not show as text: a mark found there marks nothing. */
 const UNSEEN = /<!--[\s\S]*?-->|<(script|style|template)\b[\s\S]*?<\/\1\s*>/gi;
+/** In a Vue file, the whole page is in a <template>. */
+const UNSEEN_IN_VUE = /<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/gi;
+
+/** A digit right against the marked element: "<b>3</b>,75". */
+const CUT_BEFORE = /\d[.,]?$/;
+const CUT_AFTER = /^<\/[^<>]*>[.,]?\d/;
 
 const lineAt = (text, offset) => text.slice(0, offset).split('\n').length;
 
@@ -35,15 +43,16 @@ function textPieces(text, start, end) {
 }
 
 /** The marks written as an attribute: data-changedon="<reference>" on the element that holds the value; `read` is the same text, at the same length, without what holds no mark. */
-export function attributeMarks(text, read = text) {
-	const seen = read.replace(UNSEEN, (part) => part.replace(/[^\n]/g, ' '));
+export function attributeMarks(text, read = text, unseen = UNSEEN) {
+	const seen = read.replace(unseen, (part) => part.replace(/[^\n]/g, ' '));
 	return [...seen.matchAll(ATTRIBUTE)].map((tag) => {
 		const [opening, name] = tag;
-		const mark = { reference: (tag[2] ?? tag[3]).trim(), line: lineAt(text, tag.index) };
+		const mark = { reference: (tag[2] ?? tag[3] ?? tag[4]).trim(), line: lineAt(text, tag.index) };
 		if (VOID.has(name.toLowerCase()) || opening.endsWith('/>')) return { ...mark, reason: 'the marked element holds no text' };
 		const start = tag.index + opening.length;
 		const end = closeOf(seen, name, start);
 		if (end < 0) return { ...mark, reason: 'the marked element is not closed' };
+		if (CUT_BEFORE.test(seen.slice(0, tag.index)) || CUT_AFTER.test(seen.slice(end))) return { ...mark, reason: 'the marked element holds a part of a number only' };
 		return { ...mark, pieces: textPieces(seen, start, end) };
 	});
 }
@@ -58,6 +67,6 @@ const TEMPLATE = new Set(['svelte', 'astro', 'vue']);
 export function attributeMarksIn(path, text) {
 	const type = extensionOf(path);
 	if (!MARKUP.has(type) || !text.includes('data-changedon')) return [];
-	const marks = attributeMarks(text, type === 'md' ? withoutSamples(text) : text);
+	const marks = attributeMarks(text, type === 'md' ? withoutSamples(text) : text, type === 'vue' ? UNSEEN_IN_VUE : UNSEEN);
 	return TEMPLATE.has(type) ? marks.filter(({ pieces = [] }) => !pieces.some(({ start, end }) => text.slice(start, end).includes('{'))) : marks;
 }
