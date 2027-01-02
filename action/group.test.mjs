@@ -47,7 +47,7 @@ function world(t, text, { automerge = false } = {}) {
 	write(RATES, text);
 	const there = { values: structuredClone(VALUES), unread: new Set(), refuse: () => null, onCommit: () => {}, onCall: () => {}, checks: GREEN, state: 'clean', pulls: [], trees: [], commits: new Map(), refs: new Map(), merges: [], comments: [], writes: [] };
 	const filesOf = (p) => there.trees[there.commits.get(there.refs.get(p.branch) ?? p.last)?.tree] ?? [];
-	const shown = (p) => ({ ...p, head: { sha: there.refs.get(p.branch) ?? p.last }, mergeable_state: there.state, changed_files: filesOf(p).length });
+	const shown = (p) => ({ ...p, head: { ref: p.branch, sha: there.refs.get(p.branch) ?? p.last }, mergeable_state: there.state, changed_files: filesOf(p).length });
 	const graphql = ({ query, variables }) => {
 		if (query.includes('markPullRequestReady')) {
 			Object.assign(there.pulls.find((p) => p.node_id === variables.id), { draft: false, ready: there.now.toISOString() });
@@ -87,6 +87,7 @@ function world(t, text, { automerge = false } = {}) {
 		if (route.endsWith('/comments')) return there.comments.push(sent.body) && {};
 		if (route.endsWith('/labels')) return Object.assign(pull, sent);
 		if (route === '/pulls' && method === 'POST') return shown(there.pulls[there.pulls.push({ number: there.pulls.length + 1, node_id: `id${there.pulls.length}`, state: 'open', merged_at: null, ...sent, branch: sent.head, base: { ref: sent.base } }) - 1]);
+		if (route === '/pulls' && !query.has('head')) return there.pulls.filter((p) => p.state === query.get('state')).map(shown);
 		if (route === '/pulls') return there.pulls.filter((p) => query.get('head') === `o:${p.branch}` && ['all', p.state].includes(query.get('state'))).map(shown);
 		if (route.endsWith('/files')) return filesOf(pull).map((f) => ({ filename: f.path, sha: blob(f.content) }));
 		if (route.endsWith('/merge')) {
@@ -560,6 +561,49 @@ test('a text whose list was taken out, or another target, is left to someone', a
 		assert.equal(there.refs.get(BRANCH), 'c0');
 		assert.equal(there.merges.length, 0);
 	}
+});
+
+test('a token that cannot list the issues forgets no refusal when the day moves and the branch is gone', async (t) => {
+	for (const automerge of [false, true]) {
+		const { there, run } = world(t, A + B + C, { automerge });
+		there.refuse = (route) => (route === 'GET /issues' ? 403 : null);
+		await run(26);
+		uncheck(there.pulls[0], 'fr-ldds-rate');
+		for (const fact of ['fr-livret-a-rate', 'fr-ldds-rate', 'fr-lep-rate']) there.values[fact].since = '2026-12-05';
+		for (const n of [27, 28, 29, 30]) await run(n);
+		assert.deepEqual(there.pulls.map((p) => heldBy(p).includes('fr-ldds-rate')), [false, false]);
+		assert.doesNotMatch(there.merges.map((m) => m.commit_message).join(), /fr-ldds-rate/);
+	}
+});
+
+test('a box unchecked during the run that moves the day is kept, whatever the moment', async (t) => {
+	for (let moment = 1; moment <= 40; moment += 1) {
+		const { there, run } = world(t, A + B + C, { automerge: true });
+		await run(26);
+		for (const fact of ['fr-livret-a-rate', 'fr-ldds-rate', 'fr-lep-rate']) there.values[fact].since = '2026-12-05';
+		let calls = 0;
+		let isUnchecked = false;
+		there.onCall = (route) => {
+			if ((calls += 1) !== moment || route === 'PATCH /pulls/1' || there.pulls[0].state !== 'open' || !heldBy(there.pulls[0]).includes('fr-ldds-rate')) return;
+			isUnchecked = true;
+			uncheck(there.pulls[0], 'fr-ldds-rate');
+		};
+		await run(27);
+		there.onCall = () => {};
+		if (calls < moment) break;
+		for (const n of [28, 29, 30]) await run(n);
+		if (isUnchecked) assert.doesNotMatch(there.merges.map((m) => m.commit_message).join(), /fr-ldds-rate/, `call ${moment}`);
+	}
+});
+
+test('a group that holds the commit of someone keeps a value that loses its day', async (t) => {
+	const { there, run } = world(t, A + B);
+	await run(28);
+	there.commits.set('hand', { message: 'fix: by hand', tree: 0, date: '2026-12-28T11:00:00Z' });
+	there.refs.set(BRANCH, 'hand');
+	there.values['fr-ldds-rate'].since_is_minimum = true;
+	await run(29);
+	assert.equal(there.pulls.length, 1);
 });
 
 test('a label that cannot be listed is no failure', async (t) => {

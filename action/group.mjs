@@ -224,14 +224,15 @@ async function membersOf(kept, arrivals, context) {
 	return { members: [...fit, ...joined], joined };
 }
 
-/** Closes a group that holds nothing more to write, unless someone touched it. */
+/** Closes a group that holds nothing more to write; false when someone touched it. */
 async function closeEmpty(pull, branch, refused, out, { github }) {
-	if (!(await isUntouched(pull, github))) return;
+	if (!(await isUntouched(pull, github))) return false;
 	// A box still checked in a closed pull request is a refusal: the values that left are taken out of the text first.
 	await writeText(pull, pull.body.split(/\r?\n/).filter((text) => !LINE.test(text) || refused.some((line) => line.text === text)).join('\n'), pull.title, github);
 	await close(pull, 'Closed: no value is left to write here.', github);
 	if (await isLast(branch, pull.head.sha, github)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
 	out.said.push(`closed: #${pull.number} ${pull.title}`);
+	return true;
 }
 
 /** Merges a group that is ready, and writes in its text what was done or what stands in the way. */
@@ -267,14 +268,17 @@ async function followGroup(branch, { number }, free, out, context) {
 	const pull = await github(`/pulls/${number}`);
 	const lines = valuesIn(pull.body);
 	const arriving = [];
-	for (const change of free.filter((one) => groupOf(one) === branch)) {
-		// The boxes were read from a list a moment ago: what this text says now comes first.
-		const isRefused = lines.some((line) => isOf(line, change) && !line.isKept) && !lines.some((line) => isOf(line, change) && line.isKept);
-		if (pull.state === 'open' && !isRefused) arriving.push(change);
-		else {
-			out.done.add(change.fact);
-			refuse(change, isRefused ? uncheckedIn(number) : `#${number}: ${CHANGED}`);
-		}
+	const stop = (change, reason) => {
+		out.done.add(change.fact);
+		refuse(change, reason);
+	};
+	for (const change of free) {
+		const isHere = groupOf(change) === branch;
+		const told = lines.filter((line) => isOf(line, change));
+		// The boxes were read from a list a moment ago: what this text says now comes first, even of a value whose day moved.
+		if (told.length && !told.some((line) => line.isKept)) stop(change, uncheckedIn(number));
+		else if (pull.state !== 'open' && (isHere || told.length)) stop(change, `#${number}: ${CHANGED}`);
+		else if (isHere) arriving.push(change);
 	}
 	if (pull.state !== 'open') return;
 	const held = lines.filter((line) => line.isKept);
@@ -284,39 +288,53 @@ async function followGroup(branch, { number }, free, out, context) {
 	if (frozen) return void (await leave(pull, held, frozen, free, out, context));
 	const { members, joined } = await membersOf(kept, arrivals, context);
 	const gone = held.filter((line) => !members.some(({ change }) => isOf(line, change)));
-	for (const { change } of members) out.done.add(change.fact);
+	const finish = () => members.forEach(({ change }) => out.done.add(change.fact));
 	const refused = lines.filter((line) => !line.isKept && !members.some(({ change }) => isOf(line, change)));
-	if (!members.length) return void (await closeEmpty(pull, branch, refused, out, context));
+	const stopAll = () => {
+		const isTold = (change) => groupOf(change) === branch || lines.some((line) => isOf(line, change));
+		for (const change of free) if (!out.done.has(change.fact) && isTold(change)) stop(change, `#${number}: ${CHANGED}`);
+	};
+	if (!members.length) return (await closeEmpty(pull, branch, refused, out, context)) ? undefined : stopAll();
 	const key = members[0].change;
 	if (isWaiting(pull) && !isAnnounced(members)) {
 		await markReady(pull, github);
 		out.said.push(`ready: #${number} ${titleOf(members, key)}`);
 	}
-	if (!(await isToWrite(pull, members, context))) return void (await mergeOrTell(pull, branch, members, refused, out, context));
+	if (!(await isToWrite(pull, members, context))) {
+		finish();
+		return void (await mergeOrTell(pull, branch, members, refused, out, context));
+	}
 	if (await writeAgain(pull, branch, members, refused, key, context)) {
+		finish();
 		const moves = [joined.length && `in: ${namesOf(joined)}`, gone.length && `out: ${gone.map((line) => line.fact).join(', ')}`, refused.length && `unchecked: ${refused.map((line) => line.fact).join(', ')}`].filter(Boolean).join('; ');
 		out.said.push(`written again: #${number} ${pull.title}${moves && ` (${moves})`}`);
 		return;
 	}
 	// A value that was to leave may be the one someone just refused: nothing is proposed of this group today.
-	for (const change of arriving) {
-		out.done.add(change.fact);
-		refuse(change, `#${number}: ${CHANGED}`);
-	}
+	stopAll();
 }
 
-/** The pull requests the action labelled; a token that cannot list them leaves the ones of the branches known. */
-async function labelled(github) {
+const PAGES_MAX = 10;
+
+/** Every page of a list, as far as asked. */
+async function pagesOf(path, github, most = Infinity) {
 	const found = [];
+	for (let page = 1; page <= most; page += 1) {
+		const listed = await github(`${path}&per_page=100&page=${page}`);
+		found.push(...listed);
+		if (listed.length < 100) break;
+	}
+	return found;
+}
+
+/** The pull requests the action labelled; for a token that cannot list the issues, the last ones closed, by their branch. */
+async function labelled(github) {
 	try {
-		for (let page = 1; ; page += 1) {
-			const listed = await github(`/issues?state=all&labels=${LABEL}&per_page=100&page=${page}`);
-			found.push(...listed.filter((issue) => issue.pull_request).map((issue) => ({ ...issue, merged_at: issue.pull_request.merged_at })));
-			if (listed.length < 100) return found;
-		}
+		const listed = await pagesOf(`/issues?state=all&labels=${LABEL}`, github);
+		return listed.filter((issue) => issue.pull_request).map((issue) => ({ ...issue, merged_at: issue.pull_request.merged_at }));
 	} catch (error) {
-		if (error.status === 403 || error.status === 404) return found;
-		throw error;
+		if (error.status !== 403 && error.status !== 404) throw error;
+		return (await pagesOf('/pulls?state=closed&sort=created&direction=desc', github, PAGES_MAX)).filter((pull) => pull.head.ref.startsWith(HOME));
 	}
 }
 
@@ -325,7 +343,6 @@ const uncheckedIn = (number) => `it was unchecked in #${number}: the same change
 /** What the groups before say of a change: `refused`, by a box or a pull request closed, or `undone`, the one that merged it. */
 function pastOf(change, pulls) {
 	const told = pulls.flatMap((pull) => valuesIn(pull.body).filter((line) => isOf(line, change)).map((line) => ({ pull, line })));
-	if (told.some(({ pull, line }) => pull.state === 'open' && line.isKept)) return {};
 	const unchecked = told.find(({ line }) => !line.isKept);
 	if (unchecked) return { refused: uncheckedIn(unchecked.pull.number) };
 	const closed = told.find(({ pull }) => pull.state !== 'open' && !pull.merged_at);
@@ -348,7 +365,7 @@ async function sortChange(change, past, out, { github, owner, refuse }) {
 		refuse(change, refused);
 		return false;
 	}
-	return Boolean(change.from) && !own.some((pull) => !pull.merged_at && isSameChange(pull, change));
+	return !own.some((pull) => !pull.merged_at && isSameChange(pull, change));
 }
 
 /** Brings the pull requests of several values in line; `done` are the references nothing more is to be done for, `undone` the merges someone reversed, `barred` the ones refused that no run merges. */
