@@ -198,6 +198,18 @@ test('a day given by the publisher itself is told like the one repeated by a lis
 	assert.deepEqual([claude.publisher, claude.new, claude.page], ['Anthropic', 'claude-opus-5-6', 'https://changedon.com/ia-anthropic-sdk-modeles/']);
 });
 
+test('the lists under the names changedon.com gives since 2026-12-29 tell the same, and find the issue already open', async (t) => {
+	const PUBLIC = { 'ia-retraits-modeles-openai': 'ai-model-retirements-openai', 'ia-openai-specification-api': 'ai-openai-api-specification', 'ia-anthropic-sdk-modeles': 'ai-anthropic-sdk-models' };
+	const scheduled = [...SCHEDULED, { source: 'ia-openai-specification-api', id: 'gpt-4o-2024-11-20', date: '2027-02-14' }, { source: 'ia-anthropic-sdk-modeles', id: 'claude-opus-4-5-20251101', date: '2027-01-22' }];
+	const root = repository(t, { 'a.js': "const model = 'gpt-4o';\n", 'b.js': "const model = 'claude-opus-4-5-20251101';\n", 'c.js': "const model = 'gpt-4o-2024-11-20';\n" });
+	const there = world({ scheduled });
+	const before = await run(root, there);
+	assert.equal(before.changes.length, 3);
+	const after = await run(root, world({ scheduled: scheduled.map((row) => ({ ...row, source: PUBLIC[row.source] ?? row.source })), issues: there.issues }));
+	assert.deepEqual(after.changes, before.changes);
+	assert.deepEqual(after.opened, []);
+});
+
 test('two names of one model given with the same day are one issue', async (t) => {
 	const scheduled = ['gpt-4.1', 'gpt-4.1-2025-04-14'].map((id) => ({ source: 'ia-openai-specification-api', id, date: '2027-01-14' }));
 	const root = repository(t, { 'a.js': "const model = 'gpt-4.1';\n", 'b.js': "const model = 'gpt-4.1-2025-04-14';\n" });
@@ -272,7 +284,7 @@ test('false friends stay silent', async (t) => {
 	}), there);
 	assert.deepEqual(result.changes, []);
 	assert.deepEqual(there.issues, []);
-	assert.match(result.summary, /Left as they are, nothing opened/);
+	assert.match(result.summary, /Left as they are/);
 	assert.match(result.summary, /azure\.py:2: the file also names another platform/);
 	assert.match(result.summary, /gemini_api\.py:2: the date holds for Google Cloud/);
 });
@@ -305,6 +317,16 @@ test('within and ignore narrow what is told', async (t) => {
 	assert.deepEqual(names(await run(repository(t, files), world(), { INPUT_WITHIN: '10' })), ['gpt-4-turbo']);
 	assert.deepEqual(names(await run(repository(t, files), world(), { INPUT_IGNORE: 'old/, **/*.md' })), ['gpt-4o']);
 	await assert.rejects(run(repository(t, files), world(), { INPUT_WITHIN: 'soon' }), /within must be a whole number/);
+});
+
+test('a list of versions that changedon.com does not give is named, and is no false green', async (t) => {
+	const root = repository(t, { 'package.json': '{ "engines": { "node": "20" } }\n', 'a.py': 'model = "gpt-4o"\n' });
+	const there = world();
+	const refused = async (address, options) => (String(address).includes('fin-support-nodejs') ? { ok: false, status: 404, json: async () => ({ error: 'unknown source' }) } : there.fetch(address, options));
+	const result = await watch({ GITHUB_WORKSPACE: root, INPUT_FAIL_ON_ERROR: 'true' }, { fetch: refused, now: NOW });
+	assert.match(result.unread.join(), /versions not read: fin-support-nodejs: unknown source/);
+	assert.match(result.summary, /Not read: versions not read/);
+	assert.deepEqual([names(result), result.failed], [['gpt-4o'], true]);
 });
 
 test('a list that cannot be read is a warning and no false green, unless asked to fail; no checkout is an error', async (t) => {

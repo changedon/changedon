@@ -84,7 +84,7 @@ export function summaryOf({ findings, aside, right, filesRead, within, withheld 
 	if (withheld) lines.push('', `Pull requests are off: ${plural(withheld, 'correction')} shown here and not opened. Set "pull-request: true" to open them.`);
 	if (right) lines.push('', `Marked and up to date: ${right}.`);
 	if (aside.length) {
-		lines.push('', `Left as they are, nothing opened (${aside.length}):`, '');
+		lines.push('', `Left as they are (${aside.length}):`, '');
 		for (const a of aside.slice(0, PLACES_MAX)) lines.push(`- ${cell(a.fact)}, ${cell(a.path)}:${a.line}: ${cell(a.reason)}`);
 		if (aside.length > PLACES_MAX) lines.push(`- and ${aside.length - PLACES_MAX} more`);
 	}

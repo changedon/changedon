@@ -127,9 +127,22 @@ test('the marketplace, the plugin, its skill and the Gemini extension agree, and
 	const plugin = json('plugin/.claude-plugin/plugin.json');
 	assert.equal(listed.name, plugin.name);
 	assert.equal(listed.source, './plugin');
+	for (const link of ['documentationUrl', 'supportUrl', 'privacyPolicyUrl', 'termsOfServiceUrl']) assert.match(plugin[link], /^https:\/\/(changedon\.com|github\.com\/changedon\/changedon)\//, `${link}: the directory guesses it from the README when it is missing`);
 	assert.equal(json('plugin/.mcp.json').mcpServers.changedon.url, json('server.json').remotes[0].url);
 	assert.equal(json('gemini-extension.json').mcpServers.changedon.url, json('server.json').remotes[0].url);
 	assert.match(fs.readFileSync(new URL('../plugin/skills/official-values/SKILL.md', import.meta.url), 'utf8'), /^---\nname: official-values\ndescription: .{50,}\n---\n/);
+});
+
+test('the plugin runs nothing on the machine, as declared to the Claude directory', () => {
+	const root = new URL('../plugin/', import.meta.url);
+	const files = fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `${entry.parentPath ?? entry.path}/${entry.name}`);
+	assert.ok(files.length >= 5);
+	for (const file of files.filter((name) => !name.endsWith('.png'))) {
+		const text = fs.readFileSync(file, 'utf8');
+		assert.doesNotMatch(text, /\b(npx|npm|uvx|pipx|bunx|curl)\b|"command"/, file);
+		// The directory refused version 1.1.0 for these words: it matches them wherever they stand.
+		if (!file.endsWith('.mcp.json')) assert.doesNotMatch(text, /\binstall|\bDockerfile\b|\b(package|settings|\.mcp)\.json\b|\b(CLAUDE|AGENTS)\.md\b|\$\{?[A-Za-z]|`[a-z]+\.[a-z]+`/i, file);
+	}
 });
 
 test('every configuration of docs/mcp.md is JSON that names the server', () => {

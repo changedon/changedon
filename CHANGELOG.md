@@ -13,10 +13,14 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 - Each issue and pull request ends with a line that names the action. `attribution: false` removes it.
 - A pull request tells the value before, and the next one when the publisher has dated it. The `changes` output has them too, as `before` and `next`.
 - Pull requests take the label `changedon`.
+- `url` reads pages online: a value marked in the page, `data-changedon="fr-smic-hourly-gross"` on its element, that is no longer the one in force, or is announced to change, opens an issue. Never a pull request.
+- A number inside a sentence is marked on its element, `<span data-changedon="fr-micro-bnc-ceiling">83 600</span>`, in an HTML, Markdown, Svelte, Astro or Vue file as in a page online. The mark goes around one number, whole. A text that comes from the code, such as `{RATE}`, is marked where the code writes it.
+- A marked value whose publisher dated its next review (a decision, a release, a yearly review) and has not published the value yet opens one dated issue in the 30 days before that day. The issue names the review. Nothing is changed, and no pull request opens for it.
 - Each pull request has a link to report a wrong value. It opens a new issue in this repository, which names the public reference and the value, never your repository.
 
 ### Changed
 
+- A marked value that changed opens its pull request without `pull-request: true` when the job has `contents: write` and `pull-requests: write`. Without them, the job summary shows the correction, as before. `pull-request: false` opens none. `automerge` stays off by default.
 - A value is asked for again right before it is written, and written only when it is confirmed by two official sources or was read twice at one.
 - A pull request that conflicts, or lacks a mark added since, is written again, unless someone added a commit to it.
 - The issue of an end is closed once the files no longer hold the name.
@@ -24,10 +28,23 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 
 ### Fixed
 
-- A list of versions that cannot be read is told, and no longer hides the models and the other versions.
+- A list that changedon.com cannot give today no longer stops the rest: the job summary names it, and the other facts are told.
 - A model named in an `examples` folder, or inside a comment of several lines, is no longer told.
 - A table of models, constants that only name them, an entry with a price or a size, and a catalogue with one file per model are no longer told as calls.
 - A Gemini model gets the date of the platform named beside it, not of one named elsewhere in the file. Google AI Studio is the Gemini API.
+
+## 1.0.6 - 2026-12-31
+
+### Fixed
+
+- An OpenAI or Claude model that ends on a day to come is told again. ChangedOn renamed its lists on 29 December 2026 and gives the new names to the action from 1.0.5 on, and 1.0.5 did not read them.
+
+## 1.0.5 - 2026-12-31
+
+### Fixed
+
+- A repository of several hundred megabytes no longer stops the action for lack of memory. Files are read one at a time.
+- The log and the job summary tell how many files are not read, and why: over 1 MB, binary, or JSON data in a folder of more than 500 JSON files. A file of data that holds a `changedon:` mark is read.
 
 ## 1.0.4 - 2026-12-29
 

@@ -1,4 +1,5 @@
 // Compares the values marked "changedon: <reference>" with the ones in force. Whatever is not certain is left as it is, with the reason.
+import { attributeMarksIn } from './attributes.mjs';
 import { PULL } from './finding.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
 import { readReference } from './official.mjs';
@@ -11,12 +12,15 @@ export const mayHoldMarks = (path) => !BINARY.has(extensionOf(path));
 
 /** Every mark of the repository, with the text of the file it points into. */
 export function marksOf(files) {
-	const byPath = new Map(files.map((f) => [f.path, f.text]));
-	return files.flatMap(({ path, text }) => {
-		if (!isMap(path)) return marksIn(path, text).map((mark) => ({ ...mark, path, text }));
+	const byPath = new Map(files.map((f) => [f.path, f]));
+	return files.flatMap((file) => {
+		const { path } = file;
+		const text = file.text;
+		if (!isMap(path)) return [...marksIn(path, text), ...attributeMarksIn(path, text)].map((mark) => ({ ...mark, path, text }));
 		const target = mappedBy(path);
 		if (!byPath.has(target)) return [{ reference: '', line: 1, path, text, reason: `${target} is not in the repository` }];
-		return marksOfMap(text, byPath.get(target)).map((mark) => ({ ...mark, path: target, text: byPath.get(target) }));
+		const mapped = byPath.get(target).text;
+		return marksOfMap(text, mapped).map((mark) => ({ ...mark, path: target, text: mapped }));
 	});
 }
 
@@ -106,6 +110,9 @@ function judge(mark, official) {
 
 const placeOf = ({ mark, edit }) => ({ path: mark.path, line: mark.line, old: mark.text.slice(edit.start, edit.end), new: edit.text, isSince: Boolean(mark.asked.since), edit });
 
+/** A number marked twice, by a comment and on its element, is one place: written twice, it would come out wrong. */
+const distinct = (places) => [...new Map(places.map((place) => [`${place.path} ${place.edit.start}`, place])).values()];
+
 const oldOf = (places) => [...new Set(places.filter((p) => !p.isSince).map((p) => p.old))].join(', ');
 
 /** The finding of one reference, from what its marks call for; null when every place is right. */
@@ -114,13 +121,20 @@ function changeOf(reference, official, judged) {
 	const outdated = judged.filter((j) => j.edit);
 	const around = official.day ? {} : { before: official.previous ?? null, next: official.next ?? null };
 	const finding = (value, from, announced, places) => ({ fact: reference, name: official.name, publisher: official.publisher, ends: false, old: oldOf(places), new: value, from, announced, ...(announced ? { before: official.value, next: null } : around), days: null, page: official.page, proof: official.proof, gesture: PULL, source: official.source, places });
-	if (outdated.length) return finding(official.day ?? official.value, official.day || official.sinceIsMinimum ? null : official.since, false, outdated.map(placeOf));
+	if (outdated.length) return finding(official.day ?? official.value, official.day || official.sinceIsMinimum ? null : official.since, false, distinct(outdated.map(placeOf)));
 	const isSettled = values.length > 0 && judged.every((j) => j.same);
 	if (!official.next || !isSettled || values.some((j) => !j.later)) return null;
-	return finding(official.next.value, official.next.from, true, judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later })));
+	return finding(official.next.value, official.next.from, true, distinct(judged.filter((j) => j.later).map((j) => placeOf({ mark: j.mark, edit: j.later }))));
 }
 
-/** What the marks call for: the changes, and the places left as they are with the reason; `unread` counts the marks changedon.com did not answer for. */
+/** The next review its publisher dated (`what`: a decision, a release, a yearly review) while no next value is published, for marks that all hold the value in force; null otherwise. */
+function reviewOf(reference, official, judged) {
+	const values = judged.filter((j) => !j.mark.asked.since);
+	if (!official.review || !values.length || !judged.every((j) => j.same)) return null;
+	return { fact: reference, name: official.name, publisher: official.publisher, value: official.value, from: official.review.from, what: official.review.name, page: official.page, proof: official.proof, places: values.map(({ mark }) => ({ path: mark.path, line: mark.line })) };
+}
+
+/** What the marks call for: the changes, `reviews`, the next values due on a day and not published yet, and the places left as they are with the reason; `unread` counts the marks changedon.com did not answer for. */
 export async function changesOfMarks(marks, reader) {
 	const aside = [];
 	const leave = (mark, reason) => aside.push({ fact: mark.reference, path: mark.path, line: mark.line, reason });
@@ -134,6 +148,7 @@ export async function changesOfMarks(marks, reader) {
 		}
 	}
 	const changes = [];
+	const reviews = [];
 	const read = [];
 	let right = 0;
 	let unread = 0;
@@ -157,8 +172,10 @@ export async function changesOfMarks(marks, reader) {
 		right += judged.filter((j) => j.same).length;
 		const change = changeOf(reference, official, judged);
 		if (change) changes.push(change);
+		const review = change ? null : reviewOf(reference, official, judged);
+		if (review) reviews.push(review);
 	}
-	return { changes, aside, read, right, unread };
+	return { changes, reviews, aside, read, right, unread };
 }
 
 /** The text with every edit written. */

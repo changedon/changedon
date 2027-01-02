@@ -40,13 +40,20 @@ class Tools(unittest.TestCase):
         self.assertEqual(json.loads(answer)["result"], {"added": 2})
         self.assertEqual(wire.seen, ["https://changedon.com/api/v1/compare_source_days?source=amf-psan&from=2026-12-01&to=2026-12-09"])
 
+    def test_a_status_comes_short_unless_the_model_asks_for_the_rows(self):
+        wire = Wire()
+        (status,) = tools_on(wire, ["check_entity_status"])
+        status.invoke({"value": "Coinbase", "topic": "banks"})
+        status.invoke({"value": "Coinbase", "topic": "banks", "detail": "full"})
+        self.assertEqual([url.split("detail=")[1].split("&")[0] for url in wire.seen], ["short", "full"])
+
     def test_a_tool_call_of_a_model_gets_its_tool_message(self):
         (reference,) = tools_on(Wire(body={"result": {"value": "2.5"}}), ["check_reference_value"])
         message = reference.invoke({"type": "tool_call", "id": "call_1", "name": "check_reference_value", "args": {"reference": "ecb-deposit-facility-rate"}})
         self.assertEqual((message.tool_call_id, message.name, json.loads(message.content)["result"]), ("call_1", "check_reference_value", {"value": "2.5"}))
 
     def test_the_default_client_names_this_package(self):
-        self.assertEqual(USER_AGENT, "langchain-changedon/0.1.0")
+        self.assertEqual(USER_AGENT, "langchain-changedon/0.1.1")
         tool = get_tools(["get_source"])[0]
         self.assertEqual(tool.func.__closure__[0].cell_contents.user_agent, USER_AGENT)
 

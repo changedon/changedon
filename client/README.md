@@ -4,6 +4,13 @@ Client, command line and MCP server for [changedon.com](https://changedon.com): 
 
 No key, no account. Read-only on the data: `request_source` alone keeps something, the name of a register you want. Limit: 1000 calls per hour per IP address, 30 per 10 seconds per /24 and 4 at a time; 20000 per hour, 300 per 10 seconds and 16 at a time for an address in the IP ranges published by an AI provider (OpenAI, Anthropic, Perplexity, Google, Microsoft (Bingbot), Mistral).
 
+Measured on 2026-12-30: one hundred questions on official values and dated changes, answers checked against the files of the publishers. One run per model; every question and answer is on [the benchmark page](https://changedon.com/benchmark/freshness-2026-12/).
+
+| Right answers out of 100 | Web search | Web search and changedon |
+| --- | --- | --- |
+| `claude-haiku-5-5` | 67 | 96 |
+| `claude-sonnet-5-5` | 94 | 99 |
+
 ## MCP server
 
 ```json
@@ -61,6 +68,8 @@ npx changedon check_value_presence --source amf-psan --value coinbase
 
 Arguments are `key=value`, `--key value`, or plain values in the order of the tool (`get_source_version source date`, `check_value_presence source value date`, `compare_source_days source from to`). Without `date`, `get_source_version`, `get_source_rows` and `check_value_presence` read the version kept today.
 
+Too many calls at once wait their turn and are sent again (from version 0.1.20). The hourly and daily limits are returned as an error that says when calls are accepted again.
+
 ## Check a repository
 
 ```sh
@@ -82,6 +91,8 @@ Without the last two options the exit code is 0, also when changedon.com does no
 
 `--format json` prints one object, the same from one version to the next as long as `format` is 1: `findings` (each with `fact`, `name`, `publisher`, `ends`, `old`, `new`, `from`, `announced`, `days`, `page`, `proof`, `gesture`, `places`, `title`, `body`), `aside` (left as it is, with the `reason`), `right` (marked values up to date), `filesRead`, `within` and `errors` (what could not be read: when it is not empty, no finding does not mean that all is right). A key may be added. [For coding agents](https://github.com/changedon/changedon/blob/main/docs/coding-agents.md).
 
+Files are read one at a time. Left out, and counted on the error output with the reason: files over 1 MB, binary files, and JSON files in a folder that holds more than 500 of them, unless one carries a `changedon:` mark. `--format json` gives the counts under `skipped` (from version 0.1.21).
+
 | Exit code | Of `check` | Of a tool |
 | --- | --- | --- |
 | 0 | It ran | The answer is on the standard output |
@@ -93,6 +104,14 @@ A tracked file over 1 MB is not read.
 Nothing is written in the repository and no code hosting platform is called. What leaves your machine is a list of requests to `https://changedon.com/api/v1/`: the names of public lists, among them one per product found (`fin-support-django` when a manifest names Django), and the references you wrote in your marks. Never a file, a path, a line, the value you hold or the name of the repository. As with any request, the server sees your IP address.
 
 How to mark a value: https://github.com/changedon/changedon/blob/main/docs/action.md#mark-a-fact
+
+From version 0.1.23, a number inside a sentence is marked on its element, in HTML, Markdown, Svelte, Astro and Vue files:
+
+```html
+<p>From 15 000 to <span data-changedon="fr-micro-bnc-ceiling">83 600</span> euros of yearly receipts.</p>
+```
+
+The mark goes around one number. A text that comes from the code, such as `{RATE}`, is marked where the code writes it.
 
 In a GitLab CI/CD job, `changedon gitlab` does the same reading, writes a Code Quality report with `--report <file>`, and opens issues (`--issues`) and merge requests (`--merge-requests`) with the token in `CHANGEDON_GITLAB_TOKEN`: `npx changedon gitlab --help`.
 

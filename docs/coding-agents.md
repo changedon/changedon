@@ -34,7 +34,7 @@ alwaysApply: false
 ---
 ```
 
-With [the GitHub action](action.md), `agent-rules: true` proposes the block in a pull request, once. It writes nothing without that line, and closing the pull request says no. In the version after 1.0.4.
+With [the GitHub action](action.md), `agent-rules: true` proposes the block in a pull request, once. It writes nothing without that line, and closing the pull request says no. In the version after 1.0.6.
 
 ## The Claude Code plugin
 
@@ -45,7 +45,7 @@ It holds one skill, `official-values`, and the MCP server:
 /plugin install changedon@changedon
 ```
 
-The skill is a plain file, [SKILL.md](../plugin/skills/official-values/SKILL.md): another agent that reads skills can take it from there.
+The skill is a plain file, [SKILL.md](../plugin/skills/official-values/SKILL.md): another agent that reads skills can take it from there, with [the MCP server](mcp.md).
 
 ## Without a server
 

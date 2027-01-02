@@ -2,17 +2,20 @@
 // The older input "source" still opens one issue per register and change day, whatever the repository holds.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { headOf, trackedFiles, trackedNames } from '../client/src/check/files.mjs';
+import { headOf, skippedCounts, skippedLine, trackedFiles, trackedNames } from '../client/src/check/files.mjs';
 import { summaryOf as summaryOfFindings } from '../client/src/check/finding.mjs';
 import { mayHoldMarks } from '../client/src/check/marked.mjs';
+import { pagesOf, readPages } from '../client/src/check/pages.mjs';
 import { readMarked, readNamed, unreadOf, withinOf } from '../client/src/check/repository.mjs';
 import { proposeRule } from './agent-rules.mjs';
 import { signed } from './attribution.mjs';
 import { DAYS_DEFAULT, GAP_DEFAULT } from './automerge.mjs';
 import { everyIssue, tellUses } from './issues.mjs';
+import { tellPages } from './pages.mjs';
+import { dueLine, dueOf, tellReviews } from './reviews.mjs';
 import { tellMarked } from './update.mjs';
 
-export const VERSION = '1.0.4';
+export const VERSION = '1.0.6';
 export const USER_AGENT = `changedon-action/${VERSION}`;
 export const SOURCES_MAX = 10;
 export const DAYS_MAX = 30;
@@ -40,8 +43,12 @@ function wholeBetween(name, value, [min, max], fallback) {
 export function readInputs(vars) {
 	const sources = String(vars.INPUT_SOURCE ?? '').split(/[\s,]+/).filter(Boolean);
 	if (sources.length > SOURCES_MAX) throw new Error(`${sources.length} sources: ${SOURCES_MAX} at most in one step`);
+	const pages = pagesOf(vars.INPUT_URL);
+	if (pages.length && sources.length) throw new Error('url reads the pages of your repository: give it in a step without a source');
 	const days = wholeBetween('days', vars.INPUT_DAYS, [1, DAYS_MAX], 1);
-	const pullAsked = isOn('pull-request', vars.INPUT_PULL_REQUEST);
+	// Left out, the input is "auto"; an empty one, such as a variable that is not set, stays off.
+	const isPullAuto = String(vars.INPUT_PULL_REQUEST ?? '').trim().toLowerCase() === 'auto';
+	const pullAsked = !isPullAuto && isOn('pull-request', vars.INPUT_PULL_REQUEST);
 	const automerge = isOn('automerge', vars.INPUT_AUTOMERGE);
 	if (automerge && !pullAsked) throw new Error('automerge merges the pull requests of the action: it needs "pull-request: true"');
 	if (isOn('agent-rules', vars.INPUT_AGENT_RULES) && !pullAsked) throw new Error('agent-rules opens a pull request: it needs "pull-request: true"');
@@ -49,13 +56,14 @@ export function readInputs(vars) {
 	const issue = isOn('issue', vars.INPUT_ISSUE) && !dryRun;
 	return {
 		sources: [...new Set(sources)],
+		pages,
 		days,
 		within: withinOf(vars.INPUT_WITHIN),
 		ignore: String(vars.INPUT_IGNORE ?? '').split(/[\n,]+/).map((p) => p.trim()).filter(Boolean),
 		root: vars.GITHUB_WORKSPACE || process.cwd(),
 		dryRun,
 		issue,
-		pull: issue && pullAsked,
+		pull: issue && (pullAsked || isPullAuto),
 		pullAsked,
 		automerge,
 		automergeDays: wholeBetween('automerge-days', vars.INPUT_AUTOMERGE_DAYS, [1, 30], DAYS_DEFAULT),
@@ -123,9 +131,9 @@ export function summaryOf(inputs, changes, from) {
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** The tracked files, or what to put in the workflow to have some. */
-function filesOf(root, ignore, isWanted) {
+function filesOf(root, ignore, isWanted, skipped) {
 	try {
-		return trackedFiles(root, ignore, isWanted);
+		return trackedFiles(root, ignore, isWanted, skipped);
 	} catch {
 		throw new Error('no repository to read: put "uses: actions/checkout" before this step, or give a source');
 	}
@@ -135,9 +143,18 @@ function filesOf(root, ignore, isWanted) {
 async function openNamed({ findings, far, unused }, files, inputs, vars, { github: ask, today, wait }) {
 	if (!inputs.issue || !unused) return [];
 	const context = { server: vars.GITHUB_SERVER_URL ?? 'https://github.com', repository: inputs.repository, sha: vars.GITHUB_SHA ?? '', attribution: inputs.attribution };
-	const seen = { unused, texts: new Map(files.map((file) => [file.path, file.text])), tracked: new Set(trackedNames(inputs.root)), head: headOf(inputs.root) };
+	const seen = { unused, files: new Map(files.map((file) => [file.path, file])), tracked: new Set(trackedNames(inputs.root)), head: headOf(inputs.root) };
 	const tell = () => tellUses([...findings, ...far.map((finding) => ({ ...finding, far: true }))], seen, today, context, { github: ask, label: LABEL, wait });
 	return findings.length ? tell() : tell().catch(() => []);
+}
+
+/** The marked values of the pages given in "url", and their issues; a page or an answer that could not be read is `unread`, never a finding. */
+async function watchPages(inputs, reader, { fetch: send, userAgent, github: ask, today, wait }) {
+	if (!inputs.pages.length) return { findings: [], aside: [], right: 0, unread: [], opened: [], errors: [] };
+	const read = await readPages(inputs.pages, reader, { fetch: send, userAgent });
+	const errors = [];
+	const opened = inputs.issue ? await tellPages(read.findings, today, inputs, { github: ask, label: LABEL, wait }).catch((error) => (errors.push(error.message), [])) : [];
+	return { ...read, opened, errors };
 }
 
 const linesOf = (word, errors) => errors.map((error) => `\n${word}: ${error}\n`).join('');
@@ -146,8 +163,9 @@ const linesOf = (word, errors) => errors.map((error) => `\n${word}: ${error}\n`)
 async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	const { root, ignore, within } = inputs;
 	const options = { fetch: send, now, userAgent: USER_AGENT };
-	const files = filesOf(root, ignore);
-	const markable = filesOf(root, ignore, mayHoldMarks);
+	const skipped = new Map();
+	const files = filesOf(root, ignore, undefined, skipped);
+	const markable = filesOf(root, ignore, mayHoldMarks, skipped);
 	const read = await readMarked(markable, options);
 	const marked = await tellMarked(read, markable, root, inputs, { ...options, wait });
 	const errors = [...marked.errors];
@@ -158,24 +176,34 @@ async function watchRepository(inputs, vars, { fetch: send, now, wait }) {
 	});
 	unread.push(...named.unread);
 	const ask = (path, request) => github(inputs, path, { fetch: send, ...request });
-	const opened = await openNamed(named, files, inputs, vars, { github: ask, today: now.toISOString().slice(0, 10), wait: () => wait(PAUSE_MS) }).catch((error) => {
+	const today = now.toISOString().slice(0, 10);
+	const pages = await watchPages(inputs, read.reader, { fetch: send, userAgent: USER_AGENT, github: ask, today, wait: () => wait(PAUSE_MS) });
+	errors.push(...pages.errors);
+	unread.push(...pages.unread);
+	const due = dueOf(read.reviews, today);
+	const openedDue = inputs.issue ? await tellReviews(due, today, inputs, { github: ask, label: LABEL, wait: () => wait(PAUSE_MS) }).catch((error) => (errors.push(error.message), [])) : [];
+	const openedNamed = await openNamed(named, files, inputs, vars, { github: ask, today, wait: () => wait(PAUSE_MS) }).catch((error) => {
 		errors.push(error.message);
 		return [];
 	});
 	const rule = inputs.agentRules ? await proposeRule(inputs, { github: ask }).catch((error) => (errors.push(`agent-rules: ${error.message}`), null)) : null;
-	const findings = [...marked.findings, ...named.findings];
-	const aside = [...marked.aside, ...named.aside];
-	const hasSummary = findings.length || aside.length || marked.right || !(errors.length || unread.length);
-	const summary = hasSummary ? summaryOfFindings({ findings, aside, right: marked.right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld, isPartial: unread.length > 0 }) : '';
+	const opened = [...pages.opened, ...openedDue, ...openedNamed];
+	const right = marked.right + pages.right;
+	const findings = [...marked.findings, ...pages.findings, ...named.findings];
+	const aside = [...marked.aside, ...pages.aside, ...named.aside];
+	const hasSummary = findings.length || aside.length || right || !(errors.length || unread.length);
+	const summary = hasSummary ? summaryOfFindings({ findings, aside, right, filesRead: files.length, within, withheld: inputs.dryRun ? 0 : marked.withheld, isPartial: unread.length > 0 }) : '';
+	const notRead = skippedLine(skippedCounts(skipped));
 	return {
 		changed: findings.length > 0,
 		changes: findings,
 		opened,
 		pulls: rule ? [...marked.told, rule] : marked.told,
-		warnings: marked.aside,
+		warnings: [...marked.aside, ...pages.aside],
 		unread,
 		errors,
-		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
+		due,
+		summary: `${inputs.dryRun ? DRY_RUN : ''}${summary}${notRead && `\n${notRead}\n`}${linesOf('Due', due.map(dueLine))}${linesOf('Not read', unread)}${linesOf('Not done', errors)}`,
 		failed: errors.length > 0 || (inputs.failOnError && unread.length > 0) || (inputs.failOnChange && findings.length > 0)
 	};
 }

@@ -247,19 +247,23 @@ async function mergeOrTell({ number, undone, commit: written }, change, context)
 const CHECKS = 'the job needs "permissions: checks: read" and "statuses: read" to see the checks';
 const explained = (error) => (/not accessible/.test(error.message) && error.message.includes('/graphql') ? `${error.message}: ${CHECKS}` : error.status === 403 || error.status === 404 ? `${error.message.replace(/\.$/, '')}. For a pull request ${PERMISSIONS}, and the repository, and its organization if any, must allow it: ${SETTING}` : error.message);
 
+/** Whether a job that did not ask for pull requests lacks the right to open one: the correction is then shown, and the job does not fail. */
+const isUnasked = (error, inputs) => !inputs.pullAsked && error.status === 403 && /not accessible by|not permitted to create/i.test(error.message);
+
 /** Brings the pull requests in line with the changes; returns what was done and what could not be. */
 async function tellChanges({ changes, read }, context) {
 	const { github, git, inputs } = context;
 	const said = [];
 	const aside = [];
 	const errors = [];
+	let withheld = 0;
 	const refuse = (change, reason) => aside.push({ fact: change.fact, path: change.places[0].path, line: change.places[0].line, reason });
 	const { default_branch: base } = await github('');
 	const head = { sha: git('rev-parse', 'HEAD').trim(), tree: git('rev-parse', 'HEAD^{tree}').trim() };
 	const last = await github(`/git/ref/heads/${base}`);
 	if (last.object.sha !== head.sha) {
 		for (const change of changes) refuse(change, `not proposed: this run is not on the last commit of ${base}`);
-		return { told: said, aside, errors };
+		return { told: said, aside, errors, withheld };
 	}
 	const branches = (await github(`/git/matching-refs/heads/${PREFIX}?per_page=100`)).map((ref) => ref.ref.replace('refs/heads/', ''));
 	const owner = inputs.repository.split('/')[0];
@@ -287,18 +291,19 @@ async function tellChanges({ changes, read }, context) {
 			if (merged.said) said.push(merged.said);
 			if (merged.aside) refuse(change, merged.aside);
 		} catch (error) {
-			errors.push(`${reference}: ${explained(error)}`);
+			if (isUnasked(error, inputs)) withheld += change ? 1 : 0;
+			else errors.push(`${reference}: ${explained(error)}`);
 		}
 	}
-	return { told: said, aside, errors };
+	return { told: said, aside, errors, withheld };
 }
 
 /** Tells the marked facts that were read; returns the findings, what was done and what could not be. */
 export async function tellMarked(found, files, root, inputs, { fetch: send, now, userAgent, wait }) {
 	const today = now.toISOString().slice(0, 10);
-	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent, wait), fetch: send, userAgent, inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [] };
+	const done = inputs.pull && found.read.length ? await tellMarks(found, { files, git: gitIn(root), github: githubFor(inputs, send, userAgent, wait), fetch: send, userAgent, inputs, now, today, reader: found.reader, wait }) : { told: [], aside: [], errors: [], withheld: inputs.pullAsked ? 0 : found.changes.length };
 	const findings = findingsOf(found.changes);
-	return { findings, aside: [...found.aside, ...done.aside], right: found.right, withheld: inputs.pullAsked ? 0 : findings.length, told: done.told, errors: done.errors };
+	return { findings, aside: [...found.aside, ...done.aside], right: found.right, withheld: done.withheld, told: done.told, errors: done.errors };
 }
 
 /** With nothing to change, a token that cannot read the pull requests is no failure: there is nothing to tell. */
@@ -306,6 +311,7 @@ async function tellMarks(found, context) {
 	try {
 		return await tellChanges(found, context);
 	} catch (error) {
-		return { told: [], aside: [], errors: found.changes.length ? [explained(error)] : [] };
+		const isShown = isUnasked(error, context.inputs);
+		return { told: [], aside: [], errors: found.changes.length && !isShown ? [explained(error)] : [], withheld: isShown ? found.changes.length : 0 };
 	}
 }

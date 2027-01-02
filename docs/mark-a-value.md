@@ -17,6 +17,7 @@ The mark goes in a comment, on the line of the value or alone on the line before
 | JavaScript, TypeScript | `// changedon: ecb-deposit-facility-rate` or `/* ... */` |
 | Python, YAML | `# changedon: gb-minimum-wage` |
 | HTML, Markdown | `<!-- changedon: fr-aah-maximum -->` |
+| A number inside a sentence, in HTML, Markdown, Svelte, Astro or Vue | `<span data-changedon="fr-micro-bnc-ceiling">83 600</span>`, in [the version after 1.0.6](#in-the-version-after-106) |
 | JSON | a file `rates.changedon.json` next to `rates.json`: `{ "/ecb/deposit": "ecb-deposit-facility-rate" }`, each key a [JSON pointer](https://www.rfc-editor.org/rfc/rfc6901) |
 
 | Reference | What is written |
@@ -31,14 +32,14 @@ The number keeps its form: `1 033,32 €` becomes `1 041,59 €`, and `1_033.32`
 
 - the reference is unknown, or its value could not be read at the publisher
 - the date comes from a list that repeats what publishers say, such as endoflife.date
-- the line holds several numbers or several dates
+- the line holds several numbers or several dates, unless the mark is [on the element](#in-the-version-after-106) of one of them
 - the value is rounded, in another unit, or more than twice or less than half the one in force (cents, a rate written 0.025)
 - the number is not the whole value: an argument, a factor, an index, a version, part of an address
 - the line names another currency or a scale, such as thousands
-- the file holds a whole number and does not show how it writes decimals
+- the new value has decimals, and the file holds a whole number that does not show how it writes them: `12` to 12.31
 - the mark is in a workflow file, which the token of a workflow cannot change
 
-Pull requests are off by default: the job summary shows each correction. To have them opened, use [the workflow with pull requests](action.md#the-workflow-with-pull-requests): it gives the job the permissions and sets `pull-request: true`.
+To have pull requests opened, use [the workflow with pull requests](action.md#the-workflow-with-pull-requests): it gives the job the permissions and sets `pull-request: true`. Without the permissions, the job summary shows each correction.
 
 The run must be on the last commit of the default branch.
 
@@ -48,10 +49,17 @@ It never writes on your default branch by itself: only a pull request does, your
 
 Template repository, with a pull request and a draft it opened: [marked-value-update](https://github.com/changedon/marked-value-update).
 
-## In the version after 1.0.4
+## In the version after 1.0.6
 
 Not in the published version yet.
 
+- A number inside a sentence is marked on its element, in an HTML, Markdown, Svelte, Astro or Vue file as in [a page online](action.md#read-a-page-online):
+
+  ```html
+  <p>From 15 000 to <span data-changedon="fr-micro-bnc-ceiling">83 600</span> euros of yearly receipts.</p>
+  ```
+
+  The mark goes around one number, whole: `<b>3</b>,75` is refused. The rest of the line may hold others. A text that comes from the code, such as `{RATE}`, is marked where the code writes it. Version 1.0.6 does not see these marks: it says nothing of them.
 - A pull request that conflicts with the default branch, or that lacks a mark added since, is written again, unless you added a commit to it.
 - A pull request also gives the value before and the next one when the publisher has dated it: `12.71` since 2026-04-01; before: `12.21`; next: `13.21` from 2027-04-01. It takes the label `changedon`, as the issues do: `is:open label:changedon user:<you>` in the search of GitHub lists all that is open in your repositories. For reviewers, GitHub reads your [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) file. With the default token, GitHub signs the commits.
 - Right before it writes, the action asks for the value again, and writes one only when `state` in the answer is `confirmed` (two official sources) or `single_source` (one official source, read twice). A value still waiting for its second read is told in the job summary, not written.
