@@ -83,12 +83,12 @@ jobs:
 const MIN_WAGE = 12.71; // changedon: gb-minimum-wage
 ```
 
-The other rates, by age and for apprentices, are in [the list of minimum wages](https://changedon.com/api/v1/check_reference_value?reference=minimum%20wage). For any other number and other kinds of files: [how to mark](docs/mark-a-value.md). AI models and software versions need no mark: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow.
+The other rates, by age and for apprentices, are in [the list of minimum wages](https://changedon.com/api/v1/check_reference_value?reference=minimum%20wage). For any other number, a number inside a sentence and other kinds of files: [how to mark](docs/mark-a-value.md). AI models and software versions need no mark: `gpt-4o` in code, Node.js in `.nvmrc`, `engines`, a Dockerfile or a workflow.
 
 **4.** Actions tab, `public-facts.yml`, "Run workflow". It then runs every Monday at 09:40 UTC, and opens:
 
 - **An issue** 180 days before the end of a model or a version, or at once when it is closer or past: file, line, day, and the replacement when the publisher names one ([example](https://github.com/changedon/model-retirement-alert/issues/2)).
-- **A pull request** that corrects a marked number. When the next value is announced early, it is a draft, `12.71` to `13.21`, which becomes ready to merge at the first run once the value is in force ([example](https://github.com/changedon/marked-value-update/pull/2)). You merge it.
+- **A pull request** that corrects a marked number. When the next value is announced early, it is a draft, `12.71` to `13.21`, which becomes ready to merge at the first run once the value is in force ([example](https://github.com/changedon/marked-value-update/pull/2)). You merge it. GitHub holds your own checks on it until you approve them, unless you [give a token](docs/automatic-merge.md#start-the-checks).
 - **Nothing** when all is right: the page of the run says "Nothing to tell". The same fact is never opened twice. A mistake in the name of a mark is written on the page of the run.
 
 The write permission on `contents` serves to create the branch of a pull request. For issues only, take [the workflow without it](docs/action.md#the-workflow). Your code stays on GitHub: the action sends changedon.com the names to look up, such as `gb-minimum-wage`, [never a file, a path or a number of yours](docs/action.md#what-leaves-the-runner).

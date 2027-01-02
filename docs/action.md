@@ -105,7 +105,7 @@ The number a visitor reads can differ from the one in your code: a page built la
           url: https://example.com/smic
 ```
 
-A comment `<!-- changedon: fr-smic-hourly-gross -->` alone on the line before works too, when the page keeps its lines and its comments. A value that is no longer the one in force opens an issue with the address, the old and the new value, the day and the proof. Never a pull request: the page does not say which file holds its number. A page that does not answer, or a value changedon.com could not confirm today, is written "Not read" in the summary: neither right nor wrong. Ten pages at most, https only, after `actions/checkout`. In the version after 1.0.6.
+A comment `<!-- changedon: fr-smic-hourly-gross -->` alone on the line before works too, when the page keeps its lines and its comments. A value that is no longer the one in force, or that is announced to change, opens an issue with the address, the old and the new value, the day and the proof. Never a pull request: the page does not say which file holds its number. The same mark in a file of your repository does open one: [mark a value](mark-a-value.md#in-the-version-after-106). A page that does not answer, or a value changedon.com could not confirm today, is written "Not read" in the summary: neither right nor wrong. Ten pages at most, https only, after `actions/checkout`. In the version after 1.0.6.
 
 ## Mark a list
 

@@ -308,6 +308,16 @@ test('within and ignore narrow what is told', async (t) => {
 	await assert.rejects(run(repository(t, files), world(), { INPUT_WITHIN: 'soon' }), /within must be a whole number/);
 });
 
+test('a list of versions that changedon.com does not give is named, and is no false green', async (t) => {
+	const root = repository(t, { 'package.json': '{ "engines": { "node": "20" } }\n', 'a.py': 'model = "gpt-4o"\n' });
+	const there = world();
+	const refused = async (address, options) => (String(address).includes('fin-support-nodejs') ? { ok: false, status: 404, json: async () => ({ error: 'unknown source' }) } : there.fetch(address, options));
+	const result = await watch({ GITHUB_WORKSPACE: root, INPUT_FAIL_ON_ERROR: 'true' }, { fetch: refused, now: NOW });
+	assert.match(result.unread.join(), /versions not read: fin-support-nodejs: unknown source/);
+	assert.match(result.summary, /Not read: versions not read/);
+	assert.deepEqual([names(result), result.failed], [['gpt-4o'], true]);
+});
+
 test('a list that cannot be read is a warning and no false green, unless asked to fail; no checkout is an error', async (t) => {
 	const root = repository(t, { 'a.py': 'model = "gpt-4o"\n' });
 	const down = async () => ({ ok: false, status: 503, json: async () => ({}) });
