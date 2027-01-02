@@ -169,7 +169,7 @@ async function mergeOrTell({ number, undone, commit: written }, change, context)
 		return { aside: `#${number} is not merged by itself: ${OTHER_COMMITS}` };
 	}
 	const readings = readingsOf(written ? null : memory, origin, change.announced);
-	const done = await automerge(current.pull, change, { ...readings, commit: current.commit }, { ...context, origin, undone });
+	const done = await automerge(current.pull, change, { ...readings, commit: current.commit }, { ...context, origin, undone, barred: context.barred.get(change.fact) });
 	if (done.isMerged) await context.github(`/git/refs/heads/${branchOf(change)}`, null, 'DELETE').catch(() => {});
 	return done;
 }
@@ -224,7 +224,7 @@ async function tellChanges({ changes, read }, context) {
 			if (done.said) said.push(done.said);
 			if (done.aside) refuse(change, done.aside);
 			if (!inputs.automerge || !done.number || done.aside) continue;
-			const merged = await mergeOrTell(done, change, { ...context, base, head });
+			const merged = await mergeOrTell(done, change, { ...context, base, head, barred: grouped.barred });
 			if (merged.said) said.push(merged.said);
 			if (merged.aside) refuse(change, merged.aside);
 		} catch (error) {

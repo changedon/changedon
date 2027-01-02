@@ -45,7 +45,7 @@ function world(t, text, { automerge = false } = {}) {
 	};
 	git('init', '-q');
 	write(RATES, text);
-	const there = { values: structuredClone(VALUES), unread: new Set(), refuse: () => null, onCommit: () => {}, checks: GREEN, state: 'clean', pulls: [], trees: [], commits: new Map(), refs: new Map(), merges: [], comments: [], writes: [] };
+	const there = { values: structuredClone(VALUES), unread: new Set(), refuse: () => null, onCommit: () => {}, onCall: () => {}, checks: GREEN, state: 'clean', pulls: [], trees: [], commits: new Map(), refs: new Map(), merges: [], comments: [], writes: [] };
 	const filesOf = (p) => there.trees[there.commits.get(there.refs.get(p.branch) ?? p.last)?.tree] ?? [];
 	const shown = (p) => ({ ...p, head: { sha: there.refs.get(p.branch) ?? p.last }, mergeable_state: there.state, changed_files: filesOf(p).length });
 	const graphql = ({ query, variables }) => {
@@ -111,6 +111,7 @@ function world(t, text, { automerge = false } = {}) {
 		const url = new URL(address);
 		const route = url.pathname.replace('/repos/o/r', '');
 		const sent = body ? JSON.parse(body) : null;
+		if (url.hostname !== 'changedon.com') there.onCall(`${method} ${route}`);
 		const refused = url.hostname === 'changedon.com' ? null : there.refuse(`${method} ${route}`, sent);
 		if (refused) return { ok: false, status: refused, json: async () => ({ message: 'refused' }) };
 		const value = url.hostname === 'changedon.com' ? { result: changedon(url) } : github(method, route, sent, url.searchParams);
@@ -408,19 +409,109 @@ test('a box used, or a commit pushed, while the branch is written is never lost'
 	}
 });
 
-test('a box unchecked while the checks are read stops the merge, and stays unchecked', async (t) => {
+test('a box unchecked at any moment of a run is never checked again, and its value never merges after', async (t) => {
+	for (const automerge of [false, true]) for (const green of [true, false]) for (let moment = 1; moment <= 60; moment += 1) {
+		const { there, run, write } = world(t, A + B + C, { automerge });
+		await run(28);
+		if (!green) there.checks = [{ name: 'gate', status: 'IN_PROGRESS', conclusion: null }];
+		if (!automerge) write(RATES, A + B + C + D);
+		let calls = 0;
+		let isUnchecked = false;
+		let mergesBefore = 0;
+		there.onCall = (route) => {
+			// GitHub has no way to write a text only if it has not changed: between the last look and the write, nothing can be seen.
+			if ((calls += 1) !== moment || route === 'PATCH /pulls/1') return;
+			isUnchecked = true;
+			uncheck(there.pulls[0], 'fr-ldds-rate');
+			mergesBefore = there.merges.length;
+		};
+		await run(29);
+		there.onCall = () => {};
+		if (calls < moment) break;
+		if (!isUnchecked) continue;
+		const where = `automerge ${automerge}, green ${green}, call ${moment}`;
+		assert.equal(valuesIn(there.pulls[0].body).find((v) => v.fact === 'fr-ldds-rate').isKept, false, where);
+		there.checks = GREEN;
+		const isMergedNow = there.merges.length > 0;
+		await run(30);
+		await run(31);
+		if (!isMergedNow && !mergesBefore) for (const m of there.merges) assert.doesNotMatch(m.commit_message, /fr-ldds-rate/, where);
+		assert.ok(!branchesOf(there).includes('changedon/fr-ldds-rate/1.7'), where);
+	}
+});
+
+test('a pull request closed while the run reads is not written, and refuses what it held only', async (t) => {
+	const { there, run, write } = world(t, A + B);
+	await run(28);
+	write(RATES, A + B + C);
+	there.onCall = (route) => { if (route === 'GET /pulls/1') there.pulls[0].state = 'closed'; };
+	await run(29);
+	there.onCall = () => {};
+	assert.equal(heldBy(there.pulls[0]).length, 2);
+	assert.equal(there.pulls.length, 1);
+	await run(30);
+	assert.deepEqual(branchesOf(there), [BRANCH, 'changedon/fr-lep-rate/2.7']);
+});
+
+test('a value about to leave, unchecked while the branch is written, is not proposed alone', async (t) => {
 	const { there, run } = world(t, A + B + C, { automerge: true });
 	await run(28);
-	let reads = 0;
-	there.refuse = (route) => {
-		if (route === 'GET /pulls/1' && (reads += 1) === 3) uncheck(there.pulls[0], 'fr-ldds-rate');
-		return null;
-	};
+	there.pulls[0].body = there.pulls[0].body.replace(/(value fr-lep-rate \S+ \S+) read \S+ to \S+/, '$1 unread');
+	there.onCommit = () => { there.onCommit = () => {}; uncheck(there.pulls[0], 'fr-lep-rate'); };
+	await run(29);
+	await run(30);
+	await run(31);
+	assert.deepEqual(branchesOf(there), [BRANCH]);
+	assert.doesNotMatch(there.merges.map((m) => m.commit_message).join(), /fr-lep-rate/);
+});
+
+test('a refusal holds when the publisher no longer gives the day', async (t) => {
+	const { there, run } = world(t, A + B + C, { automerge: true });
+	await run(28);
+	uncheck(there.pulls[0], 'fr-ldds-rate');
+	there.values['fr-ldds-rate'].since_is_minimum = true;
+	for (const n of [28, 29, 30]) assert.match(reasonsOf(await run(n, 2)), /fr-ldds-rate: it was unchecked in #1/);
+	assert.deepEqual(branchesOf(there), [BRANCH]);
+});
+
+test('a refused value whose own pull request is open never merges by itself', async (t) => {
+	const { there, run } = world(t, A + B + C, { automerge: true });
+	await run(28);
+	uncheck(there.pulls[0], 'fr-ldds-rate');
+	there.commits.set('mine', { ...there.commits.get('c0') });
+	there.refs.set('changedon/fr-ldds-rate/1.7', 'mine');
+	there.pulls.push({ number: 2, node_id: 'id9', state: 'open', merged_at: null, title: 'mine', body: '', branch: 'changedon/fr-ldds-rate/1.7', base: { ref: 'main' } });
+	for (const n of [29, 30, 31]) await run(n, 2);
+	assert.deepEqual(there.merges.map((m) => m.number), [1]);
+});
+
+test('an address that fails once costs the values it was asked for, not the run', async (t) => {
+	const { there, run } = world(t, A + B + lineOf('fr-other-day', '3.05') + lineOf('fr-other-publisher', '7.05'));
+	let isFirst = true;
+	there.refuse = (route) => (route === 'GET /pulls' && isFirst ? ((isFirst = false), 502) : null);
+	const result = await run(28);
+	assert.deepEqual([there.pulls.length, result.errors.length], [2, 1]);
+	await run(29);
+	assert.equal(there.pulls.length, 3);
+});
+
+test('a mark someone spoiled stops nothing', async (t) => {
+	const { there, run } = world(t, A + B);
+	await run(28);
+	there.pulls[0].body = there.pulls[0].body.replace('value fr-ldds-rate', 'value %E0%A4%A');
 	const result = await run(29);
-	assert.equal(reads, 3);
-	assert.equal(there.merges.length, 0);
-	assert.match(reasonsOf(result), /it changed during this run/);
-	assert.equal(valuesIn(there.pulls[0].body).filter((v) => !v.isKept).length, 1);
+	assert.deepEqual(result.errors, []);
+	assert.equal(valuesIn(there.pulls[0].body).filter((v) => v.fact === 'fr-ldds-rate').length, 1);
+});
+
+test('a day moved on a group that holds the commit of someone opens no second one', async (t) => {
+	const { there, run } = world(t, A + B);
+	await run(28);
+	there.commits.set('hand', { message: 'fix: by hand', tree: 0, date: '2026-12-28T11:00:00Z' });
+	there.refs.set(BRANCH, 'hand');
+	for (const fact of ['fr-livret-a-rate', 'fr-ldds-rate']) there.values[fact].since = '2026-12-05';
+	assert.match(reasonsOf(await run(29)), /fr-livret-a-rate: #1: it holds other commits/);
+	assert.equal(there.pulls.length, 1);
 });
 
 test('a run stopped between the text and the branch is taken up by the next one', async (t) => {

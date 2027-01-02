@@ -167,14 +167,14 @@ export const traceOf = (lines) => [...lines, 'Merged by the changedon action.'].
 const undoneBy = (undone) => (undone ? `#${undone} already merged this change and the old value is back: someone may have undone it on purpose` : null);
 
 /** Why a value does not merge by itself today, whatever its pull request is, or null. */
-export const valueRefusal = (change, readings, { inputs, origin, today, undone }) => undoneBy(undone) ?? gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(readings, inputs.automergeDays);
+export const valueRefusal = (change, readings, { inputs, origin, today, undone, barred }) => barred ?? undoneBy(undone) ?? gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(readings, inputs.automergeDays);
 
 /** Whether a value waits for someone to read it: another day changes nothing to it. */
 export const isToRead = (change, { inputs, origin, undone }) => Boolean(undoneBy(undone) ?? gapRefusal({ ...change, announced: false }, inputs.maxGap) ?? (!origin.reason && !origin.isPublisher));
 
-/** Merges a pull request whose last commit is the one the action wrote, or returns what stands in the way. */
+/** Merges a pull request whose last commit is the one the action wrote, or returns what stands in the way; `isStill` looks a last time, right before. */
 export async function mergePull(pull, commit, trace, context) {
-	const { github, inputs, base, now } = context;
+	const { github, base, now, isStill = async () => true } = context;
 	if (pull.base.ref !== base) return `it targets ${pull.base.ref}, not ${base}`;
 	const state = await stateOf(pull.number, context);
 	const [{ commit: last }] = state.commits.nodes;
@@ -188,10 +188,12 @@ export async function mergePull(pull, commit, trace, context) {
 	if (refused) return refused;
 	const method = state.repository.squashMergeAllowed ? 'squash' : state.repository.mergeCommitAllowed ? 'merge' : 'rebase';
 	const written = method === 'rebase' ? {} : { commit_title: `${pull.title} (#${pull.number})`, commit_message: trace };
+	if (!(await isStill())) return CHANGED;
 	await github(`/pulls/${pull.number}/merge`, { sha: commit, merge_method: method, ...written }, 'PUT');
 	return null;
 }
 
+export const CHANGED = 'it changed during this run: the next one looks again';
 export const JUST_WRITTEN = 'it was written, or left its draft, less than an hour ago, and a check may not have started; the next run looks again';
 export const OTHER_COMMITS = 'it holds something else than what the action writes today';
 

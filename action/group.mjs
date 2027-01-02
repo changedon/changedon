@@ -2,7 +2,7 @@
 // Its text is its memory: a line per value, with the days it was read, and the commit the action wrote.
 import { createHash } from 'node:crypto';
 import { signed } from './attribution.mjs';
-import { gapLine, isToRead, JUST_WRITTEN, mergePull, readingsOf, traceLines, traceOf, valueRefusal } from './automerge.mjs';
+import { CHANGED, gapLine, isToRead, JUST_WRITTEN, mergePull, readingsOf, traceLines, traceOf, valueRefusal } from './automerge.mjs';
 import { isUnreached } from './confirm.mjs';
 import { close, commitOf, headQuery, holdsToday, isConflicting, isSameChange, isSameTime, isWaiting, markReady, noDraft, open, waits } from './pulls.mjs';
 import { proofOf, reportOf } from './steps.mjs';
@@ -17,23 +17,32 @@ const ROWS_MAX = 100;
 const DAY = '\\d{4}-\\d{2}-\\d{2}';
 const LINE = new RegExp(`^\\s*[-*] \\[([ xX])\\] .*<!-- value (\\S+) (\\S+) (${DAY}) (?:unread|read (${DAY}) to (${DAY})) -->\\s*$`);
 const BLOCK = /<!-- group start -->[\s\S]*?<!-- group (\w+), commit (\w+)(?:, after (\w+))? -->/;
-const STATE = /<!-- state -->.*/;
+const STATE = /<!-- state -->\r?\n.*/;
 const TITLE = /^\d+ values? of .+, (?:in force from|since) \d{4}-\d{2}-\d{2}$/;
 
 /** The branch names the publisher and the day, never the values: one that is read later finds it. */
 export const groupOf = ({ publisher, from }) => `${homeOf(`group/${publisher}`)}${from}`;
-/** A list, or a value without a day of effect, is never grouped. */
-const isGroupable = ({ version, from, fact }) => Boolean(from) && !version && Boolean(readReference(fact)?.code);
+const isValue = ({ version, fact }) => !version && Boolean(readReference(fact)?.code);
+
+/** What a mark holds; one someone spoiled is taken as it is. */
+function decoded(text) {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return text;
+	}
+}
 
 /** The values a text holds, one per box. */
 export function valuesIn(body) {
 	return (body ?? '').split(/\r?\n/).flatMap((text) => {
 		const [, box, fact, value, from, first = null, last = null] = LINE.exec(text) ?? [];
-		return box ? [{ fact: decodeURIComponent(fact), value: decodeURIComponent(value), from, first, last, isKept: box !== ' ', text }] : [];
+		return box ? [{ fact: decoded(fact), value: decoded(value), from, first, last, isKept: box !== ' ', text }] : [];
 	});
 }
 
-const isOf = (line, change) => line.fact === change.fact && line.value === String(change.new) && isSameTime(line.from, change.from);
+/** Whether a box tells this change; a day the publisher no longer gives changes nothing to it. */
+const isOf = (line, change) => line.fact === change.fact && line.value === String(change.new) && (!change.from || isSameTime(line.from, change.from));
 const plain = (text) => String(text).replace(/[\s[\]<>`|*_@]+/g, ' ').trim();
 
 function lineOf({ change, first, last }) {
@@ -69,7 +78,8 @@ function blockOf({ members, refused, state, commit, after }, key) {
 		'Uncheck a value to keep yours: the next run takes it out, and does not propose it again. Closing this pull request does so for every value it holds.',
 		'',
 		...(isAnnounced(members) ? [waits(key.from), ''] : []),
-		`<!-- state -->${state}`,
+		'<!-- state -->',
+		state,
 		'',
 		'<details><summary>To check each value</summary>',
 		'',
@@ -154,7 +164,6 @@ async function frozenBy(pull, held, kept, { base, reader, doubt }) {
 
 const boxesOf = (body) => JSON.stringify(valuesIn(body).map(({ fact, value, isKept }) => [fact, value, isKept]));
 
-const CHANGED = 'it changed during this run: the next one looks again';
 /** Whether nobody pushed, closed or used a box since the pull request was read; what was written around the list is taken up. */
 async function isUntouched(pull, github) {
 	const now = await github(`/pulls/${pull.number}`);
@@ -171,6 +180,8 @@ async function writeText(pull, body, title, github) {
 	Object.assign(pull, { body, ...(isOurs ? { title } : {}) });
 }
 
+const isLast = async (branch, sha, github) => (await github(`/git/ref/heads/${branch}`)).object.sha === sha;
+
 /** Writes the branch again, on the last commit of the default branch; the text first, which names both commits if the run stops between the two. */
 async function writeAgain(pull, branch, members, refused, key, context) {
 	const { github } = context;
@@ -179,6 +190,7 @@ async function writeAgain(pull, branch, members, refused, key, context) {
 	if (!(await isUntouched(pull, github))) return false;
 	const block = blockOf({ members, refused, state: stateOf(members, context), commit: commit.sha, after: pull.head.sha }, key);
 	await writeText(pull, pull.body.replace(BLOCK, () => block), titleOf(members, key), github);
+	if (!(await isLast(branch, pull.head.sha, github))) return false;
 	await github(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true }, 'PATCH');
 	return true;
 }
@@ -195,7 +207,7 @@ const namesOf = (members) => members.map(({ change }) => change.fact).join(', ')
 async function mergeGroup(pull, members, context) {
 	if (members.some((m) => m.refusal)) return members.find((m) => m.refusal).refusal;
 	const trace = traceOf(members.flatMap((m) => [`${m.change.fact}:`, ...traceLines(m.change, m), '']));
-	return (await isUntouched(pull, context.github)) ? mergePull(pull, pull.head.sha, trace, context) : CHANGED;
+	return mergePull(pull, pull.head.sha, trace, { ...context, isStill: () => isUntouched(pull, context.github) });
 }
 
 /** The values to hold from now on: when some are ready to merge, the ones that wait leave, and the ones that arrive do not join. */
@@ -212,61 +224,85 @@ async function membersOf(kept, arrivals, context) {
 	return { members: [...fit, ...joined], joined };
 }
 
-/** Keeps an open group in line with the marks, the boxes and the publisher, then merges it when it can. */
-async function followGroup(branch, { number }, arriving, out, context) {
+/** Closes a group that holds nothing more to write, unless someone touched it. */
+async function closeEmpty(pull, branch, refused, out, { github }) {
+	if (!(await isUntouched(pull, github))) return;
+	// A box still checked in a closed pull request is a refusal: the values that left are taken out of the text first.
+	await writeText(pull, pull.body.split(/\r?\n/).filter((text) => !LINE.test(text) || refused.some((line) => line.text === text)).join('\n'), pull.title, github);
+	await close(pull, 'Closed: no value is left to write here.', github);
+	if (await isLast(branch, pull.head.sha, github)) await github(`/git/refs/heads/${branch}`, null, 'DELETE');
+	out.said.push(`closed: #${pull.number} ${pull.title}`);
+}
+
+/** Merges a group that is ready, and writes in its text what was done or what stands in the way. */
+async function mergeOrTell(pull, branch, members, refused, out, context) {
 	const { github, refuse, inputs } = context;
+	const reason = inputs.automerge ? await mergeGroup(pull, members, context) : null;
+	const isMerged = inputs.automerge && !reason;
+	if (isMerged) {
+		pull.state = 'closed';
+		out.said.push(`merged: #${pull.number} ${namesOf(members)}`);
+	} else if (reason) for (const m of members) refuse(m.change, `#${pull.number} is not merged by itself: ${m.refusal ?? reason}`);
+	// Someone may have used a box while the checks were read: it is never written over.
+	if (reason !== CHANGED && (await isUntouched(pull, github))) {
+		const state = isMerged ? mergedState(members) : inputs.automerge && !members.some((m) => m.refusal) ? notMerged(reason) : stateOf(members, context);
+		const block = blockOf({ members, refused, state, commit: pull.head.sha, after: memoryOf(pull.body).after }, members[0].change);
+		await writeText(pull, pull.body.replace(BLOCK, () => block), titleOf(members, members[0].change), github);
+	}
+	if (isMerged) await github(`/git/refs/heads/${branch}`, null, 'DELETE').catch(() => {});
+}
+
+/** Leaves an open pull request as it is, and says why: its values are not proposed elsewhere, even when their day moved. */
+async function leave(pull, held, { reason, isLasting }, free, out, { github, refuse, inputs }) {
+	for (const change of free.filter((one) => held.some((line) => isOf(line, one)))) {
+		out.done.add(change.fact);
+		refuse(change, `#${pull.number}: ${reason}`);
+	}
+	if (isLasting && (await isUntouched(pull, github))) await writeText(pull, (pull.body ?? '').replace(STATE, () => `<!-- state -->\n${inputs.automerge ? 'Not merged by itself' : 'Not written again'}: ${reason}.`), pull.title, github);
+}
+
+/** Keeps an open group in line with the marks, the boxes and the publisher, then merges it when it can. */
+async function followGroup(branch, { number }, free, out, context) {
+	const { github, refuse } = context;
 	const pull = await github(`/pulls/${number}`);
 	const lines = valuesIn(pull.body);
+	const arriving = [];
+	for (const change of free.filter((one) => groupOf(one) === branch)) {
+		// The boxes were read from a list a moment ago: what this text says now comes first.
+		const isRefused = lines.some((line) => isOf(line, change) && !line.isKept) && !lines.some((line) => isOf(line, change) && line.isKept);
+		if (pull.state === 'open' && !isRefused) arriving.push(change);
+		else {
+			out.done.add(change.fact);
+			refuse(change, isRefused ? uncheckedIn(number) : `#${number}: ${CHANGED}`);
+		}
+	}
+	if (pull.state !== 'open') return;
 	const held = lines.filter((line) => line.isKept);
 	const kept = held.flatMap((line) => arriving.filter((change) => isOf(line, change)).slice(0, 1).map((change) => ({ line, change })));
 	const arrivals = arriving.filter((change) => !kept.some((k) => k.change === change));
 	const frozen = await frozenBy(pull, held, kept, context);
-	if (frozen) {
-		for (const { change } of kept) {
-			out.done.add(change.fact);
-			refuse(change, `#${number}: ${frozen.reason}`);
-		}
-		if (frozen.isLasting && (await isUntouched(pull, github))) await writeText(pull, (pull.body ?? '').replace(STATE, () => `<!-- state -->${inputs.automerge ? 'Not merged by itself' : 'Not written again'}: ${frozen.reason}.`), pull.title, github);
-		return;
-	}
+	if (frozen) return void (await leave(pull, held, frozen, free, out, context));
 	const { members, joined } = await membersOf(kept, arrivals, context);
 	const gone = held.filter((line) => !members.some(({ change }) => isOf(line, change)));
 	for (const { change } of members) out.done.add(change.fact);
 	const refused = lines.filter((line) => !line.isKept && !members.some(({ change }) => isOf(line, change)));
-	if (!members.length) {
-		// A box still checked in a closed pull request is a refusal: the values that left are taken out of the text first.
-		await writeText(pull, pull.body.split(/\r?\n/).filter((text) => !LINE.test(text) || refused.some((line) => line.text === text)).join('\n'), pull.title, github);
-		await close(pull, 'Closed: no value is left to write here.', github);
-		await github(`/git/refs/heads/${branch}`, null, 'DELETE');
-		out.said.push(`closed: #${number} ${pull.title}`);
-		return;
-	}
+	if (!members.length) return void (await closeEmpty(pull, branch, refused, out, context));
 	const key = members[0].change;
 	if (isWaiting(pull) && !isAnnounced(members)) {
 		await markReady(pull, github);
 		out.said.push(`ready: #${number} ${titleOf(members, key)}`);
 	}
-	if (await isToWrite(pull, members, context)) {
-		const isWritten = await writeAgain(pull, branch, members, refused, key, context);
+	if (!(await isToWrite(pull, members, context))) return void (await mergeOrTell(pull, branch, members, refused, out, context));
+	if (await writeAgain(pull, branch, members, refused, key, context)) {
 		const moves = [joined.length && `in: ${namesOf(joined)}`, gone.length && `out: ${gone.map((line) => line.fact).join(', ')}`, refused.length && `unchecked: ${refused.map((line) => line.fact).join(', ')}`].filter(Boolean).join('; ');
-		if (isWritten) out.said.push(`written again: #${number} ${pull.title}${moves && ` (${moves})`}`);
-		else for (const { change } of members) refuse(change, `#${number}: ${CHANGED}`);
+		out.said.push(`written again: #${number} ${pull.title}${moves && ` (${moves})`}`);
 		return;
 	}
-	if (!(await isUntouched(pull, github))) return;
-	const reason = inputs.automerge ? await mergeGroup(pull, members, context) : null;
-	if (reason === CHANGED) {
-		for (const { change } of members) refuse(change, `#${number}: ${CHANGED}`);
-		return;
+	// A value that was to leave may be the one someone just refused: nothing is proposed of this group today.
+	for (const change of arriving) {
+		out.done.add(change.fact);
+		refuse(change, `#${number}: ${CHANGED}`);
 	}
-	const isMerged = inputs.automerge && !reason;
-	const state = isMerged ? mergedState(members) : inputs.automerge && !members.some((m) => m.refusal) ? notMerged(reason) : stateOf(members, context);
-	const block = blockOf({ members, refused, state, commit: pull.head.sha, after: memoryOf(pull.body).after }, key);
-	await writeText(pull, pull.body.replace(BLOCK, () => block), titleOf(members, key), github);
-	if (isMerged) {
-		await github(`/git/refs/heads/${branch}`, null, 'DELETE').catch(() => {});
-		out.said.push(`merged: #${number} ${namesOf(members)}`);
-	} else if (reason) for (const m of members) refuse(m.change, `#${number} is not merged by itself: ${m.refusal ?? reason}`);
 }
 
 /** The pull requests the action labelled; a token that cannot list them leaves the ones of the branches known. */
@@ -284,12 +320,14 @@ async function labelled(github) {
 	}
 }
 
+const uncheckedIn = (number) => `it was unchecked in #${number}: the same change is not proposed again`;
+
 /** What the groups before say of a change: `refused`, by a box or a pull request closed, or `undone`, the one that merged it. */
 function pastOf(change, pulls) {
 	const told = pulls.flatMap((pull) => valuesIn(pull.body).filter((line) => isOf(line, change)).map((line) => ({ pull, line })));
 	if (told.some(({ pull, line }) => pull.state === 'open' && line.isKept)) return {};
 	const unchecked = told.find(({ line }) => !line.isKept);
-	if (unchecked) return { refused: `it was unchecked in #${unchecked.pull.number}: the same change is not proposed again` };
+	if (unchecked) return { refused: uncheckedIn(unchecked.pull.number) };
 	const closed = told.find(({ pull }) => pull.state !== 'open' && !pull.merged_at);
 	if (closed) return { refused: `#${closed.pull.number} was closed: the same change is not proposed again` };
 	return { undone: told.find(({ pull }) => pull.merged_at)?.pull.number };
@@ -301,39 +339,54 @@ async function sortChange(change, past, out, { github, owner, refuse }) {
 	const { refused, undone } = pastOf(change, past);
 	const merged = undone ?? own.find((pull) => pull.merged_at && isSameChange(pull, change))?.number;
 	if (merged) out.undone.set(change.fact, merged);
-	if (own.some((pull) => pull.state === 'open')) return false;
+	if (own.some((pull) => pull.state === 'open')) {
+		if (refused) out.barred.set(change.fact, refused);
+		return false;
+	}
 	if (refused) {
 		out.done.add(change.fact);
 		refuse(change, refused);
 		return false;
 	}
-	return !own.some((pull) => !pull.merged_at && isSameChange(pull, change));
+	return Boolean(change.from) && !own.some((pull) => !pull.merged_at && isSameChange(pull, change));
 }
 
-/** Brings the pull requests of several values in line; `done` are the references nothing more is to be done for, `undone` the merges someone reversed. */
+/** Brings the pull requests of several values in line; `done` are the references nothing more is to be done for, `undone` the merges someone reversed, `barred` the ones refused that no run merges. */
 export async function tellGroups(changes, context) {
 	const { github, branches, owner, inputs, explained, isUnasked } = context;
-	const out = { done: new Set(), undone: new Map(), said: [], errors: [], withheld: 0 };
-	const values = changes.filter(isGroupable);
-	const homes = [...new Set([...branches.filter((branch) => branch.startsWith(HOME)), ...values.map(groupOf)])];
-	if (!homes.length) return out;
-	const byHome = new Map();
-	for (const branch of homes) byHome.set(branch, await github(`/pulls?state=all&${headQuery(owner, branch)}`));
-	const known = [...byHome.values()].flat();
-	const past = [...known, ...(values.length ? await labelled(github) : []).filter((pull) => !known.some((k) => k.number === pull.number))].sort((a, b) => b.number - a.number);
-	const free = [];
-	for (const change of values) if (await sortChange(change, past, out, context)) free.push(change);
-	for (const [branch, pulls] of byHome) {
-		const arriving = free.filter((change) => groupOf(change) === branch);
-		const current = pulls.find((pull) => pull.state === 'open');
+	const out = { done: new Set(), undone: new Map(), barred: new Map(), said: [], errors: [], withheld: 0 };
+	const values = changes.filter(isValue);
+	/** One address that fails costs the values it was asked for, for this run. */
+	const orSkip = async (name, of, act) => {
 		try {
-			if (current) await followGroup(branch, current, arriving, out, { ...context, undone: out.undone });
-			else if (arriving.length > 1) await openGroup(branch, arriving, out, { ...context, undone: out.undone });
+			return await act();
 		} catch (error) {
-			for (const change of arriving) out.done.add(change.fact);
-			if (isUnasked(error, inputs)) out.withheld += arriving.length;
-			else out.errors.push(`${branch.slice(PREFIX.length)}: ${explained(error)}`);
+			for (const change of of) out.done.add(change.fact);
+			if (isUnasked(error, inputs)) out.withheld += of.length;
+			else out.errors.push(`${name}: ${explained(error)}`);
+			return null;
 		}
+	};
+	const isLeft = (change) => !out.done.has(change.fact);
+	// The ones already open come first: what they hold is not opened again under another day.
+	const homes = [...new Set([...branches.filter((branch) => branch.startsWith(HOME)), ...values.filter(({ from }) => from).map(groupOf)])];
+	const byHome = new Map();
+	for (const branch of homes) {
+		const pulls = await orSkip(branch.slice(PREFIX.length), values.filter((change) => change.from && groupOf(change) === branch), () => github(`/pulls?state=all&${headQuery(owner, branch)}`));
+		if (pulls) byHome.set(branch, pulls);
+	}
+	const known = [...byHome.values()].flat();
+	const others = values.some(isLeft) ? await orSkip('pull requests', values.filter(isLeft), () => labelled(github)) : [];
+	const past = [...known, ...(others ?? []).filter((pull) => !known.some((k) => k.number === pull.number))].sort((a, b) => b.number - a.number);
+	const free = [];
+	for (const change of values.filter(isLeft)) if (await orSkip(change.fact, [change], () => sortChange(change, past, out, context))) free.push(change);
+	for (const [branch, pulls] of byHome) {
+		const left = free.filter(isLeft);
+		const arriving = left.filter((change) => groupOf(change) === branch);
+		const current = pulls.find((pull) => pull.state === 'open');
+		const told = { ...context, undone: out.undone };
+		if (current) await orSkip(branch.slice(PREFIX.length), arriving, () => followGroup(branch, current, left, out, told));
+		else if (arriving.length > 1) await orSkip(branch.slice(PREFIX.length), arriving, () => openGroup(branch, arriving, out, told));
 	}
 	return out;
 }
