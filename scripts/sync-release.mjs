@@ -1,5 +1,5 @@
 // Brings this repository to the published release: server.json from the official MCP registry,
-// client/ from the npm package that entry names, except the files of client/src/check changed here since the last release,
+// client/ from the npm package that entry names, with the changes made here to client/src/check since the last release,
 // the version of the Cursor plugin manifest from that entry, and the tool table and the limit written in FACT_FILES from client/README.md.
 // Usage: node scripts/sync-release.mjs          writes the files, prints the npm version
 //        node scripts/sync-release.mjs --check  reads the files only, exits 1 when two of them disagree
@@ -69,22 +69,50 @@ function filesOf(folder) {
 	return new Map(files.map((f) => [f, fs.readFileSync(path.join(folder, f), 'utf8')]));
 }
 
+/** The text that carries both changes made to `base`, or null when they touch the same lines. */
+function mergedText(here, base, next) {
+	const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-'));
+	try {
+		for (const [name, text] of Object.entries({ here, base, next })) fs.writeFileSync(path.join(folder, name), text);
+		return execFileSync('git', ['merge-file', '-p', 'here', 'base', 'next'], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+	} catch (error) {
+		if (error.status > 0 && error.status < 128) return null;
+		throw error;
+	} finally {
+		fs.rmSync(folder, { recursive: true, force: true });
+	}
+}
+
+/** What client/src/check holds for one file after a release: the text (undefined for no file), or `conflict`. */
+function resolved(here, before, next) {
+	if (here === before || here === next) return { text: next };
+	if (before === next) return { text: here };
+	const text = [here, before, next].includes(undefined) ? null : mergedText(here, before, next);
+	return text === null ? { conflict: true } : { text };
+}
+
 /**
  * Puts the published package in client/. A file of client/src/check that differs from the release client/ came from was
- * changed here by a pull request: it stays as it is. Returns the ones that npm does not have yet.
+ * changed here by a pull request: it stays as it is while npm leaves that file alone, and takes the change of npm with
+ * its own when npm moves it too. Throws, before writing, when both changed the same lines. Returns the files that npm
+ * does not have yet.
  */
 export function replaceClient(root, { published, previous }) {
 	const client = path.join(root, 'client');
 	const check = path.join(client, 'src/check');
 	const [here, before, next] = [check, path.join(previous, 'src/check'), path.join(published, 'src/check')].map(filesOf);
+	const files = [...new Set([...here.keys(), ...before.keys(), ...next.keys()])].sort();
+	const kept = files.map((file) => ({ file, npm: next.get(file), ...resolved(here.get(file), before.get(file), next.get(file)) }));
+	const conflicts = kept.filter((k) => k.conflict).map((k) => k.file);
+	if (conflicts.length) throw new Error(`client/src/check: changed here and on npm at the same lines, to settle by hand: ${conflicts.join(', ')}`);
 	fs.rmSync(client, { recursive: true, force: true });
 	fs.cpSync(published, client, { recursive: true });
-	const ahead = [...new Set([...here.keys(), ...before.keys()])].filter((f) => here.get(f) !== before.get(f) && here.get(f) !== next.get(f)).sort();
-	for (const file of ahead) {
-		if (here.has(file)) fs.writeFileSync(path.join(check, file), here.get(file));
-		else fs.rmSync(path.join(check, file), { force: true });
+	const ahead = kept.filter((k) => k.text !== k.npm);
+	for (const { file, text } of ahead) {
+		if (text === undefined) fs.rmSync(path.join(check, file), { force: true });
+		else fs.writeFileSync(path.join(check, file), text);
 	}
-	return ahead;
+	return ahead.map((k) => k.file);
 }
 
 async function get(url) {

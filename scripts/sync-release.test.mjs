@@ -91,3 +91,24 @@ test('a check not changed here follows npm, with the files npm adds and takes aw
 test('a file taken away here does not come back, one that npm has published too is no longer ahead', () => {
 	assert.deepEqual(released({ here: { 'a.mjs': '2' }, previous: { 'a.mjs': '1', 'old.mjs': '1' }, published: { 'a.mjs': '2', 'old.mjs': '1' } }), { ahead: ['old.mjs'], version: 'new', check: { 'a.mjs': '2' } });
 });
+
+const LINES = 'one\ntwo\nthree\nfour\nfive\nsix\nseven\n';
+
+test('a file changed here takes the change npm makes to it, release after release, and keeps its own', () => {
+	const mine = LINES.replace('one', 'ONE');
+	const first = released({ here: { 'a.mjs': mine }, previous: { 'a.mjs': LINES }, published: { 'a.mjs': LINES.replace('seven', 'SEVEN') } });
+	assert.deepEqual(first, { ahead: ['a.mjs'], version: 'new', check: { 'a.mjs': mine.replace('seven', 'SEVEN') } });
+	const second = released({ here: first.check, previous: { 'a.mjs': LINES.replace('seven', 'SEVEN') }, published: { 'a.mjs': LINES.replace('seven', 'SEVEN').replace('four', 'FOUR') } });
+	assert.deepEqual(second.check, { 'a.mjs': 'ONE\ntwo\nthree\nFOUR\nfive\nsix\nSEVEN\n' });
+	const third = released({ here: second.check, previous: { 'a.mjs': 'one\ntwo\nthree\nFOUR\nfive\nsix\nSEVEN\n' }, published: second.check });
+	assert.deepEqual(third.ahead, []);
+});
+
+test('the same lines changed here and on npm stop the release and leave client/ as it was', () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'client-'));
+	packaged(root, 'client', 'old', { 'a.mjs': LINES.replace('four', 'mine'), 'gone.mjs': LINES.replace('one', 'mine') });
+	const sides = { previous: packaged(root, 'previous', 'old', { 'a.mjs': LINES, 'gone.mjs': LINES }), published: packaged(root, 'published', 'new', { 'a.mjs': LINES.replace('four', 'theirs') }) };
+	assert.throws(() => replaceClient(root, sides), /to settle by hand: a\.mjs, gone\.mjs$/);
+	assert.equal(fs.readFileSync(path.join(root, 'client/package.json'), 'utf8'), 'old');
+	assert.equal(fs.readFileSync(path.join(root, 'client/src/check/a.mjs'), 'utf8'), LINES.replace('four', 'mine'));
+});
