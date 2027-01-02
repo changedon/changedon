@@ -71,6 +71,7 @@ function world(root, { values = VALUES, days = DAYS, pulls = [], refuse = () => 
 			const branch = url.searchParams.get('head').replace('o:', '');
 			return answer(pulls.filter((p) => p.branch === branch && ['all', p.state].includes(url.searchParams.get('state'))));
 		}
+		if (route === 'GET /issues') return answer(pulls.filter((p) => p.labels?.includes('changedon')).map((p) => ({ ...p, pull_request: { merged_at: p.merged_at } })));
 		if (route.startsWith('GET /git/ref/heads/changedon/')) return answer({ object: { sha: branches.get(route.slice('GET /git/ref/heads/'.length)) } });
 		if (route.startsWith('GET /git/commits/')) return answer(commits.get(route.split('/').at(-1)) ?? { message: 'chore: set a to b' });
 		if (route.startsWith('PATCH /git/refs/heads/')) return answer(branches.set(route.slice('PATCH /git/refs/heads/'.length), sent.sha) && {});

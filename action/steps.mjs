@@ -27,3 +27,6 @@ export function proofOf({ fact, new: value, from, announced, version }) {
 	const isValue = !version && !/[:/]/.test(fact) && [fact, value, ...(announced ? [from] : [])].every((part) => PLAIN.test(part));
 	return ['', isValue ? `To check it: ${command(`check_reference_value reference=${fact} value=${value}${announced ? ` date=${from}` : ''}`)} answers \`"matches": true\`.` : `To check it: on this branch, ${CHECK} no longer lists ${code(fact)}.`];
 }
+
+/** A new issue at ChangedOn that names the public reference and the value told, never the repository. */
+export const reportOf = (change) => `https://github.com/changedon/changedon/issues/new?title=${encodeURIComponent(`Wrong value: ${change.fact}, ${change.new}`)}`;
