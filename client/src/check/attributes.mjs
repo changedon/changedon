@@ -4,16 +4,16 @@ import { extensionOf, withoutSamples } from './marks.mjs';
 
 // The other attributes may hold a ">", in quotes or in the arrow of a function; none holds a "<", which keeps the reading linear.
 const OTHERS = /(?:=>|[^<>"']|"[^"<]*"|'[^'<]*')*/.source;
-const ATTRIBUTE = new RegExp(`<([a-z][\\w-]*)\\b${OTHERS}?\\sdata-changedon\\s*=\\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\\s"'<>=\`{}]+?)(?=\\s|/?>))${OTHERS}>`, 'gi');
+const ATTRIBUTE = new RegExp(`<([a-z][\\w-]*)(?![\\w-])${OTHERS}?\\sdata-changedon\\s*=\\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\\s"'<>=\`{}]+?)(?=\\s|/?>))${OTHERS}>`, 'gi');
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 /** What a browser does not show as text: a mark found there marks nothing. */
 const UNSEEN = /<!--[\s\S]*?-->|<(script|style|template)\b[\s\S]*?<\/\1\s*>/gi;
 /** In a Vue file, the whole page is in a <template>. */
 const UNSEEN_IN_VUE = /<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/gi;
 
-/** A digit right against the marked element: "<b>3</b>,75". */
+/** The rest of a number against the marked element: "<b>3</b>,75", or its decimals in an element of their own. */
 const CUT_BEFORE = /\d[.,]?$/;
-const CUT_AFTER = /^<\/[^<>]*>[.,]?\d/;
+const CUT_AFTER = /^<\/[^<>]*>(?:\d|(?:<[^<>]*>|\s)*(?:[.,]|&#44;|&comma;)\d)/;
 
 const lineAt = (text, offset) => text.slice(0, offset).split('\n').length;
 
