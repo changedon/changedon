@@ -154,40 +154,50 @@ async function requiredOn(base, github) {
 	return [...new Set([...(protection?.required_status_checks?.contexts ?? []), ...ruled])];
 }
 
-/** The trace a merge leaves in the history: the old, the new, the readings and the proof. */
-export function traceOf(change, { first, last }) {
+/** What a merge tells of one value: the old, the new, the readings and the proof. */
+export function traceLines(change, { first, last }) {
 	const lines = change.places.map((p) => `${p.path}:${p.line}: ${p.old} to ${p.new}`);
-	return [...lines, '', `${change.name}${change.from ? `, since ${change.from}` : ''}`, `Read at ${change.publisher} on ${first} and ${last}: ${change.page}`, ...(change.proof ? [`Proof: ${change.proof}`] : []), `Gap: ${percent(gapOf(change))}`, 'Merged by the changedon action.'].join('\n');
+	return [...lines, '', `${change.name}${change.from ? `, since ${change.from}` : ''}`, `Read at ${change.publisher} on ${first} and ${last}: ${change.page}`, ...(change.proof ? [`Proof: ${change.proof}`] : []), gapLine(change)];
 }
 
-/** Merges when nothing stands in the way; else says what does. */
-async function mergeUnless(pull, change, memory, context) {
-	const { github, inputs, origin, base, now, today, undone } = context;
-	if (undone) return `#${undone} already merged this change and the old value is back: someone may have undone it on purpose`;
-	const refusal = gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(memory, inputs.automergeDays);
-	if (refusal) return refusal;
+export const gapLine = (change) => `Gap: ${percent(gapOf(change))}`;
+/** The trace a merge leaves in the history. */
+export const traceOf = (lines) => [...lines, 'Merged by the changedon action.'].join('\n');
+
+const undoneBy = (undone) => (undone ? `#${undone} already merged this change and the old value is back: someone may have undone it on purpose` : null);
+
+/** Why a value does not merge by itself today, whatever its pull request is, or null. */
+export const valueRefusal = (change, readings, { inputs, origin, today, undone }) => undoneBy(undone) ?? gapRefusal(change, inputs.maxGap) ?? sourceRefusal(origin, today) ?? waitOf(readings, inputs.automergeDays);
+
+/** Whether a value waits for someone to read it: another day changes nothing to it. */
+export const isToRead = (change, { inputs, origin, undone }) => Boolean(undoneBy(undone) ?? gapRefusal({ ...change, announced: false }, inputs.maxGap) ?? (!origin.reason && !origin.isPublisher));
+
+/** Merges a pull request whose last commit is the one the action wrote, or returns what stands in the way. */
+export async function mergePull(pull, commit, trace, context) {
+	const { github, inputs, base, now } = context;
 	if (pull.base.ref !== base) return `it targets ${pull.base.ref}, not ${base}`;
 	const state = await stateOf(pull.number, context);
-	const [{ commit }] = state.commits.nodes;
-	if (state.headRefOid !== memory.commit || commit.oid !== memory.commit || state.commits.totalCount !== 1) return OTHER_COMMITS;
-	const since = Math.max(...[commit.committedDate, ...state.timelineItems.nodes.map((ready) => ready.createdAt)].map((time) => Date.parse(time)));
-	if (now - since < AGE_MIN_MS) return 'it was written, or left its draft, less than an hour ago, and a check may not have started; the next run looks again';
+	const [{ commit: last }] = state.commits.nodes;
+	if (state.headRefOid !== commit || last.oid !== commit || state.commits.totalCount !== 1) return OTHER_COMMITS;
+	const since = Math.max(...[last.committedDate, ...state.timelineItems.nodes.map((ready) => ready.createdAt)].map((time) => Date.parse(time)));
+	if (now - since < AGE_MIN_MS) return JUST_WRITTEN;
 	if (state.isDraft) return 'it is a draft';
-	const { checkSuites: suites } = commit;
+	const { checkSuites: suites } = last;
 	if ([suites, ...suites.nodes.map((suite) => suite.checkRuns)].some(({ totalCount }) => totalCount > PAGE)) return 'it has more checks than are read';
-	const refused = checksRefusal({ checks: checksOf(suites.nodes, commit.status?.contexts), required: await requiredOn(base, github), state: state.mergeStateStatus, review: state.reviewDecision });
+	const refused = checksRefusal({ checks: checksOf(suites.nodes, last.status?.contexts), required: await requiredOn(base, github), state: state.mergeStateStatus, review: state.reviewDecision });
 	if (refused) return refused;
 	const method = state.repository.squashMergeAllowed ? 'squash' : state.repository.mergeCommitAllowed ? 'merge' : 'rebase';
-	const written = method === 'rebase' ? {} : { commit_title: `${pull.title} (#${pull.number})`, commit_message: traceOf(change, memory) };
-	await github(`/pulls/${pull.number}/merge`, { sha: memory.commit, merge_method: method, ...written }, 'PUT');
+	const written = method === 'rebase' ? {} : { commit_title: `${pull.title} (#${pull.number})`, commit_message: trace };
+	await github(`/pulls/${pull.number}/merge`, { sha: commit, merge_method: method, ...written }, 'PUT');
 	return null;
 }
 
+export const JUST_WRITTEN = 'it was written, or left its draft, less than an hour ago, and a check may not have started; the next run looks again';
 export const OTHER_COMMITS = 'it holds something else than what the action writes today';
 
 /** Merges an open pull request, or writes in it what stands in the way. */
 export async function automerge(pull, change, memory, context) {
-	const reason = await mergeUnless(pull, change, memory, context);
+	const reason = valueRefusal(change, memory, context) ?? (await mergePull(pull, memory.commit, traceOf(traceLines(change, memory)), context));
 	const said = reason ? `Not merged by itself: ${reason}.` : `Merged by itself, ${change.places.slice(0, PLACES_MAX).map((p) => `${code(`${p.path}:${p.line}`)} ${code(p.old)} to ${code(p.new)}`).join(', ')}: read at the publisher on ${memory.first} and ${memory.last}, gap ${percent(gapOf(change))}, checks green.`;
 	const body = withSection(pull.body, said, memory);
 	if (body !== pull.body) await context.github(`/pulls/${pull.number}`, { body }, 'PATCH');

@@ -21,6 +21,7 @@ The versions of the [GitHub action](docs/action.md), newest first. The npm and P
 ### Changed
 
 - A marked value that changed opens its pull request without `pull-request: true` when the job has `contents: write` and `pull-requests: write`. Without them, the job summary shows the correction, as before. `pull-request: false` opens none. `automerge` stays off by default.
+- Two values or more that one publisher changes on the same day come in one pull request, with a box per value: unchecked, a value is taken out and not proposed again. A value alone keeps its own pull request, and so does one already open.
 - A value is asked for again right before it is written, and written only when it is confirmed by two official sources or was read twice at one.
 - A pull request that conflicts, or lacks a mark added since, is written again, unless someone added a commit to it.
 - The issue of an end is closed once the files no longer hold the name.

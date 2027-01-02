@@ -53,6 +53,7 @@ Template repository, with a pull request and a draft it opened: [marked-value-up
 
 Not in the published version yet.
 
+- Two values or more that one publisher changes on the same day come in one pull request, `changedon/group/<publisher>/<day>`, with a box per value. Uncheck a box to keep your value: the next run takes it out and does not propose it again. Closing the pull request does so for every value it holds, not for one that changes later. A value read a day after the others joins it. Once you add a commit, the action no longer writes on that branch, and a new value has its own pull request.
 - A number inside a sentence is marked on its element, in an HTML, Markdown, Svelte, Astro or Vue file as in [a page online](action.md#read-a-page-online):
 
   ```html

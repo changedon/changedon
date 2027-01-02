@@ -60,6 +60,7 @@ function world(t, { line = LINE, value = SMIC, origin = INSEE, checks = GREEN, s
 		if (route.startsWith('/git/commits/')) return there.commits.get(route.split('/').at(-1)) ?? { message: 'fix: by hand' };
 		if (route === '/git/refs') return there.refs.set(sent.ref.slice(11), sent.sha) && {};
 		if (route.startsWith('/git/refs/heads/')) return (method === 'DELETE' ? there.refs.delete(route.slice(16)) : there.refs.set(route.slice(16), sent.sha)) && {};
+		if (route === '/issues') return there.pulls.map((p) => ({ ...p, pull_request: { merged_at: p.merged_at } }));
 		if (route.startsWith('/issues/')) return {};
 		if (route === '/pulls' && method === 'POST') return there.pulls.push({ number: there.pulls.length + 1, node_id: 'id1', state: 'open', merged_at: null, ...sent, branch: sent.head, base: { ref: sent.base } }) && shown(there.pulls.at(-1));
 		if (route === '/pulls') return there.pulls.filter((p) => query.get('head') === `o:${p.branch}` && ['all', p.state].includes(query.get('state'))).map(shown);
