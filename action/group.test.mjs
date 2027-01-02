@@ -47,7 +47,7 @@ function world(t, text, { automerge = false } = {}) {
 	write(RATES, text);
 	const there = { values: structuredClone(VALUES), unread: new Set(), refuse: () => null, onCommit: () => {}, onCall: () => {}, checks: GREEN, state: 'clean', pulls: [], trees: [], commits: new Map(), refs: new Map(), merges: [], comments: [], writes: [] };
 	const filesOf = (p) => there.trees[there.commits.get(there.refs.get(p.branch) ?? p.last)?.tree] ?? [];
-	const shown = (p) => ({ ...p, head: { ref: p.branch, sha: there.refs.get(p.branch) ?? p.last }, mergeable_state: there.state, changed_files: filesOf(p).length });
+	const shown = (p) => ({ ...p, head: { ref: p.branch, repo: { full_name: p.from ?? 'o/r' }, sha: there.refs.get(p.branch) ?? p.last }, mergeable_state: there.state, changed_files: filesOf(p).length });
 	const graphql = ({ query, variables }) => {
 		if (query.includes('markPullRequestReady')) {
 			Object.assign(there.pulls.find((p) => p.node_id === variables.id), { draft: false, ready: there.now.toISOString() });
@@ -574,6 +574,14 @@ test('a token that cannot list the issues forgets no refusal when the day moves 
 		assert.deepEqual(there.pulls.map((p) => heldBy(p).includes('fr-ldds-rate')), [false, false]);
 		assert.doesNotMatch(there.merges.map((m) => m.commit_message).join(), /fr-ldds-rate/);
 	}
+});
+
+test('the closed pull request of a fork refuses nothing', async (t) => {
+	const { there, run } = world(t, A + B);
+	there.refuse = (route) => (route === 'GET /issues' ? 403 : null);
+	there.pulls.push({ number: 1, node_id: 'id0', state: 'closed', merged_at: null, title: 'x', from: 'someone/r', branch: 'changedon/group/x/2026-12-01', base: { ref: 'main' }, body: `- [ ] x <!-- value fr-livret-a-rate 1.7 ${SINCE} unread -->` });
+	await run(28);
+	assert.deepEqual(heldBy(there.pulls[1]), ['fr-livret-a-rate', 'fr-ldds-rate']);
 });
 
 test('a box unchecked during the run that moves the day is kept, whatever the moment', async (t) => {

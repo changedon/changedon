@@ -328,13 +328,13 @@ async function pagesOf(path, github, most = Infinity) {
 }
 
 /** The pull requests the action labelled; for a token that cannot list the issues, the last ones closed, by their branch. */
-async function labelled(github) {
+async function labelled({ github, inputs }) {
 	try {
 		const listed = await pagesOf(`/issues?state=all&labels=${LABEL}`, github);
 		return listed.filter((issue) => issue.pull_request).map((issue) => ({ ...issue, merged_at: issue.pull_request.merged_at }));
 	} catch (error) {
 		if (error.status !== 403 && error.status !== 404) throw error;
-		return (await pagesOf('/pulls?state=closed&sort=created&direction=desc', github, PAGES_MAX)).filter((pull) => pull.head.ref.startsWith(HOME));
+		return (await pagesOf('/pulls?state=closed&sort=created&direction=desc', github, PAGES_MAX)).filter(({ head }) => head.ref.startsWith(HOME) && head.repo?.full_name === inputs.repository);
 	}
 }
 
@@ -393,7 +393,7 @@ export async function tellGroups(changes, context) {
 		if (pulls) byHome.set(branch, pulls);
 	}
 	const known = [...byHome.values()].flat();
-	const others = values.some(isLeft) ? await orSkip('pull requests', values.filter(isLeft), () => labelled(github)) : [];
+	const others = values.some(isLeft) ? await orSkip('pull requests', values.filter(isLeft), () => labelled(context)) : [];
 	const past = [...known, ...(others ?? []).filter((pull) => !known.some((k) => k.number === pull.number))].sort((a, b) => b.number - a.number);
 	const free = [];
 	for (const change of values.filter(isLeft)) if (await orSkip(change.fact, [change], () => sortChange(change, past, out, context))) free.push(change);
