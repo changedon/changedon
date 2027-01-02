@@ -10,7 +10,7 @@ const PRICE = /^(usd|costs?|pric(e|es|ing)|\w*(cost|price)_?per_?\w+|\w+_?per_?(
 /** What only a description of a model says, never the options of a call. */
 const FEATURE = /^(supports(?!Strict)(_|[A-Z])\w*|supported_?([Pp]arameters|[Ff]eatures|[Mm]ethods|[Mm]odalities)|knowledge_?[Cc]ut_?[Oo]ff)$/;
 /** What only a call says. */
-const CALLED = /(?<![\w-])(prompt|messages|instructions|system|stream)\s*(?=[,:=\n]|$)(?!\s*[:=]\s*[\d.$])/i;
+const CALLED = /(?<![\w-])(prompt|messages|instructions|system|stream|input|contents)\s*(?=[,:=\n]|$)(?!\s*[:=]\s*[\d.$])/i;
 const KEY = /(?<![\w-])([A-Za-z_]\w*)\s*([:=])\s*(\S?)/g;
 
 /** What opens a text right after it: r"", f'' and the like. */
@@ -77,18 +77,27 @@ function isPricedInYaml(lines, index) {
 	const isPrice = (i) => {
 		const [, key, value] = keyAt(i);
 		if (!key || !PRICE.test(key)) return false;
-		return value ? PRICED_SIDE.test(key) && /[\d.$]/.test(value) : indent(lines[i + 1] ?? '') > own && PRICED_SIDE.test(keyAt(i + 1)[1] ?? '');
+		return value ? /[\d.$]/.test(value) : indent(lines[i + 1] ?? '') > own && PRICED_SIDE.test(keyAt(i + 1)[1] ?? '');
 	};
+	/** The keys of the entry beside the model, up to the edge of the entry. */
 	const beside = (step) => {
+		const keys = [];
 		for (let i = index + step; Math.abs(i - index) <= NEAR_LINES && lines[i] !== undefined; i += step) {
 			if (!lines[i].trim() || indent(lines[i]) > own) continue;
 			// A dash opens another entry of the list; the one that opens this entry is its first line.
-			if (indent(lines[i]) < own || (step > 0 && /^\s*-/.test(lines[i])) || (step < 0 && /^\s*-/.test(lines[i + 1] ?? ''))) return false;
-			if (isPrice(i)) return true;
+			if (indent(lines[i]) < own || (step > 0 && /^\s*-/.test(lines[i])) || (step < 0 && /^\s*-/.test(lines[i + 1] ?? ''))) break;
+			keys.push(i);
 		}
-		return false;
+		return keys;
 	};
-	return beside(1) || (!/^\s*-/.test(lines[index]) && beside(-1));
+	const keys = [...beside(1), ...(/^\s*-/.test(lines[index]) ? [] : beside(-1))];
+	// A prompt beside the model makes it a call, whatever price the entry also gives.
+	const isCall = (i) => {
+		const [, key, value] = keyAt(i);
+		return Boolean(key) && CALLED.test(`${key}:`) && !/^[\d.$]/.test(value ?? '');
+	};
+	if (keys.some(isCall)) return false;
+	return keys.some(isPrice);
 }
 
 function say(entry, read, line, from, to) {

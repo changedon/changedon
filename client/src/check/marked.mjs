@@ -1,4 +1,5 @@
 // Compares the values marked "changedon: <reference>" with the ones in force. Whatever is not certain is left as it is, with the reason.
+import { attributeMarksIn } from './attributes.mjs';
 import { PULL } from './finding.mjs';
 import { extensionOf, isMap, mappedBy, marksIn, marksOfMap } from './marks.mjs';
 import { readReference } from './official.mjs';
@@ -15,7 +16,7 @@ export function marksOf(files) {
 	return files.flatMap((file) => {
 		const { path } = file;
 		const text = file.text;
-		if (!isMap(path)) return marksIn(path, text).map((mark) => ({ ...mark, path, text }));
+		if (!isMap(path)) return [...marksIn(path, text), ...attributeMarksIn(path, text)].map((mark) => ({ ...mark, path, text }));
 		const target = mappedBy(path);
 		if (!byPath.has(target)) return [{ reference: '', line: 1, path, text, reason: `${target} is not in the repository` }];
 		const mapped = byPath.get(target).text;
